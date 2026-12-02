@@ -37,7 +37,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from core.database import async_session
 from db.models.department import Department
@@ -191,8 +191,44 @@ async def label_departments() -> list[Department]:
             Department.module == NAZORAT_TRELLO, Department.trello_label.isnot(None)))).all())
 
 
+def match_start_list(list_name: str | None, departments) -> Department | None:
+    """Karta o'tgan list nomida bo'limning `trello_start_list` so'zi bor
+    ("korpus raspilda tayyor 100% tayyor" -> Korpus upakovka). Stop listi hisobga olinmaydi."""
+    name = (list_name or "").lower()
+    if is_stop_list(name):
+        return None
+    return next((d for d in departments if d.trello_start_list and d.trello_start_list.lower() in name), None)
+
+
+def plan_start_list_move(before: str, after: str) -> str:
+    """Start-list holdi (upakovka) list ko'chishida YOPILMAYDI — uni skaner yopadi.
+    Faqat stop listiga kirsa pauza, chiqsa davom etadi."""
+    if is_stop_list(after):
+        return KEEP if is_stop_list(before) else PAUSE
+    return RESUME if is_stop_list(before) else KEEP
+
+
+async def start_list_departments() -> list[Department]:
+    async with async_session() as session:
+        return list((await session.scalars(select(Department).where(
+            Department.module == NAZORAT_TRELLO, Department.trello_start_list.isnot(None)))).all())
+
+
+async def start_list_hold_ids(card_id: str) -> list[int]:
+    """Kartadagi ochiq start-list holdlari (upakovka)."""
+    async with async_session() as session:
+        start_ids = set(await session.scalars(select(Department.id).where(Department.trello_start_list.isnot(None))))
+        if not start_ids:
+            return []
+        return [t.id for t in await TaskRepository(session).list_open_by_trello_card_id(card_id)
+                if t.current_department_id in start_ids]
+
+
 async def _label_dept_ids(session) -> set[int]:
-    return set(await session.scalars(select(Department.id).where(Department.trello_label.isnot(None))))
+    """Bo'lim holdlari — a'zo/list/muddat hodisalaridan mustaqil: label bo'limlari
+    (raspil) va start-list bo'limlari (upakovka, 2026-12-02)."""
+    return set(await session.scalars(select(Department.id).where(
+        or_(Department.trello_label.isnot(None), Department.trello_start_list.isnot(None)))))
 
 
 async def open_holds(card_id: str, *, label: bool = False) -> list[tuple[int, int, datetime]]:
@@ -301,6 +337,12 @@ async def _staff_names() -> dict[int, str]:
 
 
 async def card_moved(bot, card_id: str, *, before: str, after: str, at: datetime, due, due_changes=()) -> None:
+    for task_id in await start_list_hold_ids(card_id):
+        action = plan_start_list_move(before, after)
+        if action == PAUSE:
+            await pause_hold(task_id, at=at)
+        elif action == RESUME:
+            await resume_hold(task_id, at=at)
     holds = await open_holds(card_id)
     if not holds:
         return
@@ -462,6 +504,16 @@ def demo() -> None:
     assert label_staff([(1, Role.WORKER), (2, Role.BRIGADIER), (3, Role.WORKER)]) == [2]
     assert label_staff([(1, Role.WORKER), (3, Role.WORKER)]) == [1, 3]
     assert label_staff([]) == []
+    # upakovka (start-list): real doskadagi nom; stop listi hech qachon start emas
+    upak = Department(id=82, name="Korpus upakovka", trello_start_list="raspilda tayyor")
+    assert match_start_list("korpus raspilda tayyor 100% tayyor", [other, upak]) is upak
+    assert match_start_list("Korpus sehga keldi upakovka bo‘madi", [upak]) is None
+    assert match_start_list("raspilda tayyor stop", [upak]) is None and match_start_list(None, [upak]) is None
+    # start-list holdini list ko'chishi yopmaydi, faqat stop pauza/davom
+    assert plan_start_list_move("korpus raspilda tayyor 100% tayyor", "Korpus sehga keldi upakovka bo‘madi") == KEEP
+    assert plan_start_list_move("korpus raspilda tayyor 100% tayyor", "ustanovka stop") == PAUSE
+    assert plan_start_list_move("ustanovka stop", "korpus sklad 24") == RESUME
+    assert plan_start_list_move("ustanovka stop", "zakaz tushti stopda") == KEEP
     print("trello_hold_service: OK")
 
 

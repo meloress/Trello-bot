@@ -41,7 +41,7 @@ from config import settings
 from core.database import async_session
 from db.models.department import Department
 from db.repositories import DepartmentRepository, EmployeeRepository
-from services import notification_service, settings_service, task_service, trello_hold_service as holds
+from services import notification_service, packing_service, settings_service, task_service, trello_hold_service as holds
 from services.order_template import card_created
 from trello.client import TrelloClient
 from utils.modules import NAZORAT_TRELLO
@@ -93,6 +93,10 @@ async def _member(trello_member_id: str):
         )
     if employee is None:
         return None, holds.UNKNOWN
+    if department is not None and department.trello_start_list:
+        # Upakovkachi kartaga a'zo qilinsa ham alohida hold yo'q: uning vaqti va bali
+        # skaner bilan yopiladigan bo'lim holdida (bitta kechikishga bitta ball).
+        return employee, holds.OTHER
     if (employee.is_active and employee.role in task_service.ASSIGNABLE_ROLES
             and department is not None and department.module == NAZORAT_TRELLO):
         return employee, holds.WORKER
@@ -141,8 +145,15 @@ async def _handle(bot, trello, action) -> None:
         return
     at = _parse_dt(action["date"])
     old = data.get("old") or {}
-    if kind == "updateCard" and "idList" in old and not await holds.open_holds(card_id):
-        return  # hisobi yo'q karta ko'chdi — Trello/baza so'rovisiz o'tkazib yuboriladi
+    if kind == "updateCard" and "idList" in old:
+        after = (data.get("listAfter") or {}).get("name", "")
+        start = holds.match_start_list(after, await holds.start_list_departments())
+        if start is not None:
+            # Korpus upakovka: "raspildan chiqdi" — bo'lim holdi + xabar (packing_service)
+            await packing_service.card_arrived(bot, card_id=card_id, card_name=(data.get("card") or {}).get("name", ""),
+                                               at=at, department=start)
+        if not await holds.open_holds(card_id) and not await holds.start_list_hold_ids(card_id):
+            return  # hisobi yo'q karta ko'chdi — Trello so'rovisiz o'tkazib yuboriladi
     if kind == "addMemberToCard" and await _copied_with_card(trello, card_id, at):
         return  # nusxa bilan ko'chgan a'zo: xabar ham, vaqt ham yo'q
     department = None

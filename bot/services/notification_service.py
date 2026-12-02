@@ -16,6 +16,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from core.database import async_session
 from keyboards.miniapp_kb import build_miniapp_button
+from db.models.packing import PackingOrder
 from db.models.task import Task
 from db.repositories import (
     BrigadeRepository,
@@ -370,6 +371,55 @@ async def notify_label_order(bot: Bot, task_id: int, *, list_name: str | None,
     for employee_id, telegram_id in watchers.items():
         if employee_id not in staff and employee_id not in sellers:
             await _send(bot, telegram_id, text)
+
+
+async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, pieces: int) -> None:
+    """Korpus upakovka (2026-12-02): karta "raspildan chiqdi" listiga o'tdi —
+    upakovkachilarga (Mini App tugmasi bilan) va nazoratchilarga. Detal ro'yxati
+    hali tashlanmagan bo'lsa — ikkalasiga ham ogohlantirish."""
+    async with async_session() as session:
+        task = await TaskRepository(session).get_by_id(task_id)
+        if task is None:
+            return
+        staff = await _collect_assignees(session, task_id)
+        watchers: dict[int, int | None] = {}
+        await _add_supervisors(session, watchers, task.current_department_id)
+    due_text = f"{_format_dt(task.deadline)}{_deadline_window(task.deadline)}" if task.deadline else "belgilanmagan"
+    detail = (f"🧩 {pieces} dona detal" if has_list
+              else "⚠️ Detal ro'yxati (Excel) hali tashlanmagan — skaner ro'yxat kelgach ishlaydi")
+    button = build_miniapp_button()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None
+    for telegram_id in staff.values():
+        await _send(bot, telegram_id, f"📦 Upakovkaga keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}\n"
+                                      "👉 Mini App → «Upakovka»", reply_markup=keyboard)
+    nobody = "" if staff else "\n⚠️ «Korpus upakovka» bo'limida botga ulangan xodim yo'q"
+    for employee_id, telegram_id in watchers.items():
+        if employee_id not in staff:
+            await _send(bot, telegram_id, f"📦 Upakovkaga keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
+
+
+async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool) -> None:
+    """Zakaz qadoqlandi. Skaner qilganlarga — tasdiq; hold bo'lgan bo'lsa nazoratchi
+    `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham."""
+    async with async_session() as session:
+        order = await session.get(PackingOrder, order_id)
+        if order is None:
+            return
+        employee_repo = EmployeeRepository(session)
+        recipients = {}
+        for employee_id in scanner_ids:
+            employee = await employee_repo.get_by_id(employee_id)
+            if employee is not None:
+                recipients[employee.id] = employee.telegram_id
+        if not had_hold:
+            await _add_supervisors(session, recipients, None)
+    title = order.card_name or f"Zakaz {order.order_number}"
+    took = ""
+    if order.arrived_at is not None and order.packed_at is not None:
+        minutes = int((order.packed_at - order.arrived_at).total_seconds() // 60)
+        took = f"\n⏱ Upakovka vaqti: {minutes // 60} soat {minutes % 60} daqiqa"
+    for telegram_id in recipients.values():
+        await _send(bot, telegram_id, f"✅ Qadoqlandi: «{title}» — hamma detal belgilandi{took}")
 
 
 async def notify_task_started(bot: Bot, task_id: int) -> None:

@@ -36,8 +36,12 @@ const isMebelModule = () => nav.module === MODULE.MEBEL;
    "Buyurtmalar" tab yorlig'ini Fasad sex uchun "Bosqichlar"ga almashtirish
    uchun ishlatiladi (pastda screenWorkerOrders). */
 function tabDefsForRole(role, module) {
+  // Korpus upakovka bo'limi xodimi (`/me.packing`): birinchi tab — QR skaner.
+  const packingTab = state.employee && state.employee.packing && module === MODULE.NAZORAT_TRELLO
+    ? [{ key: "packing", icon: icon("qr"), label: "tab_packing", screen: () => screenPacking() }] : [];
   if (role === "worker") {
     return [
+      ...packingTab,
       { key: "orders", icon: icon("box"), label: module === MODULE.NAZORAT_TRELLO ? "tab_stages" : "tab_orders", screen: screenWorkerOrders },
       { key: "tasks", icon: icon("list"), label: "tab_tasks", screen: () => screenTaskList("misc") },
       { key: "score", icon: icon("star"), label: "tab_score", screen: screenWorkerScore },
@@ -71,6 +75,7 @@ function tabDefsForRole(role, module) {
   }
   if (role === "brigadier") {
     return [
+      ...packingTab,
       { key: "brigade", icon: icon("users"), label: "tab_brigade", screen: screenBrigadierHome },
       { key: "profile", icon: icon("user"), label: "tab_profile", screen: screenProfile },
     ];
@@ -388,7 +393,8 @@ function animateNumbers() {
     if (!m) return;
     const [, sign, digits, suffix] = m;
     const target = Number(digits);
-    if (!target) return;
+    // Sana/vaqt ("03.12.2026 02:41") raqam emas — sanalsa boshidagi 0 yo'qolardi ("3.12").
+    if (!target || /^0\d/.test(digits) || /[.:]\d/.test(suffix)) return;
     const start = performance.now();
     const dur = 650;
     const step = (now) => {
@@ -647,7 +653,13 @@ async function screenAdminHome() {
     ${pendingClaims.length ? `<button class="alert-card" id="nav-pending-claims"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("pendingClaimsAlert", pendingClaims.length))}</span><span class="chev">›</span></button>` : ""}
     ${mebelOnly ? "" : `<button class="nav-card" id="nav-orders"><span class="ic">${icon("box")}</span><span class="grow">${esc(t("ordersNav"))}</span><span class="chev">›</span></button>`}
     ${mebelOnly ? "" : `<button class="nav-card" id="nav-misctasks"><span class="ic">${icon("folder")}</span><span class="grow">${esc(t("miscTasksNav"))}</span><span class="chev">›</span></button>`}
+    ${mebelOnly ? "" : `<button class="nav-card" id="nav-packing"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingTitle"))}</span><span class="chev">›</span></button>`}
+    ${mebelOnly ? "" : `<button class="nav-card" id="nav-fasad"><span class="ic">${icon("material")}</span><span class="grow">${esc(t("fasadTitle"))}</span><span class="chev">›</span></button>`}
   `);
+  const packingBtn = root.querySelector("#nav-packing");
+  if (packingBtn) packingBtn.onclick = () => show(screenPacking);
+  const fasadBtn = root.querySelector("#nav-fasad");
+  if (fasadBtn) fasadBtn.onclick = () => show(screenFasad);
   root.querySelector("#nav-newtask").onclick = () => show(screenNewTaskForm);
   const pendingBtn = root.querySelector("#nav-pending-setup");
   if (pendingBtn) pendingBtn.onclick = () => show(screenPendingSetup);
@@ -1211,9 +1223,16 @@ async function screenSupervisorHome() {
     ${readOnly ? "" : `<p class="section-lbl">${esc(t("pendingClaimsTitle"))}${claims.length ? ` (${claims.length})` : ""}</p>
     ${claims.length ? claimCardsHtml(claims) : `<p class="empty-state">${esc(t("noPendingClaims"))}</p>`}`}
 
+    ${isMebelModule() ? "" : `<button class="nav-card" id="nav-packing"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingTitle"))}</span><span class="chev">›</span></button>`}
+    ${isMebelModule() ? "" : `<button class="nav-card" id="nav-fasad"><span class="ic">${icon("material")}</span><span class="grow">${esc(t("fasadTitle"))}</span><span class="chev">›</span></button>`}
+
     <p class="section-lbl">${esc(t("needsAttention"))}</p>
     ${attention.length ? attention.map(orderRowHtml).join("") : `<p class="empty-state">${esc(t("allOnTrack"))}</p>`}
   `);
+  const packingBtn = root.querySelector("#nav-packing");
+  if (packingBtn) packingBtn.onclick = () => show(screenPacking);
+  const fasadBtn = root.querySelector("#nav-fasad");
+  if (fasadBtn) fasadBtn.onclick = () => show(screenFasad);
   bindClaimCards(claims, screenSupervisorHome);
   bindOrderRows(attention);
 }
@@ -2571,6 +2590,213 @@ async function screenAddCall(leadId) {
       app.MainButton.hideProgress();
     }
   }, "#4f3ff0");
+}
+
+/* ---------- Korpus upakovka (QR skaner, 2026-12-02) ----------
+   Ro'yxat Bazis Excel'idan, birkadagi QR (AA2239_07.005) skanerlanadi —
+   server (`/packing/*`) detalni topib belgilaydi. Oxirgi dona belgilansa
+   zakaz qadoqlanadi va upakovka vaqti/ball eski tizim bilan yopiladi. */
+
+/* Skaner natijasi -> xabar. Kalitlar literal (i18n paritet testi tekshiradi). */
+const PACKING_SCAN_ERRORS = {
+  unknown_code: "packingErrUnknown",
+  other_order: "packingErrOtherOrder",
+  not_in_list: "packingErrNotInList",
+  all_scanned: "packingErrAllScanned",
+  packed: "packingErrPacked",
+};
+
+function packingDims(p) {
+  const dims = [p.length, p.width, p.thickness].filter((v) => v !== null && v !== undefined);
+  return dims.length ? dims.map((v) => String(v).replace(".", ",")).join("×") : "";
+}
+
+function askConfirm(text) {
+  const app = tg();
+  if (app && app.showConfirm) return new Promise((resolve) => app.showConfirm(text, resolve));
+  return Promise.resolve(window.confirm(text));
+}
+
+// --- Fasad qayerda (3-modul, 2026-12-02): Trello'dagi FASAD kartalari ro'yxat bo'yicha, faqat ko'rish ---
+async function screenFasad(groupName) {
+  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
+  const data = await api("/admin/fasad");
+  const groups = data.groups || [];
+  const group = groupName ? groups.find((g) => g.name === groupName) : null;
+  if (groupName && group) {
+    setScreen(`
+      <p class="page-title">${esc(group.name)}</p>
+      <p class="page-sub">${esc(t("fasadCount", group.cards.length))}</p>
+      ${group.cards.map((c) => `
+        <div class="task-card ${c.overdue ? "st-overdue" : ""}">
+          <p class="t-title">${esc(c.name)}</p>
+          <p class="t-sub">${esc(t(c.days_plus ? "fasadDaysPlus" : "fasadDays", c.days))}</p>
+          ${c.due ? `<span class="t-status">${esc(t("fasadDue", c.due.split("-").reverse().slice(0, 2).join(".")))}${c.overdue ? " · " + esc(t("fasadLate")) : ""}</span>` : ""}
+        </div>`).join("")}
+    `);
+    return;
+  }
+  setScreen(`
+    <p class="page-title">${esc(t("fasadTitle"))}</p>
+    <p class="page-sub">${esc(t("fasadSub", data.total || 0, formatDt(data.updated_at)))}</p>
+    ${groups.length ? groups.map((g, i) => {
+      const late = g.cards.filter((c) => c.overdue).length;
+      return `<button class="nav-card" data-i="${i}"><span class="grow">${esc(g.name)}${late ? `<br><small class="neg">${esc(t("fasadLateN", late))}</small>` : ""}</span><span class="badge">${g.cards.length}</span><span class="chev">›</span></button>`;
+    }).join("") : `<p class="empty-state">${esc(t("fasadNone"))}</p>`}
+  `);
+  root.querySelectorAll(".nav-card[data-i]").forEach((el) => {
+    el.onclick = () => show(screenFasad, groups[Number(el.dataset.i)].name);
+  });
+}
+
+async function screenPacking(filter) {
+  const active = filter || "open";
+  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
+  const orders = await api(`/packing/orders?state=${active}`);
+  const pills = [["open", "packingOpen"], ["packed", "packingPacked"]];
+  setScreen(`
+    <p class="page-title">${esc(t("packingTitle"))}</p>
+    <div class="lead-brand-row">
+      ${pills.map(([key, lbl]) => `<button class="brand-pill" data-f="${key}" aria-selected="${key === active}">${esc(t(lbl))}</button>`).join("")}
+    </div>
+    ${orders.length ? orders.map((o, i) => {
+      const tone = o.packed_at ? "" : o.status === "overdue" ? "st-overdue" : o.status === "stopped" ? "st-stopped" : o.arrived_at ? "st-active" : "";
+      const when = o.packed_at ? t("packingPackedAt", formatDt(o.packed_at))
+        : o.deadline ? `${t("deadline")}: ${formatDt(o.deadline)}` : t("packingNotArrived");
+      return `
+        <button class="task-card ${tone}" data-i="${i}">
+          <p class="t-title">${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
+          <p class="t-sub">${o.has_list ? esc(t("packingPieces", o.done, o.total)) : esc(t("packingNoList"))}</p>
+          <span class="t-status">${esc(when)}</span>
+        </button>`;
+    }).join("") : `<p class="empty-state">${esc(t("packingNoOrders"))}</p>`}
+  `);
+  root.querySelectorAll(".brand-pill").forEach((el) => {
+    el.onclick = () => replaceTop(screenPacking, el.dataset.f);
+  });
+  root.querySelectorAll(".task-card").forEach((el) => {
+    el.onclick = () => show(screenPackingOrder, orders[Number(el.dataset.i)].id);
+  });
+}
+
+async function screenPackingOrder(orderId, query) {
+  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
+  const o = await api(`/packing/orders/${orderId}`);
+  const canAct = !o.read_only && !o.packed_at;
+  const q = (query || "").trim().toLowerCase();
+  const parts = q ? o.parts.filter((p) => p.code.includes(q) || (p.name || "").toLowerCase().includes(q)) : o.parts;
+  const late = !o.packed_at && o.deadline && new Date(o.deadline) < new Date();
+  setScreen(`
+    <p class="page-title">${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
+    <p class="page-sub">${esc(o.list_file_name || "")}</p>
+    <div class="hero-row">
+      <div class="hero-tile ${o.packed_at ? "positive" : ""}"><span class="num">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
+      <div class="hero-tile ${late ? "critical" : ""}"><span class="num" style="font-size:15px">${esc(o.packed_at ? formatDt(o.packed_at) : formatDt(o.deadline))}</span><span class="lbl">${esc(t(o.packed_at ? "packingPackedLbl" : "deadline"))}</span></div>
+    </div>
+    ${o.has_list ? "" : `<p class="error-banner">${esc(t("packingNoListLong"))}</p>`}
+    ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
+    ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}
+    ${parts.map((p) => `
+      <div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}">
+        <div class="grow">
+          <p class="pk-name"><span class="pk-code">${esc(p.code)}</span> ${esc(p.name)}</p>
+          <p class="pk-sub">${esc([packingDims(p), p.material].filter(Boolean).join(" · "))}</p>
+        </div>
+        <span class="pk-count">${p.scanned}/${p.quantity}</span>
+        ${canAct && p.scanned < p.quantity ? `<button class="btn pk-mark" data-id="${p.id}">${esc(t("packingManual"))}</button>` : ""}
+      </div>
+    `).join("")}
+    ${o.scans.length ? `<p class="section-lbl">${esc(t("packingRecent"))}</p>` : ""}
+    ${o.scans.slice(0, 20).map((s) => `
+      <div class="pk-row">
+        <div class="grow">
+          <p class="pk-name"><span class="pk-code">${esc(s.code)}</span> ${esc(s.name)}${s.manual ? ` <span class="badge warn">${esc(t("packingManualBadge"))}</span>` : ""}</p>
+          <p class="pk-sub">${esc(s.employee)} · ${esc(formatDt(s.at))}</p>
+        </div>
+        ${s.can_undo ? `<button class="btn pk-undo" data-id="${s.id}">${esc(t("packingUndo"))}</button>` : ""}
+      </div>
+    `).join("")}
+  `);
+  const search = root.querySelector("#pk-search");
+  if (search) {
+    search.onchange = () => replaceTop(screenPackingOrder, orderId, search.value);
+  }
+  root.querySelectorAll(".pk-mark").forEach((el) => {
+    el.onclick = async () => {
+      const part = o.parts.find((p) => p.id === Number(el.dataset.id));
+      if (!(await askConfirm(t("packingManualConfirm", part.code, part.name)))) return;
+      try {
+        const res = await api(`/packing/orders/${orderId}/parts/${part.id}/mark`, { method: "POST", body: "{}" });
+        if (res.result !== "ok") showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
+        else if (res.packed) showError(t("packingDoneAlert"));
+      } catch (e) {
+        showError(e.message);
+      }
+      replaceTop(screenPackingOrder, orderId, query);
+    };
+  });
+  root.querySelectorAll(".pk-undo").forEach((el) => {
+    el.onclick = async () => {
+      if (!(await askConfirm(t("packingUndoConfirm")))) return;
+      try {
+        await api(`/packing/scans/${el.dataset.id}`, { method: "DELETE" });
+      } catch (e) {
+        showError(e.message);
+      }
+      replaceTop(screenPackingOrder, orderId, query);
+    };
+  });
+  if (canAct && o.has_list) setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
+}
+
+/* Telegram'ning o'z QR skaneri: oyna ochiq turadi, har birka bittadan yuboriladi.
+   Kamera bir QR'ni ketma-ket bir necha marta beradi — bir xil kod 2,5 s ichida
+   takrorlansa e'tiborsiz (bir xil detallar orasida shuncha kutiladi). So'rovlar
+   navbat bilan ketadi — tez skanerda hech biri tushib qolmaydi. Xato bo'lsa oyna
+   yopiladi va sabab ko'rsatiladi; oyna yopilganda ekran yangilanadi. */
+function startPackingScanner(orderId) {
+  const app = tg();
+  if (!app || !app.showScanQrPopup) {
+    showError(t("packingScanUnsupported"));
+    return;
+  }
+  let last = { code: null, at: 0 };
+  let queue = Promise.resolve();
+  let stopped = false;
+  const haptic = (kind) => app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
+  const onClosed = () => {
+    stopped = true;
+    app.offEvent("scanQrPopupClosed", onClosed);
+    queue.then(() => replaceTop(screenPackingOrder, orderId));
+  };
+  app.onEvent("scanQrPopupClosed", onClosed);
+  app.showScanQrPopup({ text: t("packingScanHint") }, (code) => {
+    const now = Date.now();
+    if (stopped || (code === last.code && now - last.at < 2500)) return false;
+    last = { code, at: now };
+    queue = queue.then(async () => {
+      if (stopped) return;
+      try {
+        const res = await api(`/packing/orders/${orderId}/scan`, { method: "POST", body: JSON.stringify({ code }) });
+        if (res.result === "ok") {
+          haptic("success");
+          if (res.packed) {
+            app.closeScanQrPopup();
+            showError(t("packingDoneAlert"));
+          }
+          return;
+        }
+        haptic("error");
+        app.closeScanQrPopup();
+        showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
+      } catch (e) {
+        haptic("error");
+        app.closeScanQrPopup();
+        showError(e.message);
+      }
+    });
+    return false;
+  });
 }
 
 /* ---------- Profil (barcha rollar) ---------- */

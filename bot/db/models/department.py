@@ -141,6 +141,11 @@ class Department(TimestampedBase):
     # Ball yoziladi, lekin xodimning O'ZIGA aytilmaydi (xabar ham, Mini App "Ball"
     # bo'limi ham yo'q) — faqat rahbar/nazoratchi ko'radi. Muddat ogohlantirishlari boradi.
     silent_penalty: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # Korpus upakovka (2026-12-02): karta nomida shu so'z bo'lgan listga o'tsa
+    # ("raspilda tayyor") — bo'limning hamma ishchisiga hold ochiladi (muddat =
+    # o'tgan payt + `default_sla_hours`). Hold Trello'dan emas, oxirgi detal QR
+    # orqali belgilanganda yopiladi (`services/packing_service.py`).
+    trello_start_list: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
 
     brigades: Mapped[list["Brigade"]] = relationship(back_populates="department")
     employees: Mapped[list["Employee"]] = relationship(back_populates="department")

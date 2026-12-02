@@ -40,6 +40,7 @@ migratsiyalar faqat Alembic (`bot/db/migrations/`) orqali amalga oshiriladi.
 | is_hidden | BOOLEAN, NOT NULL, default `false` | `a4d1e6c20f93` (2026-09-25, foydalanuvchi talabi): `true` bo'lsa `GET /admin/departments` uni qaytarmaydi — Mini App'ning xodim qo'shish/tahrirlash va Bo'limlar ekranlarida ko'rinmaydi. O'chirish EMAS: buyurtma zanjiri (`next_department_id`, fork/join), vazifalar va statistika o'zgarmaydi |
 | trello_label | VARCHAR(50), NULL | `e5b3a7c1d9f2` (2026-11-12, raspil): Trello'ga kirmaydigan bo'lim. Kartaga nomida shu so'z bo'lgan label qo'yilsa (`addLabelToCard`), zakaz bo'limning hamma faol ishchi/brigadiriga beriladi (bitta `tasks` qatori, muddat = qo'yilgan payt + `default_sla_hours`); label olinsa yoki karta arxivlansa — yopiladi va baholanadi. A'zo/list/karta muddati hodisalari bu holdga ta'sir qilmaydi (`trello_hold_service.open_holds(label=True)`). Hozir: Raspil Muborak = `muborak` |
 | silent_penalty | BOOLEAN, NOT NULL, default `false` | `e5b3a7c1d9f2`: ball yoziladi, lekin xodimning O'ZIGA aytilmaydi — `notify_penalty_applied` unga yubormaydi, Mini App'da "Ball" tabi yo'q (`/me.hide_score`, `/score` 403). Rahbar/nazoratchi xabari va statistikasi o'zgarmaydi. Muddat ogohlantirishlari boradi |
+| trello_start_list | VARCHAR(80), NULL | `a8c4e2f7d913` (2026-12-02, korpus upakovka): karta nomida shu so'z bo'lgan listga o'tsa (`"raspilda tayyor"` -> "korpus raspilda tayyor 100% tayyor") bo'lim holdi ochiladi — label holdi kabi bo'limning hamma faol ishchi/brigadiriga, muddat = o'tgan payt + `default_sla_hours` (24). Hold Trello'dan EMAS, oxirgi detal QR bilan belgilanganda yopiladi (`packing_service`), ball skaner qilganlarga. List ko'chishi yopmaydi, faqat stop listi pauza/davom. Bu bo'lim xodimi kartaga a'zo qilinsa a'zo-holdi ochilmaydi. Mini App'da «Upakovka» tabi (`/me.packing`) |
 | created_at / updated_at | TIMESTAMPTZ | |
 
 **Bog'lanishlar**: `brigades` (1-M), `employees` (1-M), `tasks` (1-M, `current_department_id` orqali), `next_department` (M-1, o'z-o'ziga, ixtiyoriy), `department_fork_targets` (1-M, fork nuqtasi sifatida).
@@ -518,6 +519,26 @@ bir nechta karta: bir raqamli FASAD+korpus yoki polniy uyning hamma zakazlari.
 | topic_name | VARCHAR(128) NULL | topicni shu karta nomi bilan ochgan bo'lsa — nom o'zgarsa topic qayta nomlanadi |
 | signature | TEXT NULL | oxirgi yuborilgan holat (o'zgarmasa qayta yuborilmaydi) |
 | finished_at | TIMESTAMPTZ NULL | zakaz skladga chiqdi/arxivlandi; topicning hamma kartasi tugasa topic yopiladi |
+
+### packing_orders / packing_parts / packing_scans — Korpus upakovka (`a8c4e2f7d913`, 2026-12-02)
+
+Bazis Excel ro'yxati -> Nanxing birkasidagi QR skanerlari (`services/packing_service.py`,
+dizayn `docs/superpowers/specs/2026-12-02-korpus-upakovka-design.md`). Upakovka VAQTI va
+BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.task_id`).
+
+| Jadval.ustun | Tur | Izoh |
+|---|---|---|
+| packing_orders.order_number | VARCHAR(10) UNIQUE | zakaz raqami (bosh nollarsiz): Excel fayl nomi, karta nomi va QR'dagi raqam shu bilan bog'lanadi |
+| packing_orders.trello_card_id, card_name | VARCHAR | karta "raspildan chiqdi" listiga o'tganda yoziladi |
+| packing_orders.task_id | FK -> tasks.id, ON DELETE SET NULL | upakovka holdi |
+| packing_orders.arrived_at / packed_at | TIMESTAMPTZ NULL | raspildan chiqdi / oxirgi dona belgilandi. `packed_at` bo'lsa yangi ro'yxat, skaner, bekor qilish qabul qilinmaydi |
+| packing_orders.list_file_name, list_uploaded_at | | oxirgi qabul qilingan Excel |
+| packing_parts.(order_id, block, position) | UNIQUE | Bazis kodi `07-05` = blok 7, pozitsiya 5; QR `AA2239_07.005` shu qatorga tushadi |
+| packing_parts.name, length, width, thickness, material | | Excel'dan |
+| packing_parts.quantity / scanned | INTEGER | bir xil detallar bitta qatorda; `scanned` hech qachon `quantity`dan oshmaydi (qayta yuklashda ortiqcha oxirgi skanerlar o'chadi) |
+| packing_scans.part_id | FK CASCADE, index | |
+| packing_scans.employee_id | FK -> employees.id | kim belgiladi (ball shularga) |
+| packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — qidiruv orqali qo'lda (rahbar alohida ko'radi) |
 
 ## SPEC.md §11 statistika so'rovlari (jadval qo'shilmagan)
 

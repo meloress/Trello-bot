@@ -148,7 +148,8 @@ async def _member_checks():
     people = {"m-nt": SimpleNamespace(id=1, role=Role.WORKER, is_active=True, department_id=75),
               "m-mebel": SimpleNamespace(id=2, role=Role.WORKER, is_active=True, department_id=3),
               "m-none": SimpleNamespace(id=3, role=Role.BRIGADIER, is_active=True, department_id=None),
-              "m-seller": SimpleNamespace(id=4, role=Role.SELLER, is_active=True, department_id=75)}
+              "m-seller": SimpleNamespace(id=4, role=Role.SELLER, is_active=True, department_id=75),
+              "m-upak": SimpleNamespace(id=5, role=Role.WORKER, is_active=True, department_id=82)}
 
     class Emp:
         def __init__(self, _s):
@@ -162,14 +163,16 @@ async def _member_checks():
             pass
 
         async def get_by_id(self, department_id):
-            return {75: SimpleNamespace(module="fasad_sex"), 3: SimpleNamespace(module="mebel")}.get(department_id)
+            return {75: SimpleNamespace(module="fasad_sex", trello_start_list=None),
+                    3: SimpleNamespace(module="mebel", trello_start_list=None),
+                    82: SimpleNamespace(module="fasad_sex", trello_start_list="raspilda tayyor")}.get(department_id)
 
     saved = (job.async_session, job.EmployeeRepository, job.DepartmentRepository)
     job.async_session, job.EmployeeRepository, job.DepartmentRepository = (lambda: _FakeSession()), Emp, Dep
     try:
         kinds = {mid: (await job._member(mid))[1] for mid in [*people, "m-unknown"]}
         assert kinds == {"m-nt": holds.WORKER, "m-mebel": holds.OTHER, "m-none": holds.OTHER,
-                         "m-seller": holds.OTHER, "m-unknown": holds.UNKNOWN}, kinds
+                         "m-seller": holds.OTHER, "m-upak": holds.OTHER, "m-unknown": holds.UNKNOWN}, kinds
     finally:
         job.async_session, job.EmployeeRepository, job.DepartmentRepository = saved
 
@@ -262,11 +265,28 @@ async def _job_checks():
     async def notify_label(bot, task_id, **kw):
         store["log"].append(("label-notify", task_id))
 
+    upak = SimpleNamespace(id=82, name="Korpus upakovka", trello_start_list="raspilda tayyor")
+    store["start_holds"] = []
+
+    async def start_list_departments():
+        return [upak]
+
+    async def start_list_hold_ids(card_id):
+        return list(store["start_holds"])
+
+    async def card_arrived(bot, *, card_id, card_name, at, department):
+        store["log"].append(("packing-arrive", department.id, card_name))
+        store["start_holds"].append(50)
+        return 50
+
     saved = (job.settings_service.get_trello_cursor, job.settings_service.set_trello_cursor, holds.open_holds,
              holds.open_hold, holds.close_hold, holds.set_card_deadline, holds.card_moved, job._member,
              job.notification_service.notify_trello_card_assigned, job._board_id, holds.pause_hold)
     saved_label = (holds.label_departments, holds.open_label_hold, holds.close_label_holds,
                    job.notification_service.notify_label_order)
+    saved_packing = (holds.start_list_departments, holds.start_list_hold_ids, job.packing_service.card_arrived)
+    holds.start_list_departments, holds.start_list_hold_ids = start_list_departments, start_list_hold_ids
+    job.packing_service.card_arrived = card_arrived
     holds.label_departments, holds.open_label_hold, holds.close_label_holds = (
         label_departments, open_label_hold, close_label_holds)
     job.notification_service.notify_label_order = notify_label
@@ -351,7 +371,24 @@ async def _job_checks():
         assert await job.run(None, lambda: FakeTrello(labels)) == 3
         assert store["log"] == [("label-open", 105), ("label-notify", 99), ("label-close", 105)], store["log"]
         assert "addLabelToCard" in job._FILTER and "removeLabelFromCard" in job._FILTER
+
+        # Korpus upakovka: karta "raspildan chiqdi" listiga o'tdi -> packing_service.card_arrived,
+        # keyingi list ko'chishlari card_moved'ga boradi (start-list holdi bor), stop listi start emas.
+        store["log"].clear()
+        moves = [act("updateCard", t0 + timedelta(hours=500), old={"idList": "l1"}, card={"name": "2239 Test"},
+                     listBefore={"name": "material kegan ishlab chiqarish 72"},
+                     listAfter={"name": "korpus raspilda tayyor 100% tayyor"}),
+                 act("updateCard", t0 + timedelta(hours=501), old={"idList": "l2"},
+                     listBefore={"name": "korpus raspilda tayyor 100% tayyor"}, listAfter={"name": "ustanovka stop"})]
+        assert await job.run(None, lambda: FakeTrello(moves)) == 2
+        assert store["log"] == [
+            ("packing-arrive", 82, "2239 Test"),
+            ("move", "material kegan ishlab chiqarish 72", "korpus raspilda tayyor 100% tayyor"),
+            ("move", "korpus raspilda tayyor 100% tayyor", "ustanovka stop"),
+        ], store["log"]
+        store["start_holds"].clear()
     finally:
+        holds.start_list_departments, holds.start_list_hold_ids, job.packing_service.card_arrived = saved_packing
         (holds.label_departments, holds.open_label_hold, holds.close_label_holds,
          job.notification_service.notify_label_order) = saved_label
         (job.settings_service.get_trello_cursor, job.settings_service.set_trello_cursor, holds.open_holds,
@@ -390,8 +427,15 @@ async def _close_checks():
     async def staff_names():
         return {169: "Muruvatullayev Abdulloh"}
 
+    start_holds = []
+
+    async def start_ids(card_id):
+        return list(start_holds)
+
     saved = (holds.timer_service.finish_task, holds.penalty_service.finalize_task_and_apply_penalty,
-             holds._store_deadline, holds.resume_hold, holds.pause_hold, holds.open_holds, holds._staff_names)
+             holds._store_deadline, holds.resume_hold, holds.pause_hold, holds.open_holds, holds._staff_names,
+             holds.start_list_hold_ids)
+    holds.start_list_hold_ids = start_ids
     holds.timer_service.finish_task = finish
     holds.penalty_service.finalize_task_and_apply_penalty = finalize
     (holds._store_deadline, holds.resume_hold, holds.pause_hold, holds.open_holds,
@@ -416,9 +460,19 @@ async def _close_checks():
         await holds.card_moved(None, "c1", before="Abdulloh jiyan chizish 24", after="Abdulloh kroy chizish 24", at=at, due=due)
         await holds.card_moved(None, "c1", before="Abdulloh kroy chizish 24", after="Fayl yeg'ish  va zapchast 24", at=at, due=due)
         assert calls == [("pause", 7), ("resume", 7), ("resume", 7), ("score", 7)], calls
+
+        # Upakovka (start-list) holdi: stopga kirsa pauza, chiqsa davom, boshqa ko'chish yopmaydi.
+        calls.clear()
+        start_holds.append(8)
+        await holds.card_moved(None, "c1", before="korpus raspilda tayyor 100% tayyor", after="ustanovka stop", at=at, due=due)
+        await holds.card_moved(None, "c1", before="ustanovka stop", after="korpus sklad 24", at=at, due=due)
+        await holds.card_moved(None, "c1", before="korpus sklad 24", after="Dostavka qilinishi kerak 24", at=at, due=due)
+        assert [c for c in calls if c[1] == 8] == [("pause", 8), ("resume", 8)], calls
+        assert ("score", 8) not in calls and ("finish", 8) not in calls, "upakovka holdi list ko'chishida yopildi"
     finally:
         (holds.timer_service.finish_task, holds.penalty_service.finalize_task_and_apply_penalty,
-         holds._store_deadline, holds.resume_hold, holds.pause_hold, holds.open_holds, holds._staff_names) = saved
+         holds._store_deadline, holds.resume_hold, holds.pause_hold, holds.open_holds, holds._staff_names,
+         holds.start_list_hold_ids) = saved
 
 
 def _no_bot_write_checks():

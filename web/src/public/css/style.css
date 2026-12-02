@@ -674,3 +674,19 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .btn-icon span { display: none; }
   table { display: block; overflow-x: auto; }
 }
+
+
+/* ---------- 4-modul: hamma botlar bitta panelda ---------- */
+.control-head { padding: 1rem 1.1rem 0; }
+.control-tiles { padding: 0 1.1rem; margin-bottom: 0.9rem; }
+.tile-value.tone-critical { color: var(--critical); }
+.control-tabs { display: flex; gap: 0.25rem; padding: 0 1.1rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.control-tabs [role=tab] {
+  background: none; border: none; border-bottom: 2px solid transparent; padding: 0.6rem 0.7rem;
+  color: var(--ink-soft); font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.control-tabs [role=tab][aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+.control-body { overflow-x: auto; }
+.control-empty { padding: 1.2rem 1.1rem; color: var(--ink-faint); }
+tr.row-late td:first-child { box-shadow: inset 3px 0 0 var(--critical); }
+.control-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

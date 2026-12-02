@@ -2,11 +2,13 @@
 faqat Role.ADMIN/Role.SUPERVISOR (`server.py`da route bo'yicha
 `require_roles` orqali ulanadi)."""
 
+import asyncio
 import csv
 import io
 import logging
 from datetime import datetime, timedelta, timezone
 
+import aiohttp
 from aiogram.types import BufferedInputFile
 from aiohttp import web
 
@@ -23,8 +25,9 @@ from db.repositories import (
     TaskRepository,
 )
 from config import settings
-from jobs import order_topics_job, reminder_job, report_job
+from jobs import nazorat_trello_watch_job, order_topics_job, reminder_job, report_job
 from miniapp.util import current_module, employee_in_module, err, in_module, is_trello_owned_order, module_scope
+from services import fasad_status as fasad_status_service
 from services import (
     claim_service,
     client_service,
@@ -82,6 +85,42 @@ async def _active_brigadier_ids(session, brigades) -> set[int]:
         if brigadier is not None and brigadier.is_active and brigadier.role == Role.BRIGADIER:
             ids.add(brigadier.id)
     return ids
+
+
+# ponytail: bitta jarayon uchun 60 s kesh — har ekran ochilishida 3 ta Trello so'rovi ketmasin;
+# bir nechta nusxa (replika) bo'lsa ham zarari yo'q, faqat kesh har birida alohida.
+_FASAD_CACHE: dict = {"at": None, "data": None}
+FASAD_CACHE_SECONDS = 60
+
+
+@routes.get("/fasad")
+async def fasad_status(request: web.Request) -> web.Response:
+    """Fasad qayerda turibdi (3-modul): Nazorat Trello doskasidagi FASAD kartalari ro'yxat bo'yicha.
+    Faqat o'qish (bot Trello'ga yozmaydi)."""
+    if current_module(request) == MEBEL:
+        return err("Faqat Nazorat Trello uchun", 404)
+    now = datetime.now(timezone.utc)
+    cached = _FASAD_CACHE["at"]
+    if cached is None or (now - cached).total_seconds() > FASAD_CACHE_SECONDS:
+        try:
+            async with TrelloClient(settings.trello_api_key, settings.trello_token) as trello:
+                board_id = await nazorat_trello_watch_job._resolve_board_id(trello)
+                if not board_id:
+                    return err("Nazorat Trello doskasi sozlanmagan", 409)
+                lists = await trello._request("GET", f"/boards/{board_id}/lists",
+                                              params={"filter": "open", "fields": "name"})
+                cards = await trello._request("GET", f"/boards/{board_id}/cards/open",
+                                              params={"fields": "name,idList,closed"})
+                actions = await trello._request("GET", f"/boards/{board_id}/actions", params={
+                    "filter": "updateCard:idList,createCard,copyCard", "fields": "date,data", "limit": 1000})
+        except (TrelloAPIError, aiohttp.ClientError, asyncio.TimeoutError):
+            logger.exception("fasad holati: Trello o'qilmadi")
+            return err("Trello javob bermadi — keyinroq urinib ko'ring", 502)
+        _FASAD_CACHE.update(at=now, data=fasad_status_service.build(
+            lists or [], cards or [], actions or [], now, window_full=len(actions or []) >= 1000))
+    groups = _FASAD_CACHE["data"]
+    return web.json_response({"groups": groups, "total": sum(len(g["cards"]) for g in groups),
+                              "updated_at": _FASAD_CACHE["at"].isoformat()})
 
 
 @routes.get("/dashboard")

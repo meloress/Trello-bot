@@ -8,6 +8,7 @@ from core.logger import setup_logging
 from core.scheduler import scheduler
 from handlers.common.client_link import router as common_client_link_router
 from handlers.common.order_merge import router as common_order_merge_router
+from handlers.common.packing_list import router as common_packing_list_router
 from handlers.common.start import router as common_start_router
 from jobs import (
     daily_sync_job,
@@ -45,6 +46,8 @@ async def main() -> None:
     # `_test_router_order.py` repro orqali tasdiqlangan).
     dp.include_router(common_client_link_router)
     dp.include_router(common_order_merge_router)  # faqat callback_query — xabar catch-all'iga tegmaydi
+    # Upakovka Excel'i: kanal posti + admin/rahbarning shaxsiy fayli — catch-all'dan OLDIN
+    dp.include_router(common_packing_list_router)
     dp.include_router(common_start_router)
 
     # Mini App bo'lim tugmasi: faqat MINIAPP_BASE_URL sozlangan bo'lsa (masalan

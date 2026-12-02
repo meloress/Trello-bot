@@ -77,6 +77,8 @@ async def get_me(request: web.Request) -> web.Response:
             "language": employee.language,
             # Raspilchi: Ball bo'limi yo'q (ball faqat rahbar/nazoratchida).
             "hide_score": bool(department and department.silent_penalty),
+            # Korpus upakovka bo'limi xodimi — Mini App'da «Upakovka» tabi (miniapp/api/packing.py).
+            "packing": bool(department and department.trello_start_list),
             # O'chirilgan modul (`MEBEL_ENABLED`) shu yerda chiqariladi, resolver
             # ichida emas — u muzlatilgan qoidani saqlaydi, qayta yoqish = bayroq.
             "available_modules": [

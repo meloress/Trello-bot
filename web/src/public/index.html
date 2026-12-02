@@ -84,6 +84,24 @@
           </div>
         </div>
 
+        <!-- 4-modul: hamma botlar bitta panelda (faqat ko'rish) -->
+        <div class="panel panel-flush" id="control-panel">
+          <div class="panel-head control-head">
+            <h2>Barcha botlar — hozirgi holat</h2>
+            <button id="control-refresh" class="btn-icon btn-ghost">Yangilash</button>
+          </div>
+          <div class="tiles control-tiles" id="control-tiles"></div>
+          <div class="control-tabs" role="tablist">
+            <button role="tab" data-tab="trello" aria-selected="true">Trello zakazlar</button>
+            <button role="tab" data-tab="vazifa">Vazifalar</button>
+            <button role="tab" data-tab="checklist">Checklist</button>
+            <button role="tab" data-tab="packing">Upakovka</button>
+            <button role="tab" data-tab="claims">Da'volar</button>
+            <button role="tab" data-tab="kpi">Ball manbalari</button>
+          </div>
+          <div class="control-body" id="control-body"></div>
+        </div>
+
         <div class="panel">
           <div class="panel-head">
             <h2>Ball dinamikasi</h2>

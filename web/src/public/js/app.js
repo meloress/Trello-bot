@@ -474,9 +474,122 @@
     }
   });
 
+  /* ---------- 4-modul: hamma botlar bitta panelda (faqat ko'rish) ---------- */
+
+  const controlTiles = document.getElementById('control-tiles');
+  const controlBody = document.getElementById('control-body');
+  let controlTab = 'trello';
+
+  const STATUS = {
+    active: 'Ishda', overdue: 'Kechikdi', stopped: 'Stop', pending_setup: 'Sozlanmagan',
+    sent: 'Yuborildi', accepted: 'Bajarilmoqda', refused: 'Rad etildi', review: 'Tekshiruvda',
+    new: 'Yangi', assigned: 'Vazifa berildi', rejected: 'Asossiz',
+  };
+  const CLAIM_KIND = { miss: "Detal yo'q", broken: 'Singan', wrong: "Noto'g'ri", other: 'Boshqa' };
+
+  function fmtDt(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  function ball(v) {
+    const n = Math.round(Number(v) * 100) / 100;
+    return scoreChip(n).replace(/\./g, ',');
+  }
+
+  function late(row) {
+    return row.deadline && new Date(row.deadline) < new Date() && !['review', 'stopped'].includes(row.status);
+  }
+
+  function table(head, rows, empty) {
+    if (rows === null) return '<p class="control-empty">Bu bot hali ishga tushmagan (jadvali yo\'q).</p>';
+    if (!rows.length) return `<p class="control-empty">${escapeHtml(empty)}</p>`;
+    return `<table><thead><tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('')}</tbody></table>`;
+  }
+
+  function tile(label, value, tone) {
+    return `<div class="tile"><span class="tile-label">${escapeHtml(label)}</span>
+      <span class="tile-value ${tone || ''}">${value === null || value === undefined ? '—' : value}</span></div>`;
+  }
+
+  const TABS = {
+    trello: async () => table(['Zakaz', "Bo'lim", 'Ijrochi', 'Muddat', 'Holat'],
+      (await api('/api/control/trello'))?.map((r) => `<tr class="${late(r) ? 'row-late' : ''}">
+        <td>${escapeHtml(r.title)}</td><td>${escapeHtml(r.department)}</td><td>${escapeHtml(r.assignees || '—')}</td>
+        <td class="num">${fmtDt(r.deadline)}</td><td>${escapeHtml(late(r) ? 'Kechikdi' : STATUS[r.status] || r.status)}</td></tr>`) ?? null,
+      "Ochiq Trello zakazi yo'q."),
+    vazifa: async () => table(['#', 'Vazifa', 'Kim berdi', 'Ijrochi', 'Muddat', 'Holat'],
+      (await api('/api/control/vazifa'))?.map((r) => `<tr class="${late(r) ? 'row-late' : ''}">
+        <td class="num">${r.id}</td><td>${escapeHtml(r.title)}</td><td>${escapeHtml(r.creator)}</td>
+        <td>${escapeHtml(r.assignees || '—')}</td><td class="num">${fmtDt(r.deadline)}</td>
+        <td>${escapeHtml(late(r) ? 'Muddati o\'tdi' : STATUS[r.status] || r.status)}</td></tr>`) ?? null,
+      "Ochiq vazifa yo'q."),
+    checklist: async () => table(['Xodim', 'Javob', 'Jarima', 'Holat'],
+      (await api('/api/control/checklist'))?.map((r) => `<tr class="${r.answered < r.asked && r.closed_at ? 'row-late' : ''}">
+        <td>${escapeHtml(r.full_name)}</td><td class="num">${r.answered}/${r.asked}</td>
+        <td>${r.penalty ? ball(-Math.abs(r.penalty)) : '—'}</td>
+        <td>${escapeHtml(r.cancelled ? 'Jarima bekor' : r.closed_at ? 'Yopildi' : r.delivered ? 'Javob kutilmoqda' : 'Yetib bormagan')}</td></tr>`) ?? null,
+      "Bugun checklist savoli yo'q."),
+    packing: async () => table(['Zakaz', 'Ro\'yxat', 'Belgilandi', 'Raspildan chiqdi', 'Qadoqlandi'],
+      (await api('/api/control/packing'))?.map((r) => `<tr>
+        <td>${escapeHtml(r.card_name || r.order_number)}</td><td>${escapeHtml(r.list_file_name ? 'bor' : 'yo\'q')}</td>
+        <td class="num">${r.done}/${r.total}</td><td class="num">${fmtDt(r.arrived_at)}</td>
+        <td class="num">${fmtDt(r.packed_at)}</td></tr>`) ?? null,
+      "Upakovkada zakaz yo'q."),
+    claims: async () => table(['#', 'Zakaz', 'Turi', 'Montajchi', 'Dostavka', 'Holat'],
+      (await api('/api/control/claims'))?.map((r) => `<tr class="${r.status === 'new' ? 'row-late' : ''}">
+        <td class="num">${r.id}</td><td class="num">${escapeHtml(r.order_number)}</td><td>${escapeHtml(CLAIM_KIND[r.kind] || r.kind)}</td>
+        <td>${escapeHtml(r.installer)}</td><td class="num">${fmtDt(r.delivered_at)}${r.late ? ' · kech' : ''}</td>
+        <td>${escapeHtml((STATUS[r.status] || r.status) + (r.task_id ? ` #${r.task_id}` : '') + (r.reviewer ? ` · ${r.reviewer}` : ''))}</td></tr>`) ?? null,
+      "Da'vo yo'q."),
+    kpi: async () => table(['Xodim', 'Trello', 'Checklist', 'Vazifa', 'Jami'],
+      (await api('/api/control/kpi'))?.map((r) => `<tr>
+        <td><div class="person-name">${escapeHtml(r.full_name)}</div><div class="person-role">${escapeHtml(ROLE_LABELS[r.role] || r.role)}</div></td>
+        <td>${ball(r.trello)}</td><td>${ball(r.checklist)}</td><td>${ball(r.vazifa)}</td><td>${ball(r.total)}</td></tr>`) ?? null,
+      "Bu oy ball yozilmagan."),
+  };
+
+  async function loadControl() {
+    try {
+      const s = await api('/api/control/summary');
+      controlTiles.innerHTML = [
+        tile('Trello: ochiq / kechikkan', s.trello && `${s.trello.open} / ${s.trello.late}`, s.trello?.late ? 'tone-critical' : ''),
+        tile('Vazifa: ochiq / kechikkan', s.vazifa && `${s.vazifa.open} / ${s.vazifa.late}`, s.vazifa?.late ? 'tone-critical' : ''),
+        tile('Checklist bugun', s.checklist && `${s.checklist.answered} / ${s.checklist.asked}`),
+        tile('Upakovkada', s.packing && s.packing.open),
+        tile("Yangi da'volar", s.claims && s.claims.new, s.claims?.new ? 'tone-critical' : ''),
+      ].join('');
+      await showControlTab(controlTab);
+    } catch (err) {
+      if (err.message !== 'unauthorized') console.error(err);
+    }
+  }
+
+  async function showControlTab(name) {
+    controlTab = name;
+    for (const b of document.querySelectorAll('.control-tabs [role=tab]')) {
+      b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    }
+    controlBody.innerHTML = '<p class="control-empty">Yuklanmoqda…</p>';
+    try {
+      controlBody.innerHTML = await TABS[name]();
+    } catch (err) {
+      if (err.message !== 'unauthorized') controlBody.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
+  document.querySelectorAll('.control-tabs [role=tab]').forEach((b) => {
+    b.addEventListener('click', () => showControlTab(b.dataset.tab));
+  });
+  document.getElementById('control-refresh').addEventListener('click', loadControl);
+
   async function init() {
     await loadBrigades();
     await loadStats(null);
+    loadControl();
   }
 
   // Sahifa ochilganda: sessiya cookie hali kuchidami tekshirish.
@@ -488,6 +601,7 @@
       renderTiles(stats);
       renderChart(stats);
       loadBrigades();
+      loadControl();
     })
     .catch((err) => {
       if (err.message === 'unauthorized') showLogin();

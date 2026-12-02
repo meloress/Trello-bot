@@ -287,6 +287,75 @@ async def test_observer_read_only():
         restore()
 
 
+async def test_packing_gate():
+    """Upakovka (`/packing`): boshqa bo'lim ishchisi kira olmaydi; kuzatuvchi faqat
+    o'qiydi; upakovka bo'limi xodimi middleware'dan o'tadi (handlerga yetadi)."""
+    from miniapp.api import packing
+    from miniapp.server import create_app
+
+    original = packing.is_packing_staff
+
+    async def fake_staff(employee):
+        return employee.department_id == 82
+
+    packing.is_packing_staff = fake_staff
+    try:
+        for employee, checks in [
+            (_emp(Role.WORKER, department_id=3, telegram_id=901), [("GET", "/packing/orders", 403)]),
+            (_emp(Role.OBSERVER, None, telegram_id=902), [("POST", "/packing/orders/1/scan", 403),
+                                                          ("DELETE", "/packing/scans/1", 403),
+                                                          ("GET", "/packing/orders?state=bad", 400)]),
+            (_emp(Role.WORKER, department_id=82, telegram_id=903), [("GET", "/packing/orders?state=bad", 400),
+                                                                    ("POST", "/packing/orders/x/scan", 400)]),
+            (_emp(Role.SELLER, None, telegram_id=904), [("GET", "/packing/orders", 403)]),
+        ]:
+            restore = _install_fake_auth_db(employee)
+            runner, port = await _serve(create_app(bot=object()))
+            try:
+                async with aiohttp.ClientSession() as http:
+                    signed = {"X-Telegram-Init-Data": _sign_init_data(employee.telegram_id), "X-Module": "fasad_sex"}
+                    for method, path, expected in checks:
+                        async with http.request(method, f"http://127.0.0.1:{port}/api/miniapp{path}",
+                                                headers=signed, json={}) as r:
+                            assert r.status == expected, (employee.role, method, path, r.status)
+            finally:
+                await runner.cleanup()
+                restore()
+        print("  7-qatlam: upakovka — begona ishchi/sotuvchi 403, kuzatuvchi faqat o'qiydi OK")
+    finally:
+        packing.is_packing_staff = original
+
+
+async def test_fasad_gate():
+    """Fasad qayerda (`/admin/fasad`, 3-modul): ishchi 403; kuzatuvchi ko'radi (kesh — Trello'siz)."""
+    from datetime import datetime, timezone
+
+    from miniapp.api import admin
+    from miniapp.server import create_app
+
+    admin._FASAD_CACHE.update(at=datetime.now(timezone.utc), data=[{"name": "kraska seh", "cards": [{"id": "c"}]}])
+    try:
+        for employee, expected in [(_emp(Role.WORKER, department_id=3, telegram_id=911), 403),
+                                   (_emp(Role.SELLER, None, telegram_id=912), 403),
+                                   (_emp(Role.OBSERVER, None, telegram_id=913), 200)]:
+            restore = _install_fake_auth_db(employee)
+            runner, port = await _serve(create_app(bot=object()))
+            try:
+                async with aiohttp.ClientSession() as http:
+                    signed = {"X-Telegram-Init-Data": _sign_init_data(employee.telegram_id), "X-Module": "fasad_sex"}
+                    async with http.get(f"http://127.0.0.1:{port}/api/miniapp/admin/fasad", headers=signed) as r:
+                        assert r.status == expected, (employee.role, r.status)
+                        if expected == 200:
+                            body = await r.json()
+                            assert body["total"] == 1 and body["groups"][0]["name"] == "kraska seh", body
+            finally:
+                await runner.cleanup()
+                restore()
+        print("  8-qatlam: fasad holati — ishchi/sotuvchi 403, kuzatuvchi ko'radi OK")
+    finally:
+        admin._FASAD_CACHE.update(at=None, data=None)
+
+
 async def _main():
     test_scope_function()
     await test_http_layer()
@@ -294,6 +363,8 @@ async def _main():
     await test_inactive_and_unknown()
     await test_disabled_module()
     await test_observer_read_only()
+    await test_packing_gate()
+    await test_fasad_gate()
     print("test_miniapp_authz: HAMMASI OK")
 
 

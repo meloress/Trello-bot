@@ -249,6 +249,57 @@ only, `can_add_members`). Same date, `task_service._trello_writes_disabled()`
 now covers Nazorat Trello too — `delegate_task` was adding/removing real card
 members there.
 
+### Nazorat Trello: korpus upakovka — QR scanner, scored by the old engine (2026-12-02)
+
+Design: `docs/superpowers/specs/2026-12-02-korpus-upakovka-design.md`; code
+`services/packing_service.py`, tables `packing_orders/parts/scans` (migration
+`a8c4e2f7d913`). The Bazis operator posts the order's detail list (Excel
+`.xlsx`/`.csv`, file name carries the order number, e.g. `AA2239_....xlsx`) to the
+"Melores Office" **channel** — `handlers/common/packing_list.py` takes
+`channel_post` documents (bot must be channel admin; files without an order
+number are ignored silently) and ADMIN/SUPERVISOR private documents (registered
+before the catch-all). Excel is read with stdlib (zip+XML) — no openpyxl; `.xls`
+is refused with "save as xlsx". Header row is found by Russian Bazis column names
+(`Обозначение`/`Позиция`, `Кол-во`, …); code `07-05` = block 7, position 5.
+The Nanxing label QR is plain text `AA2239_07.005` (order 2239, block 07, pos 005).
+**Timing/score reuse the department-hold mechanism** (like raspil's label hold):
+`departments.trello_start_list` (`"raspilda tayyor"` on "Korpus upakovka") —
+when a card moves into a list containing it ("korpus raspilda tayyor 100% tayyor"),
+`nazorat_trello_watch_job` calls `packing_service.card_arrived` →
+`open_label_hold` (all dept staff, deadline = at + `default_sla_hours` = 24).
+That hold is never closed by Trello moves (only stop-list pause/resume,
+`plan_start_list_move`); it closes when the last piece is scanned — assignees are
+replaced by the people who scanned, then `close_label_holds` scores via
+`finalize_task_and_apply_penalty`. `_label_dept_ids` now covers label OR
+start-list departments; a packing-dept employee added to a card as a Trello
+member is `OTHER` (no second hold → one penalty per delay). Identical parts
+share one code/QR (`quantity`/`scanned`); a scan beyond `quantity` is refused but
+scanning one label N times can't be detected until labels carry a piece number.
+Mini App: `/api/miniapp/packing` (`miniapp/api/packing.py`; packing staff +
+admin/supervisor/observer, observer GET-only), worker/brigadier «Upakovka» tab
+via `/me.packing`, nav-card on admin/supervisor homes; scanner =
+`Telegram.WebApp.showScanQrPopup` with a 2.5 s same-code dedupe and a
+sequential request queue. Tests: `tests/test_packing.py` (pure + chat routing;
+end-to-end flow needs `TEST_DATABASE_URL` = local `vz_test*` Postgres after
+`alembic upgrade head`), packing cases in `test_nazorat_trello_watch.py` and
+`test_miniapp_authz.py` (all sabotage-verified). Not built: blocks (01/02)
+packing, per-piece label numbers, tariffs/money, offline mode, a reminder to the
+Bazis operator (no role for him — "list missing" goes to supervisors/observers).
+
+### Nazorat Trello: fasad holati + montajchi da'vosi — 3-modul (2026-12-02)
+
+User decisions (2026-12-02): fasad status = **Trello position only** for now (QR packing of fasad waits
+for a fasad file sample); installer claims live in the **Vazifa bot** (separate repo), **Bahrom
+(observer) picks the culprit**, and a claim sent more than 3 h after delivery is **accepted but marked
+late** (kodeks: the installer is responsible). Here: `services/fasad_status.py` (pure: open `FASAD …`
+cards grouped by current list, days in list from the board's last 1000 `updateCard:idList/createCard/
+copyCard` actions — a card with no action in that window shows "N+ kun"; closed/date/money/photo lists
+excluded) + `GET /admin/fasad` (60 s in-process cache, read-only, 404 for mebel) + `screenFasad` nav-card on
+admin/supervisor homes. Tests: `tests/test_fasad_status.py`, `test_miniapp_authz.py` 8-qatlam. The claim
+flow itself is in `Desktop/vazifa bot` (`vazifa_claims`, `trello.py` reads "Dastafka qilingan" moves; it
+also reads `packing_*` read-only to show who scanned the order). Not built: brigadier rating (+500 so'm/kv.m
+is money → tariffs module), "kroy guruhi" deadline start, "chala zakaz 3 soatda vazifa" (rules not given).
+
 ### Nazorat Trello: 11 visible departments (2026-10-02)
 
 At the user's request only 11 `fasad_sex` departments show in the Mini App:
@@ -503,6 +554,8 @@ Web panel: `cd web && npm install && npm start` (or `npm run dev` for nodemon). 
 .venv/Scripts/python tests/test_hourly_penalty.py      # Nazorat Trello per-hour penalty, started-hour rounding, mebel untouched
 .venv/Scripts/python tests/test_order_topics.py        # order template stages/plan, new-order + polniy uy grouping, topic job
 .venv/Scripts/python tests/test_daily_report.py        # 21:30 daily report: Trello + checklist columns, ≤40 chars wide for phones
+.venv/Scripts/python tests/test_packing.py              # korpus upakovka: QR/Excel parsing, chat routing (+ local-DB flow with TEST_DATABASE_URL)
+.venv/Scripts/python tests/test_fasad_status.py        # fasad holati: FASAD kartalari ro'yxat bo'yicha, kun, muddat
 
 # Run all (there is no runner — this loop is the whole "test suite"):
 for t in tests/test_*.py; do printf "%-42s " "$t"; .venv/Scripts/python "$t" >/dev/null 2>&1 && echo OK || echo FAIL; done
@@ -551,6 +604,7 @@ handlers/  → services/  → db/repositories/  → db/models/
 - **Employee-add** (`web/src/routes/employees.js` + `web/src/trello.js`): the one write path in `web/` besides login. `POST /api/employees` hand-duplicates `bot/services/employee_service.py`'s duplicate-name/phone checks and `employee_management.py`'s phone regex, plus computes `next_payment_date` itself (the 15th-of-month default is a Python model default, not a DB default — a raw SQL insert must set it explicitly or it lands `NULL`). `web/src/trello.js` mirrors `TrelloClient.get_member_id` using Node's built-in `fetch` (no HTTP client dependency). The form's single "Trello username or Gmail" field auto-detects by `@`: an `@` routes to `gmail` with no Trello lookup; anything else is looked up as a Trello username (404 → user-facing error, not silently accepted).
 - A Telegram Mini App now exists (`bot/miniapp/`) — see the dedicated "Mini App" section below. This supersedes the earlier "no Mini App, deliberate choice" stance, and has since gone further: the bot is now **Mini-App-only** for every operational role — chat commands/inline keyboards for admin/worker/brigadier/seller flows were removed entirely, not kept as a parallel interface.
 - Routes live under `/api/*` (`web/src/routes/`), each protected by the `requireAuth` middleware from `auth.js`.
+- **4-modul, "Barcha botlar" panel (2026-12-02, user: extend this panel, same shared password; view + manage):** `web/src/routes/control.js` (`/api/control/summary|trello|vazifa|checklist|packing|claims|kpi`) shows every bot in one place — open Nazorat Trello orders, Vazifa bot tasks, today's checklist answers, korpus upakovka progress, installer claims, and this month's ball split by source (`kpi_logs.reason` prefix `Checklist:` / `Vazifa:` / else Trello). **Read-only on purpose**: `safe()` returns `null` on a missing table (`42P01`), since `vazifa_*`/`checklist_*` belong to other repos and `packing_*` may not be migrated yet. **Manage actions are NOT built yet** — they must go through the bots' Python services (e.g. a secret-protected internal endpoint in `bot/`), not be re-written in JS: even "deactivate employee" runs `sync_brigade_links`, and vazifa penalty cancel recomputes `next_payment_date`.
 
 ### Mini App (`bot/miniapp/`) — the only operational UI now; chat is just the front door
 

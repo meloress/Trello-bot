@@ -8,6 +8,7 @@ from db.models.employee import Employee
 from db.models.kpi_log import KpiLog
 from db.models.lead import Lead
 from db.models.order_topic import OrderTopic
+from db.models.packing import PackingOrder, PackingPart, PackingScan
 from db.models.penalty_rule import PenaltyRule
 from db.models.stop_log import StopLog
 from db.models.task import Task
@@ -26,6 +27,9 @@ __all__ = [
     "KpiLog",
     "Lead",
     "OrderTopic",
+    "PackingOrder",
+    "PackingPart",
+    "PackingScan",
     "PenaltyRule",
     "StopLog",
     "Task",

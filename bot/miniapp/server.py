@@ -14,7 +14,7 @@ from pathlib import Path
 from aiogram import Bot
 from aiohttp import web
 
-from miniapp.api import admin, brigadier, common, seller, worker
+from miniapp.api import admin, brigadier, common, packing, seller, worker
 from miniapp.auth import auth_middleware, observer_read_only_middleware, role_middleware
 from utils.enums import Role
 
@@ -70,6 +70,11 @@ def create_app(bot: Bot) -> web.Application:
     seller_app = web.Application(middlewares=[role_middleware(Role.SELLER)])
     seller_app.add_routes(seller.routes)
     api_app.add_subapp("/seller", seller_app)
+
+    # Korpus upakovka: upakovka bo'limi xodimi + admin/rahbar/kuzatuvchi (miniapp/api/packing.py)
+    packing_app = web.Application(middlewares=[packing.packing_access_middleware])
+    packing_app.add_routes(packing.routes)
+    api_app.add_subapp("/packing", packing_app)
 
     app = web.Application(middlewares=[no_cache_middleware])
     # `add_subapp()` sub-app "state"ni ota-ilovadan avtomatik meros qilib
