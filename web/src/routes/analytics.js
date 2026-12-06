@@ -452,7 +452,7 @@ router.get(
 router.get(
   '/orders',
   handler('orders', async (req, range) => {
-    const [open, done] = await Promise.all([
+    const [open, done, views] = await Promise.all([
       pool.query(
         `SELECT o.*, coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
          FROM (${OPEN_STAGES}) o LEFT JOIN task_assignments ta ON ta.task_id = o.id
@@ -469,8 +469,22 @@ router.get(
          ORDER BY s.finished_at DESC`,
         range
       ).then((r) => r.rows),
+      orderViews(),
     ]);
-    return { open, done };
+    // Zakazlar — botning zakaz tahlili (order_topics.view); open/done — Trello'dagi shaxsiy bosqichlar (holdlar).
+    let orders = null;
+    let prev = null;
+    if (views) {
+      const r = { from: range[0], to: range[1] };
+      const [pf, pt] = prevRange(range);
+      const people = stagePeople(views, r);
+      const sum = summarizeOrders(views, r);
+      orders = { ...sum, pipeline: sum.pipeline.map((p) => ({ ...p, people: people[p.key] || [] })) };
+      const ps = summarizeOrders(views, { from: pf, to: pt });
+      prev = { delivered: { count: ps.delivered.count, on_time_pct: ps.delivered.on_time_pct, avg_lead_days: ps.delivered.avg_lead_days },
+        stages: ps.pipeline.reduce((t, p) => ({ scored: t.scored + p.scored, late: t.late + p.late }), { scored: 0, late: 0 }) };
+    }
+    return { open, done, orders, prev };
   })
 );
 

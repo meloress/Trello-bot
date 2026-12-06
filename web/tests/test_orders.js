@@ -38,7 +38,11 @@ const kon = s.pipeline.find((p) => p.key === 'KONTROL');
 assert.deepStrictEqual([kon.now, kon.done, kon.on_time_pct, kon.avg_late_days], [1, 3, 66.7, 1]);
 const kroy = s.pipeline.find((p) => p.key === 'KROY');
 assert.deepStrictEqual([kroy.now, kroy.now_late], [1, 1]);
-assert.deepStrictEqual(s.delivered, { count: 1, on_time: 0, late: 1, on_time_pct: 0, avg_late_days: 2, avg_lead_days: 4 });
+const { list: deliveredList, ...deliveredTotals } = s.delivered;
+assert.deepStrictEqual(deliveredTotals, { count: 1, on_time: 0, late: 1, on_time_pct: 0, avg_late_days: 2, avg_lead_days: 4 });
+assert.deepStrictEqual(deliveredList.map((o) => [o.number, o.finished, o.late_days, o.lead_days]), [['5', true, 2, 4]]);
+// Kontrol rejasi: 1-zakaz 1 kun, 2-zakaz 2 kun, 5-zakaz 1 kun -> o'rtacha 1,3; baholangan 3, kech 1
+assert.deepStrictEqual([kon.avg_plan_days, kon.scored, kon.late], [1.3, 3, 1]);
 assert.strictEqual(s.updated_at, T(6, 9));
 // hamma ochiq zakaz — topshirishga eng oz qolgani tepada, muddatsizi oxirida
 assert.deepStrictEqual(s.list.map((o) => o.number), ['1', '3', '2', '4']);

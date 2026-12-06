@@ -132,7 +132,8 @@ export function Pipeline({ o }) {
   );
 }
 
-function OrderState({ v }) {
+export function OrderState({ v }) {
+  if (v.finished) return v.late_days > 0 ? <Status tone="bad">Topshirildi · {days(v.late_days)} kech</Status> : <Status tone="good">O'z vaqtida topshirildi</Status>;
   if (v.left !== null && v.left < 0) return <Status tone="bad">Topshirish {days(-v.left)} o'tdi</Status>;
   if (v.stage_late > 0) return <Status tone="bad">{STAGE[v.current]} rejadan {days(v.stage_late)} kech</Status>;
   if (v.stopped) return <Status tone="warn"><PauseCircle size={13} aria-hidden /> Stopda</Status>;

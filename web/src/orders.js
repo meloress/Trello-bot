@@ -51,6 +51,10 @@ function summarizeOrders(views, range, now = new Date()) {
       on_time_pct: pct(scored.length - late.length, scored.length),
       avg_late_days: avg(late.map((s) => s.late_days)),
       avg_days: avg(done.filter((s) => s.real_s).map((s) => (Date.parse(s.real_e) - Date.parse(s.real_s)) / DAY)),
+      // shu bosqichlar uchun rejadagi davomiylik (stop vaqti qo'shilgan) — "haqiqiy vs reja" grafigi uchun
+      avg_plan_days: avg(done.filter((s) => s.plan_s && s.plan_e).map((s) => (Date.parse(s.plan_e) - Date.parse(s.plan_s)) / DAY)),
+      scored: scored.length,
+      late: late.length,
     };
   });
 
@@ -76,6 +80,9 @@ function summarizeOrders(views, range, now = new Date()) {
       on_time_pct: pct(deliveredScored.length - deliveredLate.length, deliveredScored.length),
       avg_late_days: avg(deliveredLate.map((v) => v.late_days)),
       avg_lead_days: avg(delivered.filter((v) => v.start).map((v) => daysBetween(tashkentDay(v.start), tashkentDay(v.closed)))),
+      list: delivered.map((v) => ({ ...brief({ ...v, ...liveState(v, today) }), finished: true, closed: v.closed, late_days: v.late_days,
+        lead_days: v.start ? daysBetween(tashkentDay(v.start), tashkentDay(v.closed)) : null }))
+        .sort((a, b) => b.closed.localeCompare(a.closed)),
     },
     avg_age_days: avg(open.filter((v) => v.start).map((v) => daysBetween(tashkentDay(v.start), today))),
     updated_at: views.reduce((m, v) => (v.at && (!m || v.at > m) ? v.at : m), null),
