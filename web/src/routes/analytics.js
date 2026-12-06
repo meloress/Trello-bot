@@ -386,39 +386,54 @@ router.get(
     const employee = rows.find((r) => r.id === id) || null;
     const views = employee ? await orderViews() : null;
     const order_items = views ? personStages(views, { from: range[0], to: range[1] }).get(personKey(employee.full_name))?.items || [] : null;
-    const [logs, stages, checklist, vazifa] = await Promise.all([
+    const r = { from: range[0], to: range[1] };
+    const [logs, stages, vTasks, clEmps, clDays, clQuestions, clAnswers] = await Promise.all([
       pool.query(
         `SELECT id, score::float8 AS score, reason, created_at, ${SOURCE_SQL} AS source FROM kpi_logs
          WHERE employee_id = $3 AND created_at >= ${SINCE} AND created_at < ${UNTIL} ORDER BY created_at DESC`,
         [...range, id]
-      ).then((r) => r.rows),
+      ).then((x) => x.rows),
       pool.query(
         `WITH s AS (${STAGES}) SELECT s.* FROM s JOIN task_assignments ta ON ta.task_id = s.id
          WHERE ta.employee_id = $3 ORDER BY s.finished_at DESC`,
         [...range, id]
-      ).then((r) => r.rows),
-      safe(
-        `SELECT to_char(cd.day, 'YYYY-MM-DD') AS day, cd.asked, cd.answered, cd.penalty::float8 AS penalty,
-                cd.cancelled_at IS NOT NULL AS cancelled
-         FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
-         WHERE ce.trello_employee_id = $3 AND cd.day BETWEEN $1::date AND $2::date ORDER BY cd.day DESC`,
-        [...range, id]
-      ),
-      safe(
-        `SELECT v.id, v.title, v.status, v.deadline, v.created_at, v.closed_at, c.full_name AS creator
-         FROM vazifa_tasks v JOIN vazifa_assignees a ON a.task_id = v.id AND a.removed_at IS NULL
-         JOIN employees c ON c.id = v.creator_id
-         WHERE a.employee_id = $3 AND v.created_at < ${UNTIL}
-           AND (v.closed_at IS NULL OR v.closed_at >= ${SINCE}) ORDER BY v.created_at DESC`,
-        [...range, id]
-      ),
+      ).then((x) => x.rows),
+      safe(VAZIFA_TASKS, range),
+      // Checklist botining o'z xodim jadvali — shu xodimga bog'langan qator(lar)
+      safe(`SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id, ce.telegram_id IS NOT NULL AS has_telegram, ce.is_active,
+                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = ce.id) AS started
+            FROM checklist_employees ce WHERE ce.trello_employee_id = $1`, [id]),
+      safe(`${CL_DAYS} AND cd.employee_id IN (SELECT id FROM checklist_employees WHERE trello_employee_id = $3)`, [...range, id]),
+      safe(`SELECT q.id, q.employee_id, q.text, to_char(q.day, 'YYYY-MM-DD') AS day, to_char(q.until_day, 'YYYY-MM-DD') AS until_day,
+                   q.points::float8 AS points, q.is_active
+            FROM checklist_questions q JOIN checklist_employees ce ON ce.id = q.employee_id
+            WHERE ce.trello_employee_id = $3 AND q.day <= $2::date AND (q.until_day IS NULL OR q.until_day >= $1::date)`, [...range, id]),
+      safe(`SELECT a.employee_id, a.question_id, to_char(a.day, 'YYYY-MM-DD') AS day, a.answered_at
+            FROM checklist_answers a JOIN checklist_employees ce ON ce.id = a.employee_id
+            WHERE ce.trello_employee_id = $3 AND a.day BETWEEN $1::date AND $2::date`, [...range, id]),
     ]);
+    // Vazifa bot: shu xodim ijrochi (rad etmagan) bo'lgan vazifalar — botning o'z ta'riflari bilan
+    let vazifa = null;
+    if (vTasks) {
+      const mine = vTasks.filter((t) => t.assignees.some((a) => a.employee_id === id));
+      const sum = summarizeVazifa(mine, r);
+      vazifa = { person: sum.people.find((p) => p.id === id) || null, tasks: sum.tasks };
+    }
+    let checklist = null;
+    if (clEmps && clEmps.length) {
+      const sum = summarizeChecklist({ employees: clEmps, days: clDays || [], questions: clQuestions || [], answers: clAnswers || [] }, r);
+      checklist = { person: sum.people[0] || null, totals: sum.totals, days: sum.days, questions: sum.questions };
+    }
+    // Reyting: ishchi/brigadirlar ichida davrdagi jami ball bo'yicha o'rni
+    const field = rows.filter((x) => ['worker', 'brigadier'].includes(x.role)).sort((x, y) => y.total - x.total);
+    const place = field.findIndex((x) => x.id === id);
+    const rank = place >= 0 ? { place: place + 1, of: field.length } : null;
     const open = await pool.query(
       `SELECT o.* FROM (${OPEN_STAGES}) o JOIN task_assignments ta ON ta.task_id = o.id
        WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
       [id]
     );
-    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items };
+    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank };
   })
 );
 

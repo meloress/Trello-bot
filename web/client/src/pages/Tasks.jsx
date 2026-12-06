@@ -29,7 +29,7 @@ const EVENT = {
   overdue: "Muddati o'tdi", penalty_cancelled: 'Jarima bekor qilindi',
 };
 
-function TaskState({ t }) {
+export function TaskState({ t }) {
   if (t.overdue) return <Status tone="bad">{fmtHours(t.overdue_hours)} kechikmoqda</Status>;
   if (t.status === 'review') return <Status tone={t.review_stale ? 'warn' : null}><Camera size={13} aria-hidden /> Tekshiruvda{t.review_wait_h ? ` · ${fmtHours(t.review_wait_h)}` : ''}</Status>;
   if (t.status === 'refused') return <Status tone="warn"><XCircle size={13} aria-hidden /> Rad etildi — qaror kutilmoqda</Status>;
@@ -143,7 +143,7 @@ function Flow({ daily, range }) {
 }
 
 /** Bitta vazifa: ijrochilar, jarima va to'liq tarix (kim, qachon, nima qildi). */
-function TaskDialog({ task, onClose }) {
+export function TaskDialog({ task, onClose }) {
   const ref = useRef(null);
   const [events, setEvents] = useState(null);
   useEffect(() => {

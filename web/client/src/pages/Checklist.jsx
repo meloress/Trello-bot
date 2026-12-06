@@ -11,7 +11,7 @@ const WEEKDAY = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba',
 const weekday = (day) => WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()];
 
 // Katak holati: rang yolg'iz emas — legenda + sichqoncha ustida matn.
-const CELL = {
+export const CELL = {
   full: { label: "Hammasiga javob berdi", cls: 'bg-good' },
   partial: { label: 'Qisman javob berdi', cls: 'bg-warn' },
   none: { label: 'Umuman javob bermadi', cls: 'bg-bad' },
@@ -116,7 +116,7 @@ function Readiness({ notStarted, notLinked }) {
 }
 
 /** Bitta xodimning javoblari kunlar bo'yicha (matni bilan). */
-function AnswersDialog({ person, period, onClose }) {
+export function AnswersDialog({ person, period, onClose }) {
   const ref = useRef(null);
   const [answers, setAnswers] = useState(null);
   useEffect(() => {

@@ -62,7 +62,7 @@ export function BallChart({ data, height = 240 }) {
         <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -12 }} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey="day" tickFormatter={fmtDay} {...axis} minTickGap={16} />
-          <YAxis {...axis} tickFormatter={(v) => String(v).replace('.', ',').replace('-', '−')} width={44} />
+          <YAxis {...axis} tickFormatter={(v) => String(v).replace('.', ',').replace('-', '−')} width={52} />
           <ReferenceLine y={0} stroke="var(--axis)" />
           <Tooltip
             cursor={{ fill: 'rgb(var(--ink) / 0.05)' }}
