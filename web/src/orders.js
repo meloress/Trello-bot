@@ -112,7 +112,7 @@ function personStages(views, range, now = new Date()) {
         if (late > 0) { p.late += 1; p.late_sum += late; }
       }
       p.items.push({
-        number: v.number, title: v.title, key: s.key, plan_s: s.plan_s, plan_e: s.plan_e, real_s: s.real_s,
+        number: v.number, title: v.title, who: s.who, key: s.key, plan_s: s.plan_s, plan_e: s.plan_e, real_s: s.real_s,
         real_e: s.real_e, late_days: late, current,
       });
     }
@@ -126,4 +126,23 @@ function personStages(views, range, now = new Date()) {
   return out;
 }
 
-module.exports = { summarizeOrders, personStages, personKey, tashkentDay, daysBetween };
+/**
+ * Bosqich kesimi: har bosqichda (KONTROL…UST) kim ishlagan — davrda tugatgan / kech / hozir qo'lida.
+ * Qaytaradi: { KROY: [{ name, done, late, now, now_late }], … }, ko'p ishlagan tepada.
+ */
+function stagePeople(views, range, now = new Date()) {
+  const out = {};
+  for (const [, p] of personStages(views, range, now)) {
+    for (const i of p.items) {
+      const list = (out[i.key] ||= []);
+      let row = list.find((x) => personKey(x.name) === personKey(i.who));
+      if (!row) list.push((row = { name: i.who.replace(/\s+/g, ' ').trim(), done: 0, late: 0, now: 0, now_late: 0 }));
+      if (i.current) { row.now += 1; if (i.late_days > 0) row.now_late += 1; }
+      else { row.done += 1; if (i.late_days > 0) row.late += 1; }
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => (b.done + b.now) - (a.done + a.now));
+  return out;
+}
+
+module.exports = { summarizeOrders, personStages, stagePeople, personKey, tashkentDay, daysBetween };

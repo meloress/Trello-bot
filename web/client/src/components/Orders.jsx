@@ -108,6 +108,19 @@ export function Pipeline({ o }) {
                   <p className="text-faint">Davrda bu bosqichni tugatgan zakaz yo'q</p>
                 )}
               </div>
+              {p.people?.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5 border-t border-line pt-2.5 text-[12.5px]">
+                  {p.people.map((w) => (
+                    <li key={w.name} title={`${w.done} tugatgan (${w.late} kech) · ${w.now} hozir qo'lida`}>
+                      <span className="block truncate text-ink">{w.name}</span>
+                      <span className="num block text-soft">
+                        {w.done ? <>{w.done} tugatgan{w.late ? <span className="text-bad"> ({w.late} kech)</span> : ''}</> : ''}
+                        {w.now ? <span className="text-faint">{w.done ? ' · ' : ''}{w.now} hozir</span> : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             {i < o.pipeline.length - 1 && (
               <ChevronRight size={16} className="absolute -right-[13px] top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-panel text-faint sm:block" aria-hidden />

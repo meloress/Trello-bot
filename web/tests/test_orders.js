@@ -1,6 +1,6 @@
 // node tests/test_orders.js — order_topics.view -> Umumiy holat zakazlar bo'limi.
 const assert = require('assert');
-const { summarizeOrders, personStages } = require('../src/orders');
+const { summarizeOrders, personStages, stagePeople } = require('../src/orders');
 
 const T = (d, h = 9) => new Date(Date.UTC(2026, 11, d, h - 5)).toISOString(); // Toshkent 2026-12-d h:00
 const stage = (key, real_s, real_e, plan_e, late_days, done = !!real_e) => ({ key, real_s, real_e, plan_s: real_s, plan_e, late_days, done });
@@ -62,4 +62,9 @@ const ab = ps.get('abdulloh qosimov');
 // 8-zakaz KROY tugagan (01.12, +5) — davrda; 7-zakaz KROY hozirgi, bugun rejadan 2 kun o'tgan
 assert.deepStrictEqual([ab.done, ab.late, ab.now, ab.now_late], [1, 1, 1, 1]);
 assert.deepStrictEqual(ab.items.map((i) => [i.number, i.current, i.late_days]), [['7', true, 2], ['8', false, 5]]);
+
+// bosqich kesimi: ism yozilishi farq qilsa ham bitta odam
+const sp = stagePeople(pv, range, NOW);
+assert.deepStrictEqual(sp.KONTROL, [{ name: 'Ahrorov Avaz', done: 2, late: 1, now: 0, now_late: 0 }]);
+assert.deepStrictEqual(sp.KROY, [{ name: 'Abdulloh Qosimov', done: 1, late: 1, now: 1, now_late: 1 }]);
 console.log('test_orders: OK');

@@ -17,7 +17,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { requireAuth } = require('../auth');
 const { SOURCE_SQL } = require('./control');
-const { summarizeOrders, personStages, personKey } = require('../orders');
+const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -314,7 +314,8 @@ async function departmentRows(range) {
     `WITH stg AS (${STAGES}),
      emp AS (${EMP_SCOPE}),
      ball AS (
-       SELECT emp.department_id, coalesce(sum(k.score), 0)::float8 AS total
+       SELECT emp.department_id, coalesce(sum(k.score), 0)::float8 AS total,
+              count(*) FILTER (WHERE k.score < 0)::int AS penalties
        FROM kpi_logs k JOIN emp ON emp.id = k.employee_id
        WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL} GROUP BY emp.department_id),
      opn AS (SELECT department_id, count(*)::int AS open_now, count(*) FILTER (WHERE late)::int AS late_now
@@ -330,7 +331,7 @@ async function departmentRows(range) {
             coalesce(st.stages, 0) AS stages, coalesce(st.scored, 0) AS scored, coalesce(st.on_time, 0) AS on_time,
             coalesce(st.avg_work_h, 0) AS avg_work_h, coalesce(st.avg_late_h, 0) AS avg_late_h,
             coalesce(opn.open_now, 0) AS open_now, coalesce(opn.late_now, 0) AS late_now,
-            coalesce(ball.total, 0) AS ball
+            coalesce(ball.total, 0) AS ball, coalesce(ball.penalties, 0) AS penalties, d.is_hidden
      FROM departments d
      LEFT JOIN st ON st.department_id = d.id LEFT JOIN opn ON opn.department_id = d.id
      LEFT JOIN ball ON ball.department_id = d.id
@@ -411,7 +412,32 @@ router.get(
   })
 );
 
-router.get('/departments', handler('departments', async (req, range) => ({ rows: await departmentRows(range) })));
+/**
+ * Bo'limlar: Trello bosqichlari (davr + oldingi davr), xodimlar (employeeRowsFull), hozir ochiq ishlar
+ * va botning zakaz oqimi (Kontrol→…→Ustanovka) — har bosqichda kim mas'ul bo'lgani bilan.
+ */
+router.get(
+  '/departments',
+  handler('departments', async (req, range) => {
+    const r = { from: range[0], to: range[1] };
+    const [rows, prevRows, staff, open, views] = await Promise.all([
+      departmentRows(range), departmentRows(prevRange(range)), employeeRowsFull(range),
+      pool.query(`${OPEN_STAGES} ORDER BY t.deadline NULLS LAST`).then((x) => x.rows), orderViews(),
+    ]);
+    const prev = new Map(prevRows.map((p) => [p.id, p]));
+    const people = views ? stagePeople(views, r) : null;
+    const pipeline = views ? summarizeOrders(views, r).pipeline.map((p) => ({ ...p, people: people[p.key] || [] })) : null;
+    return {
+      rows: rows.map((d) => {
+        const p = prev.get(d.id);
+        return { ...d, prev_ball: p ? p.ball : null, prev_stages: p ? p.stages : 0, prev_scored: p ? p.scored : 0, prev_on_time: p ? p.on_time : 0 };
+      }),
+      staff: staff.rows.filter((e) => e.department_id !== null),
+      open,
+      pipeline,
+    };
+  })
+);
 
 router.get(
   '/orders',
