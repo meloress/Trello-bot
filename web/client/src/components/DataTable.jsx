@@ -5,7 +5,8 @@ import { Button, Empty, cx } from './ui';
 
 /**
  * Saralanadigan, qidiriladigan, CSV'ga eksport qilinadigan jadval.
- * columns: [{ key, label, render?(row), sort?(row) -> number|string, csv?(row), align?: 'right', wrap?: true (uzun matn) }]
+ * columns: [{ key, label, render?(row), sort?(row) -> number|string, csv?(row), align?: 'right', wrap?: true (uzun matn),
+ *             hidden?: true (ekranda yo'q, faqat qidiruv va Excel uchun) }]
  */
 export default function DataTable({ columns, rows, initialSort, search = true, exportName, onRowClick, empty, rowTone, toolbar }) {
   const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
@@ -34,6 +35,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
     return out;
   }, [rows, q, sort, columns]);
 
+  const visible = columns.filter((c) => !c.hidden);
   const toggle = (key) =>
     setSort((s) => (s?.key === key ? (s.dir === -1 ? { key, dir: 1 } : null) : { key, dir: -1 }));
 
@@ -69,7 +71,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
           <table className="w-full border-collapse text-[13.5px]">
             <thead>
               <tr className="bg-sunken/60">
-                {columns.map((c) => {
+                {visible.map((c) => {
                   const active = sort?.key === c.key;
                   return (
                     <th
@@ -101,7 +103,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}
                 >
-                  {columns.map((c) => (
+                  {visible.map((c) => (
                     <td
                       key={c.key}
                       className={cx(

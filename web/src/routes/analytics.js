@@ -18,6 +18,7 @@ const pool = require('../config/db');
 const { requireAuth } = require('../auth');
 const { SOURCE_SQL } = require('./control');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
+const { summarizeVazifa } = require('../vazifa');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -464,25 +465,60 @@ router.get(
   })
 );
 
+// Vazifa bot vazifalari: ochiqlari hammasi + davrda berilganlari (summarizeVazifa — src/vazifa.js).
+const VAZIFA_TASKS = `
+  SELECT v.id, v.title, v.description, v.status, v.deadline, v.created_at, v.closed_at, v.creator_id, c.full_name AS creator,
+         d.name AS department, v.penalty_ball::float8 AS penalty_ball, v.penalty_sum,
+         (v.created_at >= ${SINCE} AND v.created_at < ${UNTIL}) AS in_period,
+         (SELECT max(ev.at) FROM vazifa_events ev WHERE ev.task_id = v.id AND ev.kind = 'review') AS review_since,
+         coalesce((SELECT json_agg(json_build_object('employee_id', a.employee_id, 'name', e.full_name, 'kind', a.kind,
+                     'accepted_at', a.accepted_at, 'refused_at', a.refused_at, 'refuse_reason', a.refuse_reason,
+                     'removed_at', a.removed_at) ORDER BY a.assigned_at)
+                   FROM vazifa_assignees a JOIN employees e ON e.id = a.employee_id WHERE a.task_id = v.id), '[]') AS assignees,
+         coalesce((SELECT json_agg(json_build_object('employee_id', p.employee_id, 'name', e.full_name, 'ball', p.score::float8,
+                     'amount', p.amount, 'hours', p.hours, 'cancelled', p.cancelled_at IS NOT NULL))
+                   FROM vazifa_penalties p JOIN employees e ON e.id = p.employee_id WHERE p.task_id = v.id), '[]') AS penalties
+  FROM vazifa_tasks v JOIN employees c ON c.id = v.creator_id LEFT JOIN departments d ON d.id = v.department_id
+  WHERE v.status IN ('sent', 'accepted', 'refused', 'review') OR (v.created_at >= ${SINCE} AND v.created_at < ${UNTIL})
+  ORDER BY v.created_at DESC`;
+
 router.get(
   '/vazifa',
   handler('vazifa', async (req, range) => {
-    const rows = await safe(
-      `SELECT v.id, v.title, v.status, v.deadline, v.created_at, v.closed_at,
-              v.penalty_ball::float8 AS penalty_ball, c.full_name AS creator,
-              coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS assignees,
-              (v.status IN ('sent', 'accepted') AND v.deadline < now()) AS late
-       FROM vazifa_tasks v JOIN employees c ON c.id = v.creator_id
-       LEFT JOIN vazifa_assignees a ON a.task_id = v.id AND a.removed_at IS NULL
-       LEFT JOIN employees e ON e.id = a.employee_id
-       WHERE v.status IN ('sent', 'accepted', 'refused', 'review')
-          OR (v.created_at < ${UNTIL} AND coalesce(v.closed_at, v.created_at) >= ${SINCE})
-       GROUP BY v.id, c.full_name ORDER BY v.created_at DESC`,
-      range
-    );
-    return { rows };
+    const [tasks, prevTasks, settings] = await Promise.all([
+      safe(VAZIFA_TASKS, range), safe(VAZIFA_TASKS, prevRange(range)),
+      safe('SELECT review_remind_hours FROM vazifa_settings ORDER BY id LIMIT 1'),
+    ]);
+    if (tasks === null) return { ready: false };
+    const reviewHours = settings && settings[0] ? settings[0].review_remind_hours : 2;
+    const prev = prevRange(range);
+    return {
+      ready: true,
+      review_hours: reviewHours,
+      ...summarizeVazifa(tasks, { from: range[0], to: range[1] }, Date.now(), reviewHours),
+      prev: summarizeVazifa(prevTasks.filter((t) => t.in_period), { from: prev[0], to: prev[1] }, Date.now(), reviewHours).totals,
+    };
   })
 );
+
+// Bitta vazifa tarixi (vazifa_events — bot "har ptichkani kim, qachon qo'ygani" ni yozadi).
+router.get('/vazifa/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
+  try {
+    const events = await safe(
+      `SELECT ev.id, ev.kind, ev.status, ev.data, ev.at, a.full_name AS actor, t.full_name AS target
+       FROM vazifa_events ev LEFT JOIN employees a ON a.id = ev.actor_id
+       LEFT JOIN employees t ON t.id = CASE WHEN ev.data->>'employee_id' ~ '^[0-9]+$' THEN (ev.data->>'employee_id')::int END
+       WHERE ev.task_id = $1 ORDER BY ev.at, ev.id`,
+      [id]
+    );
+    res.json({ events: events || [] });
+  } catch (err) {
+    console.error('analytics/vazifa/:id xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
 
 router.get(
   '/checklist',
