@@ -19,6 +19,7 @@ const { requireAuth } = require('../auth');
 const { SOURCE_SQL } = require('./control');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
+const { summarizeChecklist } = require('../checklist');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -124,10 +125,13 @@ const EMPLOYEE_ROWS = `
   FROM emp LEFT JOIN st ON st.employee_id = emp.id LEFT JOIN kp ON kp.employee_id = emp.id
   LEFT JOIN opn ON opn.employee_id = emp.id`;
 
+// Checklist botining o'zi kabi: faqat yopilgan va savol yetib borgan (yoki bloklagan) kunlar (src/checklist.js).
+const CL_COUNTED = 'cd.closed_at IS NOT NULL AND (cd.delivered_at IS NOT NULL OR cd.blocked_at IS NOT NULL)';
+
 const CHECKLIST_BY_EMP = `
   SELECT ce.trello_employee_id AS employee_id, sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered
   FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
-  WHERE cd.day BETWEEN $1::date AND $2::date AND ce.trello_employee_id IS NOT NULL
+  WHERE cd.day BETWEEN $1::date AND $2::date AND ce.trello_employee_id IS NOT NULL AND ${CL_COUNTED}
   GROUP BY ce.trello_employee_id`;
 
 async function employeeRows(range) {
@@ -169,7 +173,7 @@ async function periodKpi(range) {
     ).then((r) => r.rows[0]),
     safe(
       `SELECT coalesce(sum(asked), 0)::int AS asked, coalesce(sum(answered), 0)::int AS answered
-       FROM checklist_days WHERE day BETWEEN $1::date AND $2::date`,
+       FROM checklist_days cd WHERE cd.day BETWEEN $1::date AND $2::date AND ${CL_COUNTED}`,
       range
     ).then((r) => r && r[0]),
   ]);
@@ -520,33 +524,55 @@ router.get('/vazifa/:id', async (req, res) => {
   }
 });
 
+const CL_DAYS = `
+  SELECT cd.employee_id, to_char(cd.day, 'YYYY-MM-DD') AS day, cd.delivered_at, cd.blocked_at, cd.closed_at,
+         cd.asked, cd.answered, cd.penalty::float8 AS penalty, cd.cancelled_at IS NOT NULL AS cancelled
+  FROM checklist_days cd WHERE cd.day BETWEEN $1::date AND $2::date`;
+
 router.get(
   '/checklist',
   handler('checklist', async (req, range) => {
-    const [people, daily] = await Promise.all([
-      safe(
-        `SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id AS employee_id,
-                sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered,
-                count(*)::int AS days, count(*) FILTER (WHERE cd.answered < cd.asked)::int AS missed_days,
-                coalesce(sum(cd.penalty) FILTER (WHERE cd.cancelled_at IS NULL), 0)::float8 AS penalty
-         FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
-         WHERE cd.day BETWEEN $1::date AND $2::date
-         GROUP BY ce.id ORDER BY (sum(cd.answered)::float / nullif(sum(cd.asked), 0)) NULLS LAST, ce.full_name`,
-        range
-      ),
-      safe(
-        `SELECT to_char(day, 'YYYY-MM-DD') AS day, sum(asked)::int AS asked, sum(answered)::int AS answered
-         FROM checklist_days WHERE day BETWEEN $1::date AND $2::date GROUP BY day ORDER BY day`,
-        range
-      ),
+    const [employees, days, prevDays, questions, answers, settings] = await Promise.all([
+      safe(`SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id, ce.telegram_id IS NOT NULL AS has_telegram, ce.is_active,
+                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = ce.id) AS started
+            FROM checklist_employees ce`),
+      safe(CL_DAYS, range),
+      safe(CL_DAYS, prevRange(range)),
+      safe(`SELECT id, employee_id, text, to_char(day, 'YYYY-MM-DD') AS day, to_char(until_day, 'YYYY-MM-DD') AS until_day,
+                   points::float8 AS points, is_active
+            FROM checklist_questions WHERE day <= $2::date AND (until_day IS NULL OR until_day >= $1::date)`, range),
+      safe(`SELECT employee_id, question_id, to_char(day, 'YYYY-MM-DD') AS day, answered_at
+            FROM checklist_answers WHERE day BETWEEN $1::date AND $2::date`, range),
+      safe('SELECT penalty_per_question::float8 AS penalty_per_question, start_time, deadline_time FROM checklist_settings ORDER BY id LIMIT 1'),
     ]);
-    const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
+    if (employees === null || days === null) return { ready: false };
+    const [pf, pt] = prevRange(range);
     return {
-      people: people && people.map((p) => ({ ...p, pct: pct(p.answered, p.asked) })),
-      daily: daily && daily.map((d) => ({ ...d, pct: pct(d.answered, d.asked) })),
+      ready: true,
+      settings: settings && settings[0],
+      ...summarizeChecklist({ employees, days, questions: questions || [], answers: answers || [] }, { from: range[0], to: range[1] }),
+      prev: summarizeChecklist({ employees, days: prevDays }, { from: pf, to: pt }).totals,
     };
   })
 );
+
+// Bitta xodimning davrdagi javoblari (matni bilan) — checklist_employees.id bo'yicha.
+router.get('/checklist/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
+  try {
+    const { from, to } = parseRange(req.query);
+    const answers = await safe(
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day, question_id, question_text, answer_text, answered_at
+       FROM checklist_answers WHERE employee_id = $1 AND day BETWEEN $2::date AND $3::date ORDER BY day DESC, answered_at`,
+      [id, from, to]
+    );
+    res.json({ answers: answers || [] });
+  } catch (err) {
+    console.error('analytics/checklist/:id xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
 
 module.exports = router;
 module.exports.parseRange = parseRange;
