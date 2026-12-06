@@ -14,7 +14,8 @@ import Departments from './pages/Departments';
 import Orders from './pages/Orders';
 import Tasks from './pages/Tasks';
 import Checklist from './pages/Checklist';
-import { Packing, Claims } from './pages/Lists';
+import { Claims } from './pages/Lists';
+import Packing from './pages/Packing';
 
 const NAV = [
   { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview },
@@ -23,7 +24,7 @@ const NAV = [
   { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments },
   { id: 'tasks', label: 'Vazifalar', icon: ListTodo, page: Tasks },
   { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
-  { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing, periodless: true },
+  { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing },
   { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, periodless: true },
 ];
 

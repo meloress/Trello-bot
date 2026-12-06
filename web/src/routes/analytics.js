@@ -20,6 +20,7 @@ const { SOURCE_SQL } = require('./control');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
+const { summarizePacking } = require('../packing');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -570,6 +571,52 @@ router.get('/checklist/:id', async (req, res) => {
     res.json({ answers: answers || [] });
   } catch (err) {
     console.error('analytics/checklist/:id xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
+
+// Korpus upakovka (QR): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
+router.get(
+  '/packing',
+  handler('packing', async (req, range) => {
+    const [orders, scans, dept] = await Promise.all([
+      safe(`SELECT o.id, o.order_number, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
+                   coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
+            FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
+            WHERE o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})
+            GROUP BY o.id, t.deadline`, range),
+      safe(`SELECT s.employee_id, e.full_name AS name, p.order_id, s.manual, s.scanned_at
+            FROM packing_scans s JOIN packing_parts p ON p.id = s.part_id JOIN employees e ON e.id = s.employee_id
+            WHERE s.scanned_at >= ${SINCE} AND s.scanned_at < ${UNTIL}`, range),
+      pool.query(
+        `SELECT d.id, d.name, d.default_sla_hours, d.trello_start_list,
+                coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name, 'role', e.role,
+                            'has_telegram', e.telegram_id IS NOT NULL) ORDER BY e.full_name)
+                          FROM employees e WHERE e.department_id = d.id AND e.is_active), '[]') AS staff
+         FROM departments d WHERE d.module = 'fasad_sex' AND (d.trello_start_list IS NOT NULL OR d.name ILIKE '%upakovka%')
+         ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.id LIMIT 1`
+      ).then((r) => r.rows[0] || null),
+    ]);
+    if (orders === null) return { ready: false, dept };
+    return { ready: true, dept, ...summarizePacking(orders, scans || [], { from: range[0], to: range[1] }, Date.now(), dept?.default_sla_hours ?? 24) };
+  })
+);
+
+// Bitta zakaz: detallar (qaysi biri hali belgilanmagan) va belgilash tarixi.
+router.get('/packing/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
+  try {
+    const [parts, scans] = await Promise.all([
+      safe(`SELECT id, block, position, name, length, width, thickness, material, quantity, scanned
+            FROM packing_parts WHERE order_id = $1 ORDER BY (scanned >= quantity), block, position`, [id]),
+      safe(`SELECT s.id, s.scanned_at, s.manual, s.code, e.full_name AS who, p.block, p.position, p.name
+            FROM packing_scans s JOIN packing_parts p ON p.id = s.part_id JOIN employees e ON e.id = s.employee_id
+            WHERE p.order_id = $1 ORDER BY s.scanned_at DESC LIMIT 500`, [id]),
+    ]);
+    res.json({ parts: parts || [], scans: scans || [] });
+  } catch (err) {
+    console.error('analytics/packing/:id xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
   }
 });

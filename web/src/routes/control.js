@@ -1,13 +1,13 @@
 /**
- * Hozirgi holat ro'yxatlari (davrga bog'liq emas): korpus upakovka va montajchi da'volari.
+ * Hozirgi holat ro'yxati (davrga bog'liq emas): montajchi da'volari. Upakovka — analytics.js /packing.
  * Davrli statistika — analytics.js (u SOURCE_SQL'ni shu yerdan oladi).
  *
  * FAQAT O'QISH. Boshqarish amallari (vazifa yopish, jarima bekor qilish, xodim tahrirlash)
  * Python botlardagi mantiq orqali qilinadi — JS'da qayta yozilmaydi (CLAUDE.md: yozuvchi yo'lni
  * ikki tilda takrorlash eng xavfli ajralish). Bular keyingi bosqich.
  *
- * Boshqa botlarning jadvallari (`vazifa_*`, `checklist_*`) va hali migratsiya qilinmagan
- * `packing_*` bo'lmasligi mumkin — `safe()` "jadval yo'q" (42P01) xatosida `null` qaytaradi,
+ * Boshqa botning jadvallari (`vazifa_*`)
+ * bo'lmasligi mumkin — `safe()` "jadval yo'q" (42P01) xatosida `null` qaytaradi,
  * panelning qolgan qismi ishlayveradi.
  */
 const express = require('express');
@@ -40,20 +40,6 @@ function handler(name, fn) {
     }
   };
 }
-
-router.get(
-  '/packing',
-  handler('packing', () =>
-    safe(
-      `SELECT o.id, o.order_number, o.card_name, o.arrived_at, o.packed_at, o.list_file_name,
-              coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done
-       FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id
-       GROUP BY o.id
-       ORDER BY (o.packed_at IS NOT NULL), o.arrived_at NULLS LAST, o.id DESC
-       LIMIT 200`
-    )
-  )
-);
 
 router.get(
   '/claims',

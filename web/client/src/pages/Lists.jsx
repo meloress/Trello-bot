@@ -1,34 +1,8 @@
 import { fmtDt, useApi } from '../lib';
-import { Bar as PctBar, Card, ErrorBox, Loading, PageHeader, Status, cx } from '../components/ui';
+import { Card, ErrorBox, Loading, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 
 /* Hozirgi holat ro'yxatlari (davrga bog'liq emas) — /api/control/* dan. */
-
-export function Packing() {
-  const { data, error, loading, reload } = useApi('/api/control/packing');
-  if (error) return <ErrorBox error={error} onRetry={reload} />;
-  if (loading && !data) return <Loading />;
-  return (
-    <div className={cx(loading && 'opacity-60')}>
-      <PageHeader title="Korpus upakovka" sub="QR skaner bilan qadoqlash: har bir zakaz uchun nechta detal belgilandi" />
-      <Card pad={false}>
-        <DataTable
-          rows={data || []}
-          exportName="upakovka"
-          empty={data === null ? 'Upakovka jadvallari hali yaratilmagan.' : "Upakovkada zakaz yo'q. Zakaz Trello'da «raspilda tayyor» ro'yxatiga o'tganda shu yerda paydo bo'ladi."}
-          rowTone={(r) => (!r.packed_at && r.arrived_at && Date.now() - new Date(r.arrived_at).getTime() > 24 * 3600e3 ? 'bad' : null)}
-          columns={[
-            { key: 'order_number', label: 'Zakaz', render: (r) => <span className="font-medium text-ink">{r.card_name || r.order_number}</span>, csv: (r) => r.card_name || r.order_number },
-            { key: 'list_file_name', label: "Detal ro'yxati", render: (r) => (r.list_file_name ? <Status tone="good">Yuklangan</Status> : <Status tone="warn">Yo'q</Status>), csv: (r) => (r.list_file_name ? 'bor' : "yo'q") },
-            { key: 'done', label: 'Belgilandi', render: (r) => (r.total ? <div><PctBar pct={Math.round((r.done / r.total) * 1000) / 10} tone="good" /><span className="text-[12px] text-faint">{r.done} / {r.total}</span></div> : '—'), csv: (r) => `${r.done}/${r.total}` },
-            { key: 'arrived_at', label: 'Raspildan chiqdi', render: (r) => fmtDt(r.arrived_at), sort: (r) => r.arrived_at },
-            { key: 'packed_at', label: 'Qadoqlandi', render: (r) => (r.packed_at ? fmtDt(r.packed_at) : <Status>Jarayonda</Status>), sort: (r) => r.packed_at },
-          ]}
-        />
-      </Card>
-    </div>
-  );
-}
 
 const KIND = { miss: "Detal yo'q", broken: 'Singan', wrong: "Noto'g'ri", other: 'Boshqa' };
 const STATUS = { new: 'Yangi', assigned: 'Vazifa berildi', rejected: 'Asossiz' };
