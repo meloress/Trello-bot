@@ -1,6 +1,6 @@
 // node tests/test_orders.js — order_topics.view -> Umumiy holat zakazlar bo'limi.
 const assert = require('assert');
-const { summarizeOrders } = require('../src/orders');
+const { summarizeOrders, personStages } = require('../src/orders');
 
 const T = (d, h = 9) => new Date(Date.UTC(2026, 11, d, h - 5)).toISOString(); // Toshkent 2026-12-d h:00
 const stage = (key, real_s, real_e, plan_e, late_days, done = !!real_e) => ({ key, real_s, real_e, plan_s: real_s, plan_e, late_days, done });
@@ -42,4 +42,24 @@ assert.deepStrictEqual(s.delivered, { count: 1, on_time: 0, late: 1, on_time_pct
 assert.strictEqual(s.updated_at, T(6, 9));
 // hamma ochiq zakaz — topshirishga eng oz qolgani tepada, muddatsizi oxirida
 assert.deepStrictEqual(s.list.map((o) => o.number), ['1', '3', '2', '4']);
+
+// xodimlar kesimi: bosqichdagi "Kim" bo'yicha
+const who = (st, name) => ({ ...st, who: name });
+const pv = [
+  base({ number: '7', current: 'KROY', deadline: T(30), stages: [
+    who(stage('KONTROL', T(1), T(3), T(2), 1), 'Ahrorov  Avaz'),        // davrda, 1 kun kech
+    who(stage('KROY', T(3), null, T(4), null), 'Abdulloh Qosimov') ] }), // hozir, rejadan 2 kun kech (06.12)
+  base({ number: '8', current: 'SEH', deadline: T(30), stages: [
+    who(stage('KONTROL', T(2), T(3), T(3), 0), 'ahrorov avaz'),          // davrda, o'z vaqtida
+    who(stage('KROY', T(1), T(1), T(1), 5), 'Abdulloh Qosimov', true) ] }),
+  base({ number: '9', current: 'KROY', deadline: T(30), stages: [
+    who(stage('KONTROL', T(1, 8), '2026-11-20T04:00:00.000Z', T(2), 3), 'Ahrorov Avaz') ] }), // davrdan tashqari
+];
+const ps = personStages(pv, range, NOW);
+const avaz = ps.get('ahrorov avaz');
+assert.deepStrictEqual([avaz.done, avaz.late, avaz.on_time_pct, avaz.avg_late_days, avaz.now], [2, 1, 50, 1, 0]);
+const ab = ps.get('abdulloh qosimov');
+// 8-zakaz KROY tugagan (01.12, +5) — davrda; 7-zakaz KROY hozirgi, bugun rejadan 2 kun o'tgan
+assert.deepStrictEqual([ab.done, ab.late, ab.now, ab.now_late], [1, 1, 1, 1]);
+assert.deepStrictEqual(ab.items.map((i) => [i.number, i.current, i.late_days]), [['7', true, 2], ['8', false, 5]]);
 console.log('test_orders: OK');

@@ -1,8 +1,10 @@
-import { ArrowLeft } from 'lucide-react';
-import { ROLE, STAGE_STATUS, VAZIFA_STATUS, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtPct, go, qs, useApi } from '../lib';
-import { Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
+import { ArrowLeft, BellOff, Link2Off, Phone } from 'lucide-react';
+import { ROLE, STAGE_STATUS, VAZIFA_STATUS, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, fillDays } from '../components/charts';
+import { Avatar } from './Employees';
+import { STAGE } from '../components/Orders';
 
 const SOURCE = { trello: 'Trello', checklist: 'Checklist', vazifa: 'Vazifa bot' };
 
@@ -21,29 +23,72 @@ export default function EmployeeDetail({ period, param }) {
     daily.set(day, row);
   }
   const name = `${e.full_name}`.replace(/\s+/g, '_');
+  const os = e.order_stages;
 
   return (
     <div className={cx('space-y-6', loading && 'opacity-60')}>
       <button onClick={() => go('employees')} className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-soft hover:text-ink">
         <ArrowLeft size={15} aria-hidden /> Xodimlar
       </button>
-      <PageHeader title={e.full_name} sub={`${ROLE[e.role] || e.role}${e.department ? ` · ${e.department}` : ''}`} />
+      <header className="flex flex-wrap items-center gap-4">
+        <Avatar name={e.full_name} size={56} />
+        <div className="min-w-0">
+          <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-soft">
+            <span>{ROLE[e.role] || e.role}{e.department ? ` · ${e.department}` : ''}</span>
+            {e.phone_number && <a href={`tel:${e.phone_number}`} className="inline-flex items-center gap-1 hover:text-ink"><Phone size={13} aria-hidden />{e.phone_number}</a>}
+            {!e.has_trello && <Status tone="warn"><Link2Off size={13} aria-hidden /> Trello bog'lanmagan</Status>}
+            {!e.has_telegram && <Status tone="warn"><BellOff size={13} aria-hidden /> Telegram ulanmagan</Status>}
+          </p>
+        </div>
+      </header>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Metric label="Jami ball" value={fmtBall(e.total)} sub={`${e.penalties} ta jarima`} tone={e.total < 0 ? 'bad' : e.total > 0 ? 'good' : null} />
-        <Metric label="Trello / Checklist / Vazifa" value={<span className="text-[19px]">{fmtBall(e.trello)} / {fmtBall(e.checklist)} / {fmtBall(e.vazifa)}</span>} sub="ball manbalari" />
-        <Metric label="Yakunlangan bosqich" value={e.stages} sub={`${e.scored} tasi muddatli`} />
-        <Metric label="O'z vaqtida" value={fmtPct(e.on_time_pct)} sub={`${e.late} ta kechikkan · jami ${e.late_h ? fmtHours(e.late_h) : '0'}`} tone={e.late ? 'bad' : null} />
-        <Metric label="Checklist javobi" value={fmtPct(e.checklist_pct)} sub={`${e.checklist_answered} / ${e.checklist_asked} savol`} />
-        <Metric label="Hozir ochiq" value={e.open_now} sub={e.late_now ? `${e.late_now} tasi kechikkan` : 'kechikkan yo\'q'} tone={e.late_now ? 'bad' : null} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric label="Jami ball" value={fmtBall(e.total)}
+          sub={`${e.penalties} ta jarima · Trello ${fmtBall(e.trello)} · Checklist ${fmtBall(e.checklist)} · Vazifa ${fmtBall(e.vazifa)}`}
+          tone={e.total < 0 ? 'bad' : e.total > 0 ? 'good' : null}
+          delta={{ cur: e.total, prev: e.prev_total ?? 0, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
+        <Metric label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
+          sub={os ? `${os.done} bosqich tugatdi · ${os.late} tasi kech${os.avg_late_days ? ` (o'rtacha +${fmtNum(os.avg_late_days)} kun)` : ''}` : "bot tahlili hali yig'ilmagan"}
+          tone={os && os.on_time_pct !== null && os.on_time_pct < 60 ? 'bad' : null} />
+        <Metric label="Hozir qo'lida" value={(os?.now || 0) + e.open_now}
+          sub={`${os?.now || 0} zakaz bosqichi${os?.now_late ? ` (${os.now_late} tasi rejadan kech)` : ''} · ${e.open_now} Trello ishi`}
+          tone={os?.now_late || e.late_now ? 'bad' : null} />
+        <Metric label="Checklist javobi" value={fmtPct(e.checklist_pct)} sub={`${e.checklist_answered} / ${e.checklist_asked} savol`}
+          tone={e.checklist_pct !== null && e.checklist_pct < 70 ? 'bad' : null}
+          delta={e.checklist_pct !== null ? { cur: e.checklist_pct, prev: e.prev_checklist_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
       </div>
+
+      {data.order_items && (
+        <Card title="Zakaz bosqichlari" hint="Botning zakaz tahlilida shu xodim bajargan bosqichlar: hozirgilari tepada, keyin davrda tugatganlari" pad={false}>
+          <DataTable
+            rows={data.order_items.map((i) => ({ ...i, id: `${i.number}-${i.key}` }))}
+            exportName={`zakaz_bosqichlari_${name}_${period.from}_${period.to}`}
+            empty="Bu davrda bot tahlilida shu xodimga bog'langan bosqich yo'q."
+            rowTone={(r) => (r.late_days > 0 ? 'bad' : null)}
+            columns={[
+              { key: 'title', label: 'Zakaz', wrap: true, render: (r) => (r.title || '').replace(/\s+/g, ' ') },
+              { key: 'key', label: 'Bosqich', render: (r) => STAGE[r.key] || r.key, csv: (r) => STAGE[r.key] || r.key },
+              { key: 'plan_e', label: 'Reja', render: (r) => (r.plan_e ? `${fmtDt(r.plan_s, { time: false })} – ${fmtDt(r.plan_e, { time: false })}` : '—'), sort: (r) => r.plan_e },
+              { key: 'real_e', label: 'Haqiqiy', render: (r) => `${fmtDt(r.real_s, { time: false })} – ${r.real_e ? fmtDt(r.real_e, { time: false }) : 'davom etmoqda'}`, sort: (r) => r.real_e || '9' },
+              {
+                key: 'late_days', label: 'Natija', sort: (r) => r.late_days,
+                render: (r) => (r.late_days === null ? '—' : r.late_days > 0
+                  ? <Status tone="bad">{r.current ? `rejadan ${r.late_days} kun o'tdi` : `+${r.late_days} kun kech`}</Status>
+                  : <Status tone={r.current ? null : 'good'}>{r.current ? (r.late_days ? `${-r.late_days} kun bor` : 'bugun tugashi kerak') : "o'z vaqtida"}</Status>),
+                csv: (r) => (r.late_days === null ? '' : r.late_days),
+              },
+            ]}
+          />
+        </Card>
+      )}
 
       <Card title="Ball kunlar bo'yicha">
         <BallChart data={fillDays([...daily.values()], data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0 })} height={200} />
       </Card>
 
       {data.open.length > 0 && (
-        <Card title="Hozir ishlayotgan bosqichlari" pad={false}>
+        <Card title="Trello'da hozir ochiq ishlari" hint="Kartaga a'zo qilingan, hali yopilmagan — ball shu muddatdan hisoblanadi" pad={false}>
           <DataTable
             search={false}
             rows={data.open}
@@ -73,7 +118,7 @@ export default function EmployeeDetail({ period, param }) {
         />
       </Card>
 
-      <Card title="Yakunlangan bosqichlar" hint="Trello'da shu xodim ushlab turgan zakaz bosqichlari" pad={false}>
+      <Card title="Trello'da yopilgan ishlari" hint="Kartaga a'zo bo'lgan vaqtlari: muddati bo'lsa — ball shu bo'yicha yozilgan" pad={false}>
         <DataTable
           rows={data.stages}
           exportName={`bosqichlar_${name}_${period.from}_${period.to}`}

@@ -82,4 +82,48 @@ function summarizeOrders(views, range, now = new Date()) {
   };
 }
 
-module.exports = { summarizeOrders, tashkentDay, daysBetween };
+const personKey = (name) => (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Xodimlar kesimi: bot har bosqichga yozgan "Kim" (`stages[].who` — xodimning to'liq ismi) bo'yicha.
+ * Davrda tugatgan bosqichlari (reja bilan farqi) + hozir ishlayotgan bosqichlari (bugungi kechikish).
+ * Qaytaradi: Map(ism kichik harfda -> { done, late, on_time_pct, avg_late_days, now, now_late, items }).
+ * ponytail: ism bo'yicha moslash — bot ham ismni bazadagi full_name'dan oladi; ism o'zgarsa eski bosqichlar ulanmaydi.
+ */
+function personStages(views, range, now = new Date()) {
+  const today = tashkentDay(now);
+  const inRange = (iso) => iso && tashkentDay(iso) >= range.from && tashkentDay(iso) <= range.to;
+  const out = new Map();
+  for (const v of views) {
+    for (const s of v.stages) {
+      if (!s.who) continue;
+      const current = !v.finished && v.current === s.key;
+      if (!(current || (s.real_e && inRange(s.real_e)))) continue;
+      const late = current ? (s.plan_e ? daysBetween(tashkentDay(s.plan_e), today) : null) : s.late_days;
+      const k = personKey(s.who);
+      if (!out.has(k)) out.set(k, { done: 0, late: 0, late_sum: 0, scored: 0, now: 0, now_late: 0, items: [] });
+      const p = out.get(k);
+      if (current) {
+        p.now += 1;
+        if (late > 0) p.now_late += 1;
+      } else {
+        p.done += 1;
+        if (late !== null) p.scored += 1;
+        if (late > 0) { p.late += 1; p.late_sum += late; }
+      }
+      p.items.push({
+        number: v.number, title: v.title, key: s.key, plan_s: s.plan_s, plan_e: s.plan_e, real_s: s.real_s,
+        real_e: s.real_e, late_days: late, current,
+      });
+    }
+  }
+  for (const p of out.values()) {
+    p.on_time_pct = pct(p.scored - p.late, p.scored);
+    p.avg_late_days = p.late ? Math.round((p.late_sum / p.late) * 10) / 10 : null;
+    delete p.late_sum;
+    p.items.sort((a, b) => (b.current - a.current) || String(b.real_e).localeCompare(String(a.real_e)));
+  }
+  return out;
+}
+
+module.exports = { summarizeOrders, personStages, personKey, tashkentDay, daysBetween };

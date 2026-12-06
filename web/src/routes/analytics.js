@@ -17,7 +17,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { requireAuth } = require('../auth');
 const { SOURCE_SQL } = require('./control');
-const { summarizeOrders } = require('../orders');
+const { summarizeOrders, personStages, personKey } = require('../orders');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -44,7 +44,9 @@ const SINCE = `($1::date::timestamp AT TIME ZONE '${TZ}')`;
 const UNTIL = `(($2::date + 1)::timestamp AT TIME ZONE '${TZ}')`;
 
 const EMP_SCOPE = `
-  SELECT e.id, e.full_name, e.role, e.department_id, d.name AS department
+  SELECT e.id, e.full_name, e.role, e.department_id, d.name AS department,
+         e.trello_member_id IS NOT NULL AS has_trello, e.telegram_id IS NOT NULL AS has_telegram,
+         e.phone_number, e.created_at AS joined_at
   FROM employees e LEFT JOIN departments d ON d.id = e.department_id
   WHERE e.is_active AND (d.module IS NULL OR d.module <> 'mebel')`;
 
@@ -339,15 +341,40 @@ async function departmentRows(range) {
   return rows.map((r) => ({ ...r, on_time_pct: r.scored ? Math.round((r.on_time / r.scored) * 1000) / 10 : null }));
 }
 
-router.get('/employees', handler('employees', async (req, range) => ({ rows: await employeeRows(range) })));
+/** Xodimlar jadvali + zakaz bosqichlari (bot tahlili) + oldingi davr qiymatlari. */
+async function employeeRowsFull(range) {
+  const [rows, prevRows, views] = await Promise.all([employeeRows(range), employeeRows(prevRange(range)), orderViews()]);
+  const people = views ? personStages(views, { from: range[0], to: range[1] }) : null;
+  const prev = new Map(prevRows.map((r) => [r.id, r]));
+  return {
+    orders_ready: !!views,
+    rows: rows.map((r) => {
+      const p = prev.get(r.id);
+      const o = people && people.get(personKey(r.full_name));
+      const { items, ...orderStats } = o || { done: 0, late: 0, scored: 0, now: 0, now_late: 0, on_time_pct: null, avg_late_days: null };
+      return {
+        ...r,
+        order_stages: people ? orderStats : null,
+        prev_total: p ? p.total : null,
+        prev_penalties: p ? p.penalties : 0,
+        prev_checklist_pct: p ? p.checklist_pct : null,
+        prev_on_time_pct: p ? p.on_time_pct : null,
+      };
+    }),
+  };
+}
+
+router.get('/employees', handler('employees', async (req, range) => employeeRowsFull(range)));
 
 router.get(
   '/employees/:id',
   handler('employee', async (req, range) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return { error: "Noto'g'ri id" };
-    const rows = await employeeRows(range);
+    const { rows } = await employeeRowsFull(range);
     const employee = rows.find((r) => r.id === id) || null;
+    const views = employee ? await orderViews() : null;
+    const order_items = views ? personStages(views, { from: range[0], to: range[1] }).get(personKey(employee.full_name))?.items || [] : null;
     const [logs, stages, checklist, vazifa] = await Promise.all([
       pool.query(
         `SELECT id, score::float8 AS score, reason, created_at, ${SOURCE_SQL} AS source FROM kpi_logs
@@ -380,7 +407,7 @@ router.get(
        WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
       [id]
     );
-    return { employee, logs, stages, open: open.rows, checklist, vazifa };
+    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items };
   })
 );
 
