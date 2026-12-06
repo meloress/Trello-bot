@@ -1,0 +1,124 @@
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
+import { downloadCsv } from '../lib';
+import { Button, Empty, cx } from './ui';
+
+/**
+ * Saralanadigan, qidiriladigan, CSV'ga eksport qilinadigan jadval.
+ * columns: [{ key, label, render?(row), sort?(row) -> number|string, csv?(row), align?: 'right', wrap?: true (uzun matn) }]
+ */
+export default function DataTable({ columns, rows, initialSort, search = true, exportName, onRowClick, empty, rowTone, toolbar }) {
+  const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
+  const [q, setQ] = useState('');
+
+  const shown = useMemo(() => {
+    let out = rows || [];
+    if (q.trim()) {
+      const needle = q.trim().toLowerCase();
+      out = out.filter((r) =>
+        columns.some((c) => String(c.csv ? c.csv(r) : r[c.key] ?? '').toLowerCase().includes(needle))
+      );
+    }
+    if (sort) {
+      const col = columns.find((c) => c.key === sort.key);
+      const val = (r) => (col?.sort ? col.sort(r) : r[sort.key]);
+      out = [...out].sort((a, b) => {
+        const x = val(a);
+        const y = val(b);
+        if (x === y) return 0;
+        if (x === null || x === undefined) return 1; // bo'shlar har doim pastda
+        if (y === null || y === undefined) return -1;
+        return (typeof x === 'string' ? x.localeCompare(y, 'uz') : x - y) * sort.dir;
+      });
+    }
+    return out;
+  }, [rows, q, sort, columns]);
+
+  const toggle = (key) =>
+    setSort((s) => (s?.key === key ? (s.dir === -1 ? { key, dir: 1 } : null) : { key, dir: -1 }));
+
+  return (
+    <div>
+      {(search || exportName || toolbar) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          {search && (
+            <label className="relative flex min-w-[180px] flex-1 items-center sm:max-w-xs">
+              <Search size={15} className="pointer-events-none absolute left-2.5 text-faint" aria-hidden />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Qidirish"
+                aria-label="Jadvaldan qidirish"
+                className="w-full rounded-lg border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none"
+              />
+            </label>
+          )}
+          {toolbar}
+          <span className="ml-auto text-[12.5px] text-faint">{shown.length} ta</span>
+          {exportName && (
+            <Button onClick={() => downloadCsv(`${exportName}.csv`, columns, shown)} title="Excel uchun CSV">
+              <Download size={14} aria-hidden /> Excel
+            </Button>
+          )}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <Empty>{empty || "Ma'lumot yo'q"}</Empty>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[13.5px]">
+            <thead>
+              <tr className="bg-sunken/60">
+                {columns.map((c) => {
+                  const active = sort?.key === c.key;
+                  return (
+                    <th
+                      key={c.key}
+                      scope="col"
+                      aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
+                      className={cx('whitespace-nowrap border-b border-line px-4 py-2.5 font-medium text-soft', c.align === 'right' ? 'text-right' : 'text-left')}
+                    >
+                      <button
+                        onClick={() => toggle(c.key)}
+                        className={cx('inline-flex items-center gap-1 hover:text-ink', active && 'text-ink')}
+                      >
+                        {c.label}
+                        {active && (sort.dir === 1 ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />)}
+                      </button>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r, i) => (
+                <tr
+                  key={r.id ?? i}
+                  onClick={onRowClick ? () => onRowClick(r) : undefined}
+                  className={cx(
+                    'border-b border-line last:border-0',
+                    onRowClick && 'cursor-pointer hover:bg-sunken/70',
+                    rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
+                  )}
+                >
+                  {columns.map((c) => (
+                    <td
+                      key={c.key}
+                      className={cx(
+                        'px-4 py-2.5 align-top',
+                        c.wrap ? 'min-w-[260px] max-w-[460px]' : 'whitespace-nowrap',
+                        c.align === 'right' && 'num text-right'
+                      )}
+                    >
+                      {c.render ? c.render(r) : r[c.key] ?? '—'}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

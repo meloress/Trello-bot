@@ -1,0 +1,417 @@
+/**
+ * Professional statistika paneli (2026-12-06) — davr filtri bilan (?from=YYYY-MM-DD&to=YYYY-MM-DD,
+ * ikkalasi ham kiritiladi, Toshkent kuni). Default: joriy oy.
+ *
+ * FAQAT O'QISH. Manbalar:
+ *  - Nazorat Trello bosqichlari — `tasks` (ORDER, module=fasad_sex). Bitta qator = bitta odamning bitta
+ *    zakaz bosqichi (trello_hold_service "hold"i). "Baholangan" bosqich = muddati bor va 10 daqiqadan
+ *    uzoq (HOLD_GRACE) — bot ham faqat shularni ball bilan baholaydi.
+ *  - Ball — `kpi_logs`, manbasi `reason` prefiksidan (control.js'dagi SOURCE_SQL).
+ *  - Checklist — `checklist_days` (`checklist_employees.trello_employee_id` -> employees.id).
+ *  - Vazifa bot — `vazifa_tasks` / `vazifa_assignees`.
+ * Boshqa botlarning jadvallari yo'q bo'lsa `safe()` null qaytaradi.
+ *
+ * Mebel ("Fasad seh") o'chirilgan (MEBEL_ENABLED=False) — uning bo'limlaridagi xodimlar ko'rsatilmaydi.
+ */
+const express = require('express');
+const pool = require('../config/db');
+const { requireAuth } = require('../auth');
+const { SOURCE_SQL } = require('./control');
+
+const router = express.Router();
+router.use(requireAuth);
+
+const TZ = 'Asia/Tashkent';
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function tashkentToday(now = new Date()) {
+  return new Date(now.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10); // UTC+5, DST yo'q
+}
+
+/** ?from/?to -> {from, to} (YYYY-MM-DD, ikkalasi ham kiradi). Noto'g'ri qiymat -> joriy oy. */
+function parseRange(query, now = new Date()) {
+  const today = tashkentToday(now);
+  let from = DAY_RE.test(query.from || '') ? query.from : `${today.slice(0, 8)}01`;
+  let to = DAY_RE.test(query.to || '') ? query.to : today;
+  if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return parseRange({}, now); // 2026-13-45 kabi
+  if (from > to) [from, to] = [to, from];
+  return { from, to };
+}
+
+// $1/$2 — davr chegaralari (timestamptz): from 00:00 Toshkent .. to+1 kun 00:00 Toshkent.
+const SINCE = `($1::date::timestamp AT TIME ZONE '${TZ}')`;
+const UNTIL = `(($2::date + 1)::timestamp AT TIME ZONE '${TZ}')`;
+
+const EMP_SCOPE = `
+  SELECT e.id, e.full_name, e.role, e.department_id, d.name AS department
+  FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+  WHERE e.is_active AND (d.module IS NULL OR d.module <> 'mebel')`;
+
+// Davrda yakunlangan Nazorat Trello bosqichlari (har biri: kim, qayerda, qancha, kechikish).
+const STAGES = `
+  SELECT t.id, t.title, t.current_department_id AS department_id, d.name AS department,
+         coalesce(t.started_at, t.created_at) AS started_at, t.finished_at, t.deadline,
+         (t.deadline IS NOT NULL AND t.finished_at - coalesce(t.started_at, t.created_at) >= interval '10 minutes') AS scored,
+         greatest(extract(epoch FROM t.finished_at - t.deadline) / 3600, 0)::float8 AS late_h,
+         greatest(extract(epoch FROM t.finished_at - coalesce(t.started_at, t.created_at)) / 3600
+                  - coalesce(t.stopped_seconds_total, 0) / 3600.0, 0)::float8 AS work_h
+  FROM tasks t JOIN departments d ON d.id = t.current_department_id
+  WHERE d.module = 'fasad_sex' AND t.task_type = 'order' AND t.status = 'completed'
+    AND t.finished_at >= ${SINCE} AND t.finished_at < ${UNTIL}`;
+
+const OPEN_STAGES = `
+  SELECT t.id, t.title, t.status, t.deadline, coalesce(t.started_at, t.created_at) AS started_at,
+         d.id AS department_id, d.name AS department,
+         (t.deadline IS NOT NULL AND t.deadline < now() AND t.status IN ('active', 'overdue')) AS late
+  FROM tasks t JOIN departments d ON d.id = t.current_department_id
+  WHERE d.module = 'fasad_sex' AND t.task_type = 'order' AND t.status <> 'completed'`;
+
+async function safe(sql, params = []) {
+  try {
+    return (await pool.query(sql, params)).rows;
+  } catch (err) {
+    if (err.code === '42P01') return null;
+    throw err;
+  }
+}
+
+function handler(name, fn) {
+  return async (req, res) => {
+    try {
+      const range = parseRange(req.query);
+      res.json({ range, ...(await fn(req, [range.from, range.to])) });
+    } catch (err) {
+      console.error(`analytics/${name} xatosi:`, err);
+      res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+    }
+  };
+}
+
+// Xodim kesimidagi asosiy jadval: bosqichlar, kechikish, ball manbalari, checklist javob foizi.
+const EMPLOYEE_ROWS = `
+  WITH emp AS (${EMP_SCOPE}),
+  stg AS (${STAGES}),
+  st AS (
+    SELECT ta.employee_id,
+           count(*)::int AS stages,
+           count(*) FILTER (WHERE s.scored)::int AS scored,
+           count(*) FILTER (WHERE s.scored AND s.finished_at <= s.deadline)::int AS on_time,
+           count(*) FILTER (WHERE s.scored AND s.finished_at > s.deadline)::int AS late,
+           coalesce(sum(s.late_h) FILTER (WHERE s.scored AND s.finished_at > s.deadline), 0)::float8 AS late_h,
+           coalesce(sum(s.work_h), 0)::float8 AS work_h
+    FROM stg s JOIN task_assignments ta ON ta.task_id = s.id GROUP BY ta.employee_id),
+  kp AS (
+    SELECT employee_id,
+           coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'trello'), 0)::float8 AS trello,
+           coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'checklist'), 0)::float8 AS checklist,
+           coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'vazifa'), 0)::float8 AS vazifa,
+           coalesce(sum(score), 0)::float8 AS total,
+           count(*) FILTER (WHERE score < 0)::int AS penalties
+    FROM kpi_logs WHERE created_at >= ${SINCE} AND created_at < ${UNTIL} GROUP BY employee_id),
+  opn AS (
+    SELECT ta.employee_id, count(*)::int AS open_now, count(*) FILTER (WHERE o.late)::int AS late_now
+    FROM (${OPEN_STAGES}) o JOIN task_assignments ta ON ta.task_id = o.id GROUP BY ta.employee_id)
+  SELECT emp.*, coalesce(st.stages, 0) AS stages, coalesce(st.scored, 0) AS scored,
+         coalesce(st.on_time, 0) AS on_time, coalesce(st.late, 0) AS late,
+         coalesce(st.late_h, 0) AS late_h, coalesce(st.work_h, 0) AS work_h,
+         coalesce(kp.trello, 0) AS trello, coalesce(kp.checklist, 0) AS checklist,
+         coalesce(kp.vazifa, 0) AS vazifa, coalesce(kp.total, 0) AS total, coalesce(kp.penalties, 0) AS penalties,
+         coalesce(opn.open_now, 0) AS open_now, coalesce(opn.late_now, 0) AS late_now
+  FROM emp LEFT JOIN st ON st.employee_id = emp.id LEFT JOIN kp ON kp.employee_id = emp.id
+  LEFT JOIN opn ON opn.employee_id = emp.id`;
+
+const CHECKLIST_BY_EMP = `
+  SELECT ce.trello_employee_id AS employee_id, sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered
+  FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
+  WHERE cd.day BETWEEN $1::date AND $2::date AND ce.trello_employee_id IS NOT NULL
+  GROUP BY ce.trello_employee_id`;
+
+async function employeeRows(range) {
+  const [rows, cl] = await Promise.all([
+    pool.query(EMPLOYEE_ROWS, range).then((r) => r.rows),
+    safe(CHECKLIST_BY_EMP, range),
+  ]);
+  const byEmp = new Map((cl || []).map((c) => [c.employee_id, c]));
+  return rows.map((r) => {
+    const c = byEmp.get(r.id);
+    return {
+      ...r,
+      on_time_pct: r.scored ? Math.round((r.on_time / r.scored) * 1000) / 10 : null,
+      checklist_asked: c ? c.asked : 0,
+      checklist_answered: c ? c.answered : 0,
+      checklist_pct: c && c.asked ? Math.round((c.answered / c.asked) * 1000) / 10 : null,
+    };
+  });
+}
+
+router.get(
+  '/overview',
+  handler('overview', async (req, range) => {
+    const [stageKpi, openKpi, ballKpi, dailyBall, weekly, deps, emps, vazifa, checklist, claims, packing, attention] =
+      await Promise.all([
+        pool.query(
+          `WITH s AS (${STAGES})
+           SELECT count(*)::int AS stages, count(*) FILTER (WHERE scored)::int AS scored,
+                  count(*) FILTER (WHERE scored AND finished_at <= deadline)::int AS on_time,
+                  coalesce(avg(late_h) FILTER (WHERE scored AND finished_at > deadline), 0)::float8 AS avg_late_h,
+                  coalesce(avg(work_h), 0)::float8 AS avg_work_h
+           FROM s`,
+          range
+        ).then((r) => r.rows[0]),
+        pool.query(
+          `SELECT count(*)::int AS open, count(*) FILTER (WHERE late)::int AS late,
+                  count(*) FILTER (WHERE status = 'stopped')::int AS stopped FROM (${OPEN_STAGES}) o`
+        ).then((r) => r.rows[0]),
+        pool.query(
+          `SELECT coalesce(sum(score), 0)::float8 AS total, count(*) FILTER (WHERE score < 0)::int AS penalties,
+                  count(DISTINCT employee_id) FILTER (WHERE score < 0)::int AS penalized
+           FROM kpi_logs k JOIN (${EMP_SCOPE}) e ON e.id = k.employee_id
+           WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL}`,
+          range
+        ).then((r) => r.rows[0]),
+        pool.query(
+          `SELECT to_char((k.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS day,
+                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'trello'), 0)::float8 AS trello,
+                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'checklist'), 0)::float8 AS checklist,
+                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'vazifa'), 0)::float8 AS vazifa
+           FROM kpi_logs k JOIN (${EMP_SCOPE}) e ON e.id = k.employee_id
+           WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL}
+           GROUP BY 1 ORDER BY 1`,
+          range
+        ).then((r) => r.rows),
+        pool.query(
+          `WITH s AS (${STAGES})
+           SELECT to_char((finished_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS day,
+                  count(*) FILTER (WHERE scored AND finished_at <= deadline)::int AS on_time,
+                  count(*) FILTER (WHERE scored AND finished_at > deadline)::int AS late,
+                  count(*) FILTER (WHERE NOT scored)::int AS unscored
+           FROM s GROUP BY 1 ORDER BY 1`,
+          range
+        ).then((r) => r.rows),
+        departmentRows(range),
+        employeeRows(range),
+        safe(
+          `SELECT count(*) FILTER (WHERE status IN ('sent', 'accepted', 'refused', 'review'))::int AS open,
+                  count(*) FILTER (WHERE status IN ('sent', 'accepted') AND deadline < now())::int AS late,
+                  count(*) FILTER (WHERE status = 'done' AND closed_at >= ${SINCE} AND closed_at < ${UNTIL})::int AS done,
+                  count(*) FILTER (WHERE created_at >= ${SINCE} AND created_at < ${UNTIL})::int AS created
+           FROM vazifa_tasks`,
+          range
+        ).then((r) => r && r[0]),
+        safe(
+          `SELECT coalesce(sum(asked), 0)::int AS asked, coalesce(sum(answered), 0)::int AS answered
+           FROM checklist_days WHERE day BETWEEN $1::date AND $2::date`,
+          range
+        ).then((r) => r && r[0]),
+        safe(`SELECT count(*) FILTER (WHERE status = 'new')::int AS new, count(*)::int AS total FROM vazifa_claims`).then(
+          (r) => r && r[0]
+        ),
+        safe(
+          `SELECT count(*) FILTER (WHERE packed_at IS NULL AND arrived_at IS NOT NULL)::int AS open,
+                  count(*) FILTER (WHERE packed_at >= ${SINCE} AND packed_at < ${UNTIL})::int AS packed
+           FROM packing_orders`,
+          range
+        ).then((r) => r && r[0]),
+        attentionRows(),
+      ]);
+
+    const ranked = emps.filter((e) => e.stages || e.total || e.open_now);
+    return {
+      stages: { ...stageKpi, on_time_pct: stageKpi.scored ? Math.round((stageKpi.on_time / stageKpi.scored) * 1000) / 10 : null },
+      open: openKpi,
+      ball: ballKpi,
+      daily_ball: dailyBall,
+      daily_stages: weekly,
+      departments: deps,
+      worst: [...ranked].filter((e) => e.total < 0).sort((a, b) => a.total - b.total).slice(0, 5),
+      best: [...ranked].filter((e) => e.on_time > 0).sort((a, b) => b.on_time - a.on_time || b.total - a.total).slice(0, 5),
+      vazifa,
+      checklist: checklist && { ...checklist, pct: checklist.asked ? Math.round((checklist.answered / checklist.asked) * 1000) / 10 : null },
+      claims,
+      packing,
+      attention,
+    };
+  })
+);
+
+async function attentionRows() {
+  const [stages, vazifa, claims] = await Promise.all([
+    pool.query(
+      `SELECT o.id, o.title, o.department, o.deadline, o.status,
+              coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
+       FROM (${OPEN_STAGES}) o LEFT JOIN task_assignments ta ON ta.task_id = o.id
+       LEFT JOIN employees e ON e.id = ta.employee_id
+       WHERE o.late OR o.status = 'stopped'
+       GROUP BY o.id, o.title, o.department, o.deadline, o.status ORDER BY o.deadline NULLS LAST LIMIT 50`
+    ).then((r) => r.rows.map((x) => ({ kind: 'trello', ...x }))),
+    safe(
+      `SELECT v.id, v.title, 'Vazifa bot' AS department, v.deadline, v.status,
+              coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
+       FROM vazifa_tasks v LEFT JOIN vazifa_assignees a ON a.task_id = v.id AND a.removed_at IS NULL
+       LEFT JOIN employees e ON e.id = a.employee_id
+       WHERE v.status IN ('sent', 'accepted') AND v.deadline < now()
+       GROUP BY v.id ORDER BY v.deadline LIMIT 50`
+    ).then((r) => (r || []).map((x) => ({ kind: 'vazifa', ...x }))),
+    safe(
+      `SELECT c.id, 'Da''vo: zakaz ' || c.order_number AS title, 'Montaj' AS department, c.created_at AS deadline,
+              c.status, e.full_name AS who
+       FROM vazifa_claims c JOIN employees e ON e.id = c.employee_id WHERE c.status = 'new' ORDER BY c.created_at`
+    ).then((r) => (r || []).map((x) => ({ kind: 'claim', ...x }))),
+  ]);
+  return [...stages, ...vazifa, ...claims];
+}
+
+async function departmentRows(range) {
+  const { rows } = await pool.query(
+    `WITH stg AS (${STAGES}),
+     emp AS (${EMP_SCOPE}),
+     ball AS (
+       SELECT emp.department_id, coalesce(sum(k.score), 0)::float8 AS total
+       FROM kpi_logs k JOIN emp ON emp.id = k.employee_id
+       WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL} GROUP BY emp.department_id),
+     opn AS (SELECT department_id, count(*)::int AS open_now, count(*) FILTER (WHERE late)::int AS late_now
+             FROM (${OPEN_STAGES}) o GROUP BY department_id),
+     st AS (
+       SELECT department_id, count(*)::int AS stages, count(*) FILTER (WHERE scored)::int AS scored,
+              count(*) FILTER (WHERE scored AND finished_at <= deadline)::int AS on_time,
+              coalesce(avg(work_h), 0)::float8 AS avg_work_h,
+              coalesce(avg(late_h) FILTER (WHERE scored AND finished_at > deadline), 0)::float8 AS avg_late_h
+       FROM stg GROUP BY department_id)
+     SELECT d.id, d.name, d.default_sla_hours,
+            (SELECT count(*) FROM emp WHERE emp.department_id = d.id)::int AS staff,
+            coalesce(st.stages, 0) AS stages, coalesce(st.scored, 0) AS scored, coalesce(st.on_time, 0) AS on_time,
+            coalesce(st.avg_work_h, 0) AS avg_work_h, coalesce(st.avg_late_h, 0) AS avg_late_h,
+            coalesce(opn.open_now, 0) AS open_now, coalesce(opn.late_now, 0) AS late_now,
+            coalesce(ball.total, 0) AS ball
+     FROM departments d
+     LEFT JOIN st ON st.department_id = d.id LEFT JOIN opn ON opn.department_id = d.id
+     LEFT JOIN ball ON ball.department_id = d.id
+     WHERE d.module = 'fasad_sex' AND (NOT d.is_hidden OR st.stages > 0 OR opn.open_now > 0)
+     ORDER BY d.id`,
+    range
+  );
+  return rows.map((r) => ({ ...r, on_time_pct: r.scored ? Math.round((r.on_time / r.scored) * 1000) / 10 : null }));
+}
+
+router.get('/employees', handler('employees', async (req, range) => ({ rows: await employeeRows(range) })));
+
+router.get(
+  '/employees/:id',
+  handler('employee', async (req, range) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return { error: "Noto'g'ri id" };
+    const rows = await employeeRows(range);
+    const employee = rows.find((r) => r.id === id) || null;
+    const [logs, stages, checklist, vazifa] = await Promise.all([
+      pool.query(
+        `SELECT id, score::float8 AS score, reason, created_at, ${SOURCE_SQL} AS source FROM kpi_logs
+         WHERE employee_id = $3 AND created_at >= ${SINCE} AND created_at < ${UNTIL} ORDER BY created_at DESC`,
+        [...range, id]
+      ).then((r) => r.rows),
+      pool.query(
+        `WITH s AS (${STAGES}) SELECT s.* FROM s JOIN task_assignments ta ON ta.task_id = s.id
+         WHERE ta.employee_id = $3 ORDER BY s.finished_at DESC`,
+        [...range, id]
+      ).then((r) => r.rows),
+      safe(
+        `SELECT to_char(cd.day, 'YYYY-MM-DD') AS day, cd.asked, cd.answered, cd.penalty::float8 AS penalty,
+                cd.cancelled_at IS NOT NULL AS cancelled
+         FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
+         WHERE ce.trello_employee_id = $3 AND cd.day BETWEEN $1::date AND $2::date ORDER BY cd.day DESC`,
+        [...range, id]
+      ),
+      safe(
+        `SELECT v.id, v.title, v.status, v.deadline, v.created_at, v.closed_at, c.full_name AS creator
+         FROM vazifa_tasks v JOIN vazifa_assignees a ON a.task_id = v.id AND a.removed_at IS NULL
+         JOIN employees c ON c.id = v.creator_id
+         WHERE a.employee_id = $3 AND v.created_at < ${UNTIL}
+           AND (v.closed_at IS NULL OR v.closed_at >= ${SINCE}) ORDER BY v.created_at DESC`,
+        [...range, id]
+      ),
+    ]);
+    const open = await pool.query(
+      `SELECT o.* FROM (${OPEN_STAGES}) o JOIN task_assignments ta ON ta.task_id = o.id
+       WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
+      [id]
+    );
+    return { employee, logs, stages, open: open.rows, checklist, vazifa };
+  })
+);
+
+router.get('/departments', handler('departments', async (req, range) => ({ rows: await departmentRows(range) })));
+
+router.get(
+  '/orders',
+  handler('orders', async (req, range) => {
+    const [open, done] = await Promise.all([
+      pool.query(
+        `SELECT o.*, coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
+         FROM (${OPEN_STAGES}) o LEFT JOIN task_assignments ta ON ta.task_id = o.id
+         LEFT JOIN employees e ON e.id = ta.employee_id
+         GROUP BY o.id, o.title, o.status, o.deadline, o.started_at, o.department_id, o.department, o.late
+         ORDER BY o.late DESC, o.deadline NULLS LAST`
+      ).then((r) => r.rows),
+      pool.query(
+        `WITH s AS (${STAGES})
+         SELECT s.*, coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
+         FROM s LEFT JOIN task_assignments ta ON ta.task_id = s.id LEFT JOIN employees e ON e.id = ta.employee_id
+         GROUP BY s.id, s.title, s.department_id, s.department, s.started_at, s.finished_at, s.deadline,
+                  s.scored, s.late_h, s.work_h
+         ORDER BY s.finished_at DESC`,
+        range
+      ).then((r) => r.rows),
+    ]);
+    return { open, done };
+  })
+);
+
+router.get(
+  '/vazifa',
+  handler('vazifa', async (req, range) => {
+    const rows = await safe(
+      `SELECT v.id, v.title, v.status, v.deadline, v.created_at, v.closed_at,
+              v.penalty_ball::float8 AS penalty_ball, c.full_name AS creator,
+              coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS assignees,
+              (v.status IN ('sent', 'accepted') AND v.deadline < now()) AS late
+       FROM vazifa_tasks v JOIN employees c ON c.id = v.creator_id
+       LEFT JOIN vazifa_assignees a ON a.task_id = v.id AND a.removed_at IS NULL
+       LEFT JOIN employees e ON e.id = a.employee_id
+       WHERE v.status IN ('sent', 'accepted', 'refused', 'review')
+          OR (v.created_at < ${UNTIL} AND coalesce(v.closed_at, v.created_at) >= ${SINCE})
+       GROUP BY v.id, c.full_name ORDER BY v.created_at DESC`,
+      range
+    );
+    return { rows };
+  })
+);
+
+router.get(
+  '/checklist',
+  handler('checklist', async (req, range) => {
+    const [people, daily] = await Promise.all([
+      safe(
+        `SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id AS employee_id,
+                sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered,
+                count(*)::int AS days, count(*) FILTER (WHERE cd.answered < cd.asked)::int AS missed_days,
+                coalesce(sum(cd.penalty) FILTER (WHERE cd.cancelled_at IS NULL), 0)::float8 AS penalty
+         FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
+         WHERE cd.day BETWEEN $1::date AND $2::date
+         GROUP BY ce.id ORDER BY (sum(cd.answered)::float / nullif(sum(cd.asked), 0)) NULLS LAST, ce.full_name`,
+        range
+      ),
+      safe(
+        `SELECT to_char(day, 'YYYY-MM-DD') AS day, sum(asked)::int AS asked, sum(answered)::int AS answered
+         FROM checklist_days WHERE day BETWEEN $1::date AND $2::date GROUP BY day ORDER BY day`,
+        range
+      ),
+    ]);
+    const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
+    return {
+      people: people && people.map((p) => ({ ...p, pct: pct(p.answered, p.asked) })),
+      daily: daily && daily.map((d) => ({ ...d, pct: pct(d.answered, d.asked) })),
+    };
+  })
+);
+
+module.exports = router;
+module.exports.parseRange = parseRange;

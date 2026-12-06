@@ -24,7 +24,10 @@ function nextPaymentDate() {
 
 router.get('/departments', async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT id, name FROM departments ORDER BY name');
+    // Faqat Nazorat Trello'ning ko'rinadigan bo'limlari: mebel ("Fasad seh") o'chirilgan (MEBEL_ENABLED=False).
+    const { rows } = await pool.query(
+      "SELECT id, name FROM departments WHERE module <> 'mebel' AND NOT is_hidden ORDER BY name"
+    );
     res.json(rows);
   } catch (err) {
     console.error('employees/departments xatosi:', err);

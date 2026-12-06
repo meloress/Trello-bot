@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Ranglar "R G B" ko'rinishida — Tailwind'ning /alpha sintaksisi uchun.
+   Grafik ranglari (--s-*) dataviz validatoridan o'tgan: 3 slot, light/dark alohida. */
+:root {
+  color-scheme: light;
+  --canvas: 241 243 242; --panel: 255 255 255; --sunken: 246 248 247; --line: 222 227 225;
+  --ink: 20 30 34; --soft: 84 98 104; --faint: 130 142 147;
+  --rail: 27 38 44; --rail-ink: 236 241 240; --rail-soft: 150 166 170;
+  --brand: 14 116 104; --brand-ink: 255 255 255;
+  --good: 10 140 40; --bad: 210 52 54; --warn: 191 120 0;
+  --s-trello: #257de0; --s-checklist: #f47230; --s-vazifa: #00b894;
+  --st-good: #0aac23; --st-bad: #dc3c3d; --st-none: #c3cbc8;
+  --grid: #e6eae8; --axis: #7c8a8f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme='light'])) {
+    color-scheme: dark;
+    --canvas: 17 22 25; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
+    --ink: 232 238 237; --soft: 160 174 178; --faint: 115 129 134;
+    --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
+    --brand: 45 178 160; --brand-ink: 6 22 20;
+    --good: 52 196 82; --bad: 238 104 105; --warn: 232 170 40;
+    --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888;
+    --st-good: #0aac23; --st-bad: #dc3c3d; --st-none: #4a5559;
+    --grid: #2c363b; --axis: #849499;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: 17 22 25; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
+  --ink: 232 238 237; --soft: 160 174 178; --faint: 115 129 134;
+  --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
+  --brand: 45 178 160; --brand-ink: 6 22 20;
+  --good: 52 196 82; --bad: 238 104 105; --warn: 232 170 40;
+  --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888;
+  --st-good: #0aac23; --st-bad: #dc3c3d; --st-none: #4a5559;
+  --grid: #2c363b; --axis: #849499;
+}
+
+html, body { background: rgb(var(--canvas)); color: rgb(var(--ink)); }
+body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 'tnum' 1; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.num { font-variant-numeric: tabular-nums; }
+.recharts-tooltip-cursor { fill: rgb(var(--ink) / 0.05); }

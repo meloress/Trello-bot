@@ -5,13 +5,24 @@
   "description": "Admin/Rahbar boshqaruv paneli",
   "main": "src/server.js",
   "scripts": {
+    "build": "vite build --config client/vite.config.mjs",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "dev:client": "vite --config client/vite.config.mjs"
   },
   "dependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "dotenv": "^16.4.0",
     "express": "^4.21.0",
+    "lucide-react": "^0.460.0",
     "pg": "^8.13.0",
-    "dotenv": "^16.4.0"
+    "postcss": "^8.4.49",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.13.3",
+    "tailwindcss": "^3.4.17",
+    "vite": "^5.4.11"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"
