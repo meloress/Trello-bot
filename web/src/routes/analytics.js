@@ -6,7 +6,7 @@
  *  - Nazorat Trello bosqichlari — `tasks` (ORDER, module=fasad_sex). Bitta qator = bitta odamning bitta
  *    zakaz bosqichi (trello_hold_service "hold"i). "Baholangan" bosqich = muddati bor va 10 daqiqadan
  *    uzoq (HOLD_GRACE) — bot ham faqat shularni ball bilan baholaydi.
- *  - Ball — `kpi_logs`, manbasi `reason` prefiksidan (control.js'dagi SOURCE_SQL).
+ *  - Ball — `kpi_logs`, manbasi `reason` prefiksidan (SOURCE_SQL).
  *  - Checklist — `checklist_days` (`checklist_employees.trello_employee_id` -> employees.id).
  *  - Vazifa bot — `vazifa_tasks` / `vazifa_assignees`.
  * Boshqa botlarning jadvallari yo'q bo'lsa `safe()` null qaytaradi.
@@ -16,11 +16,15 @@
 const express = require('express');
 const pool = require('../config/db');
 const { requireAuth } = require('../auth');
-const { SOURCE_SQL } = require('./control');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
 const { summarizePacking } = require('../packing');
+const { summarizeClaims } = require('../claims');
+
+// kpi_logs.reason prefiksi — qaysi bot yozgani (Checklist/Vazifa botlari shunday yozadi).
+const SOURCE_SQL = `CASE WHEN reason LIKE 'Checklist:%' THEN 'checklist'
+                         WHEN reason LIKE 'Vazifa:%' THEN 'vazifa' ELSE 'trello' END`;
 
 const router = express.Router();
 router.use(requireAuth);
@@ -617,6 +621,53 @@ router.get('/packing/:id', async (req, res) => {
     res.json({ parts: parts || [], scans: scans || [] });
   } catch (err) {
     console.error('analytics/packing/:id xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
+
+// Montajchi da'volari: kutayotganlari hammasi + davrda yuborilganlari (summarizeClaims — src/claims.js).
+router.get(
+  '/claims',
+  handler('claims', async (req, range) => {
+    const [claims, prev] = await Promise.all(
+      [range, prevRange(range)].map((r) => safe(
+        `SELECT c.id, c.order_number, c.kind, c.status, c.late, c.text, c.reason, c.delivered_at, c.created_at, c.closed_at,
+                jsonb_array_length(coalesce(c.media, '[]'::jsonb)) AS media,
+                c.employee_id AS installer_id, i.full_name AS installer, r.full_name AS reviewer,
+                c.task_id, t.title AS task_title, t.status AS task_status, t.deadline AS task_deadline, d.name AS culprit_department,
+                cu.employee_id AS culprit_id, ce.full_name AS culprit
+         FROM vazifa_claims c JOIN employees i ON i.id = c.employee_id
+         LEFT JOIN employees r ON r.id = c.reviewer_id
+         LEFT JOIN vazifa_tasks t ON t.id = c.task_id LEFT JOIN departments d ON d.id = t.department_id
+         LEFT JOIN LATERAL (SELECT a.employee_id FROM vazifa_assignees a WHERE a.task_id = c.task_id ORDER BY a.assigned_at, a.id LIMIT 1) cu ON true
+         LEFT JOIN employees ce ON ce.id = cu.employee_id
+         WHERE c.status = 'new' OR (c.created_at >= ${SINCE} AND c.created_at < ${UNTIL})
+         ORDER BY c.created_at DESC`, r))
+    );
+    if (claims === null) return { ready: false };
+    const [pf, pt] = prevRange(range);
+    return {
+      ready: true,
+      ...summarizeClaims(claims, { from: range[0], to: range[1] }),
+      prev: summarizeClaims(prev, { from: pf, to: pt }).totals,
+    };
+  })
+);
+
+// Bitta da'vo zakazi: botning zakaz tahlili (bosqichlar, kim) va upakovkada kim belgilagan.
+router.get('/claims/order/:number', async (req, res) => {
+  const number = String(req.params.number).slice(0, 10);
+  try {
+    const [view, packing] = await Promise.all([
+      safe(`SELECT view FROM order_topics WHERE view->>'number' = $1 ORDER BY view->>'at' DESC LIMIT 1`, [number])
+        .catch((e) => (e.code === '42703' ? null : Promise.reject(e))),
+      safe(`SELECT o.packed_at, e.full_name AS who, count(*)::int AS pieces, count(*) FILTER (WHERE s.manual)::int AS manual
+            FROM packing_orders o JOIN packing_parts p ON p.order_id = o.id JOIN packing_scans s ON s.part_id = p.id
+            JOIN employees e ON e.id = s.employee_id WHERE o.order_number = $1 GROUP BY o.packed_at, e.full_name ORDER BY pieces DESC`, [number]),
+    ]);
+    res.json({ order: view && view[0] ? view[0].view : null, packing: packing || [] });
+  } catch (err) {
+    console.error('analytics/claims/order xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
   }
 });

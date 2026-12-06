@@ -14,7 +14,7 @@ import Departments from './pages/Departments';
 import Orders from './pages/Orders';
 import Tasks from './pages/Tasks';
 import Checklist from './pages/Checklist';
-import { Claims } from './pages/Lists';
+import Claims from './pages/Claims';
 import Packing from './pages/Packing';
 
 const NAV = [
@@ -25,7 +25,7 @@ const NAV = [
   { id: 'tasks', label: 'Vazifalar', icon: ListTodo, page: Tasks },
   { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
   { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing },
-  { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, periodless: true },
+  { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims },
 ];
 
 function storedPeriod() {
@@ -166,7 +166,7 @@ function App() {
           </button>
           <span className="text-[14px] font-medium text-ink lg:hidden">{item.label}</span>
           <div className="w-full min-w-0 sm:ml-auto sm:w-auto">
-            {!item.periodless && <PeriodPicker period={period} setPeriod={setPeriod} />}
+            <PeriodPicker period={period} setPeriod={setPeriod} />
           </div>
         </div>
       </header>
