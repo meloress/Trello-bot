@@ -198,6 +198,18 @@ def _view():
     assert model["stop"] == "STOPDA TURGAN: jami 2 kun 0 soat" and model["footer"] == ot.PENALTY_LINE
     assert model["subtitle"] == "Sotuvchi: Husniddin   ·   Zakaz: 28.09   ·   Bugun: 05.11.2026   ·   38-kun"
     assert view(f_ev, t(6, 11))[1] == sig                       # kun o'tgani imzoni o'zgartirmaydi
+    # web panel uchun tuzilgan ma'lumot — rasm bilan bir xil hisob
+    d = model["data"]
+    assert (d["number"], d["tone"], d["current"], d["finished"], d["left_days"], d["late_days"]) ==         ("2610", "red", "SEH", False, -6, None), d
+    assert d["seller"] == "Husniddin" and d["routes"] == ["LAMINOX", "SHPON"] and d["ball"] == -17.0, d
+    assert d["deadline"][5:10] == "10-30" and d["start"][5:10] == "09-28", (d["start"], d["deadline"])
+    st = {x["key"]: x for x in d["stages"]}
+    assert [x["key"] for x in d["stages"]] == ["KONTROL", "KROY", "GIPLAB", "SEH", "UST"]
+    assert (st["KONTROL"]["late_days"], st["KROY"]["late_days"], st["GIPLAB"]["late_days"]) == (5, -3, 5), st
+    assert st["SEH"]["late_days"] == 7 and st["SEH"]["done"] is False and st["SEH"]["real_e"] is None, st["SEH"]
+    assert st["UST"]["late_days"] is None and st["KROY"]["who"] == "Muruvatullayev Abdulloh", st
+    import json
+    json.dumps(d)  # JSONB'ga yoziladi — faqat oddiy turlar
     assert order_card_image.draw(model)[1:4] == b"PNG"
     # ikki xodim bir xil ismli — list nomidagi so'z o'zi
     two = view(f_ev, t(5, 11), staff + ["Karimov Abdulloh"])[0]["rows"][2][3]
@@ -256,6 +268,7 @@ def _view():
     model2, sig2, finished2 = view(f_done, t(13, 11), k_events=k_done)
     assert finished2 and sig2 != sig
     assert model2["banner"][0] == "TOPSHIRILDI — KECHIKDI" and model2["banner"][3] == "13 kun kech", model2["banner"]
+    assert (model2["data"]["finished"], model2["data"]["late_days"], model2["data"]["current"]) == (True, 13, None)
     rows2 = dict((r[0], r) for r in model2["rows"])
     assert rows2["Seh"][2] == "12.10 – 06.11" and rows2["Ustanovka"][2:4] == ("20.10 – 12.11", ot.UST_RESPONSIBLE), rows2
     assert rows2["Topshirish"][2] == "12.11" and rows2["Topshirish"][4] == ("+13 kun", "red")

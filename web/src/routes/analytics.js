@@ -17,6 +17,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { requireAuth } = require('../auth');
 const { SOURCE_SQL } = require('./control');
+const { summarizeOrders } = require('../orders');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -144,30 +145,72 @@ async function employeeRows(range) {
   });
 }
 
+/** Davr KPI'lari (joriy va oldingi davr uchun bir xil hisob — taqqoslash uchun). */
+async function periodKpi(range) {
+  const [stages, ball, checklist] = await Promise.all([
+    pool.query(
+      `WITH s AS (${STAGES})
+       SELECT count(*)::int AS stages, count(*) FILTER (WHERE scored)::int AS scored,
+              count(*) FILTER (WHERE scored AND finished_at <= deadline)::int AS on_time,
+              coalesce(avg(late_h) FILTER (WHERE scored AND finished_at > deadline), 0)::float8 AS avg_late_h,
+              coalesce(avg(work_h), 0)::float8 AS avg_work_h
+       FROM s`,
+      range
+    ).then((r) => r.rows[0]),
+    pool.query(
+      `SELECT coalesce(sum(score), 0)::float8 AS total, count(*) FILTER (WHERE score < 0)::int AS penalties,
+              count(DISTINCT employee_id) FILTER (WHERE score < 0)::int AS penalized
+       FROM kpi_logs k JOIN (${EMP_SCOPE}) e ON e.id = k.employee_id
+       WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL}`,
+      range
+    ).then((r) => r.rows[0]),
+    safe(
+      `SELECT coalesce(sum(asked), 0)::int AS asked, coalesce(sum(answered), 0)::int AS answered
+       FROM checklist_days WHERE day BETWEEN $1::date AND $2::date`,
+      range
+    ).then((r) => r && r[0]),
+  ]);
+  const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
+  return {
+    stages: { ...stages, on_time_pct: pct(stages.on_time, stages.scored) },
+    ball,
+    checklist: checklist && { ...checklist, pct: pct(checklist.answered, checklist.asked) },
+  };
+}
+
+/** Shu uzunlikdagi oldingi davr: 01.12–06.12 -> 25.11–30.11. */
+function prevRange([from, to]) {
+  const day = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
+  const len = Math.round((Date.parse(to) - Date.parse(from)) / 86400e3) + 1;
+  return [day(from, -len), day(from, -1)];
+}
+
+/** Bot yozgan zakaz tahlillari (order_topics.view): har zakaz raqamiga eng yangisi. Ustun yo'q bo'lsa null. */
+async function orderViews() {
+  try {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (view->>'number') view FROM order_topics
+       WHERE view IS NOT NULL AND view->>'number' IS NOT NULL
+       ORDER BY view->>'number', view->>'at' DESC`
+    );
+    return rows.map((r) => r.view);
+  } catch (err) {
+    if (err.code === '42703' || err.code === '42P01') return null; // migratsiya hali qo'llanmagan
+    throw err;
+  }
+}
+
 router.get(
   '/overview',
   handler('overview', async (req, range) => {
-    const [stageKpi, openKpi, ballKpi, dailyBall, weekly, deps, emps, vazifa, checklist, claims, packing, attention] =
+    const prev = prevRange(range);
+    const [kpi, kpiPrev, openKpi, dailyBall, daily, deps, emps, vazifa, claims, packing, attention, views] =
       await Promise.all([
-        pool.query(
-          `WITH s AS (${STAGES})
-           SELECT count(*)::int AS stages, count(*) FILTER (WHERE scored)::int AS scored,
-                  count(*) FILTER (WHERE scored AND finished_at <= deadline)::int AS on_time,
-                  coalesce(avg(late_h) FILTER (WHERE scored AND finished_at > deadline), 0)::float8 AS avg_late_h,
-                  coalesce(avg(work_h), 0)::float8 AS avg_work_h
-           FROM s`,
-          range
-        ).then((r) => r.rows[0]),
+        periodKpi(range),
+        periodKpi(prev),
         pool.query(
           `SELECT count(*)::int AS open, count(*) FILTER (WHERE late)::int AS late,
                   count(*) FILTER (WHERE status = 'stopped')::int AS stopped FROM (${OPEN_STAGES}) o`
-        ).then((r) => r.rows[0]),
-        pool.query(
-          `SELECT coalesce(sum(score), 0)::float8 AS total, count(*) FILTER (WHERE score < 0)::int AS penalties,
-                  count(DISTINCT employee_id) FILTER (WHERE score < 0)::int AS penalized
-           FROM kpi_logs k JOIN (${EMP_SCOPE}) e ON e.id = k.employee_id
-           WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL}`,
-          range
         ).then((r) => r.rows[0]),
         pool.query(
           `SELECT to_char((k.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS day,
@@ -198,11 +241,6 @@ router.get(
            FROM vazifa_tasks`,
           range
         ).then((r) => r && r[0]),
-        safe(
-          `SELECT coalesce(sum(asked), 0)::int AS asked, coalesce(sum(answered), 0)::int AS answered
-           FROM checklist_days WHERE day BETWEEN $1::date AND $2::date`,
-          range
-        ).then((r) => r && r[0]),
         safe(`SELECT count(*) FILTER (WHERE status = 'new')::int AS new, count(*)::int AS total FROM vazifa_claims`).then(
           (r) => r && r[0]
         ),
@@ -213,20 +251,28 @@ router.get(
           range
         ).then((r) => r && r[0]),
         attentionRows(),
+        orderViews(),
       ]);
 
     const ranked = emps.filter((e) => e.stages || e.total || e.open_now);
+    const field = emps.filter((e) => ['worker', 'brigadier'].includes(e.role));
     return {
-      stages: { ...stageKpi, on_time_pct: stageKpi.scored ? Math.round((stageKpi.on_time / stageKpi.scored) * 1000) / 10 : null },
+      ...kpi,
+      prev: { range: { from: prev[0], to: prev[1] }, ...kpiPrev },
+      orders: views && summarizeOrders(views, { from: range[0], to: range[1] }),
       open: openKpi,
-      ball: ballKpi,
       daily_ball: dailyBall,
-      daily_stages: weekly,
+      daily_stages: daily,
       departments: deps,
       worst: [...ranked].filter((e) => e.total < 0).sort((a, b) => a.total - b.total).slice(0, 5),
       best: [...ranked].filter((e) => e.on_time > 0).sort((a, b) => b.on_time - a.on_time || b.total - a.total).slice(0, 5),
+      people: {
+        active: emps.length,
+        field: field.length,
+        penalized: emps.filter((e) => e.total < 0).length,
+        clean: field.filter((e) => e.total >= 0).length,
+      },
       vazifa,
-      checklist: checklist && { ...checklist, pct: checklist.asked ? Math.round((checklist.answered / checklist.asked) * 1000) / 10 : null },
       claims,
       packing,
       attention,
@@ -415,3 +461,4 @@ router.get(
 
 module.exports = router;
 module.exports.parseRange = parseRange;
+module.exports.prevRange = prevRange;

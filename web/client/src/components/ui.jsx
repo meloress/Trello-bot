@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Inbox, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Inbox, Loader2 } from 'lucide-react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -20,7 +20,7 @@ export function Card({ title, hint, actions, children, className, pad = true }) 
 }
 
 /** Ko'rsatkich: katta raqam + izoh. `tone` — good/bad (faqat ma'noli holat uchun). */
-export function Metric({ label, value, sub, tone, onClick }) {
+export function Metric({ label, value, sub, tone, onClick, delta }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
@@ -40,7 +40,32 @@ export function Metric({ label, value, sub, tone, onClick }) {
         {value ?? '—'}
       </span>
       {sub && <span className="text-[12.5px] leading-snug text-faint">{sub}</span>}
+      {delta && <Delta {...delta} />}
     </Tag>
+  );
+}
+
+/**
+ * Oldingi davrga nisbatan o'zgarish. better: 'up' (ko'pi yaxshi) | 'down' (kami yaxshi).
+ * cur/prev null bo'lsa — "taqqoslab bo'lmaydi". unit: 'pp' (foiz punkti) yoki ''.
+ */
+export function Delta({ cur, prev, better = 'up', unit = '', fmt = (v) => String(v), fmtPrev = fmt }) {
+  if (cur === null || cur === undefined || prev === null || prev === undefined) {
+    return <span className="text-[12px] text-faint">Oldingi davr bilan taqqoslab bo'lmaydi</span>;
+  }
+  const diff = Math.round((cur - prev) * 100) / 100;
+  const pct = unit === 'pp' ? '%' : '';
+  if (diff === 0) return <span className="text-[12px] text-faint">Oldingi davrdagidek ({fmtPrev(prev)}{pct})</span>;
+  const good = better === 'up' ? diff > 0 : diff < 0;
+  const Arrow = diff > 0 ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className={cx('inline-flex items-center gap-0.5 text-[12px] font-medium', good ? 'text-good' : 'text-bad')}>
+      <Arrow size={13} aria-hidden />
+      {diff > 0 ? '+' : '−'}
+      {fmt(Math.abs(diff))}
+      {unit === 'pp' ? ' p.p.' : ''}
+      <span className="font-normal text-faint">&nbsp;oldingi davr: {fmtPrev(prev)}{pct}</span>
+    </span>
   );
 }
 

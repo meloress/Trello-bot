@@ -324,6 +324,7 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                     sent += 1
                 for row, _ in live:
                     changes[row.id]["signature"] = signature
+                    changes[row.id]["view"] = model["data"]  # web panel statistikasi
                     if finished:
                         changes[row.id]["finished_at"] = now
         except Exception:

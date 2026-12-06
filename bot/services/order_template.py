@@ -414,6 +414,10 @@ def _day(x):
     return x.astimezone(TASHKENT_TZ).date()
 
 
+def _iso(x):
+    return x.isoformat() if x else None
+
+
 def _late(plan_e, real_e, current, today):
     """FARQ ustuni: tugagan — reja bilan farq; hozirgi bosqich — rejagacha qolgan kun."""
     if plan_e is None:
@@ -514,12 +518,22 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None):
         hours = math.ceil(((real_e or now) - plan_e).total_seconds() / 3600)
         return (penalty(hours) or 0) if hours > 0 else 0
 
-    rows = []
+    rows, stage_data = [], []
     for key, label, s, e, p_s, p_e in stages:
-        rows.append((label, f"{_d(p_s)} – {_d(p_e)}" if p_e else "—", _real(s, e),
-                     # ustanovka javobgarlari — faqat zakaz ustanovkaga yetib borganda (boshqa bosqichlardek)
-                     (UST_RESPONSIBLE if s else None) if key == "UST" else who(key, s, e),
-                     _late(p_e, e, current == key, today.date()), ball(p_e, e, current == key)))
+        # ustanovka javobgarlari — faqat zakaz ustanovkaga yetib borganda (boshqa bosqichlardek)
+        person = (UST_RESPONSIBLE if s else None) if key == "UST" else who(key, s, e)
+        late_cell, stage_ball = _late(p_e, e, current == key, today.date()), ball(p_e, e, current == key)
+        rows.append((label, f"{_d(p_s)} – {_d(p_e)}" if p_e else "—", _real(s, e), person, late_cell, stage_ball))
+        # kechikish kuni (+ = kech): tugagan — real tugash vs reja; hozirgi — bugun vs reja; boshlanmagan — None
+        if e and p_e:
+            over = (_day(e) - _day(p_e)).days
+        elif current == key and p_e:
+            over = (today.date() - _day(p_e)).days
+        else:
+            over = None
+        stage_data.append({"key": key, "label": label, "real_s": _iso(s), "real_e": _iso(e), "plan_s": _iso(p_s),
+                           "plan_e": _iso(p_e), "done": done[key], "late_days": over, "ball": stage_ball,
+                           "who": person})
     late = (_day(closed) - _day(deadline)).days if finished and deadline else None
     left = (_day(deadline) - today.date()).days if deadline else None
     if finished:
@@ -591,5 +605,13 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None):
         "title": title, "subtitle": "   ·   ".join(bits), "caption": main["name"],
         "banner": (word, line2, right_small, big, tone), "steps": steps, "rows": rows, "stop": stop,
         "footer": FINAL_LINE if finished else PENALTY_LINE,
+        # web panel statistikasi uchun (order_topics.view) — rasm bilan bir xil hisob, tuzilgan ko'rinishda
+        "data": {
+            "number": order_number(main["name"]), "title": title, "seller": header[3] if header else None,
+            "start": _iso(start), "deadline": _iso(deadline), "finished": finished, "closed": _iso(closed),
+            "late_days": late, "left_days": left, "current": current, "tone": tone, "stopped": stopped_now,
+            "routes": sorted({p["route"] for p in parts}), "stop_hours": round(stop_total.total_seconds() / 3600, 1),
+            "ball": rows[-1][5], "where": line2, "stages": stage_data, "at": _iso(now),
+        },
     }
     return model, "||".join(sorted(p["signature"] for p in parts)), finished

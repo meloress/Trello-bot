@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import BigInteger, DateTime, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db.base import TimestampedBase
@@ -22,3 +23,5 @@ class OrderTopic(TimestampedBase):
     topic_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     signature: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # oxirgi yuborilgan holat
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # order_template.order_view()["data"] — oxirgi tahlil (bosqichlar reja/real, holat); web panel o'qiydi
+    view: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)

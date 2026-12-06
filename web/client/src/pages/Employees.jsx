@@ -122,7 +122,7 @@ function AddEmployee({ onClose, onSaved }) {
   const label = 'block text-[13px] font-medium text-soft';
 
   return (
-    <dialog ref={ref} onClose={onClose} className="w-[min(480px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
+    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(480px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <form onSubmit={submit}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-[16px] font-semibold">Yangi xodim</h2>
