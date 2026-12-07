@@ -25,7 +25,7 @@ const wrap = (name, fn) => async (req, res) => {
 /* ---------- O'z profili ---------- */
 
 router.get('/me', wrap('me', async (req, res) => {
-  const me = publicUser(req.user);
+  const me = { ...publicUser(req.user), catalog: { pages: PAGES, actions: ACTIONS } }; // profilda nomlari bilan
   if (!req.user.id) return res.json({ ...me, backup: true, last_login_at: null, employee: null });
   const { rows: [r] } = await pool.query(
     `SELECT w.last_login_at, e.id AS emp_id, e.full_name AS emp_name, e.role AS emp_role

@@ -23,6 +23,14 @@ export async function api(path, options = {}) {
   return data;
 }
 
+/* ---------- Kim kirgan va nima qila oladi (server ham tekshiradi — bu faqat tugmalarni yashirish) ---------- */
+
+let me = null;
+export const setMe = (u) => { me = u; };
+export const getMe = () => me;
+/** right = sahifa id'si ('orders') yoki amal ('employee.add', 'penalty.cancel', ...). */
+export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.includes(right) || me.rights.actions.includes(right)));
+
 /** GET + loading/error holati; `deps` o'zgarsa qayta yuklaydi. */
 export function useApi(path) {
   const [state, setState] = useState({ data: null, error: null, loading: true });

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Building2, ClipboardCheck, Gauge, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
+  Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
-import { PRESETS, api, presetRange, tashkentToday, useRoute } from './lib';
+import { PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
 import { Segmented, cx } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
@@ -16,6 +16,11 @@ import Tasks from './pages/Tasks';
 import Checklist from './pages/Checklist';
 import Claims from './pages/Claims';
 import Packing from './pages/Packing';
+import Profile from './pages/Profile';
+import UsersPage from './pages/Users';
+import Audit from './pages/Audit';
+import ChangePassword from './pages/ChangePassword';
+import { Avatar } from './pages/Employees';
 
 // Guruhlar: zakaz oqimi va odamlar. `badge` — /api/a/badges kaliti va uning ma'nosi (menyuda son + izoh).
 const GROUPS = [
@@ -37,8 +42,27 @@ const GROUPS = [
       { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
     ],
   },
+  {
+    label: 'Boshqaruv',
+    items: [
+      { id: 'users', label: 'Panelga kirish', icon: KeyRound, page: UsersPage, right: 'users.manage' },
+      { id: 'audit', label: 'Kim nima qildi', icon: History, page: Audit, right: 'users.manage' },
+    ],
+  },
 ];
 const NAV = GROUPS.flatMap((g) => g.items);
+const PROFILE = { id: 'profile', label: 'Profil', page: Profile };
+const allowed = (n) => n === PROFILE || can(n.right || n.id); // server ham tekshiradi — bu faqat menyu
+
+function NoAccess() {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
+      <Lock size={26} className="text-faint" aria-hidden />
+      <p className="text-[15px] font-medium text-ink">Bu sahifani ko'rishga ruxsatingiz yo'q</p>
+      <p className="max-w-sm text-[13.5px] text-soft">Kerak bo'lsa, adminga ayting — u «Panelga kirish» sahifasida ruxsat beradi.</p>
+    </div>
+  );
+}
 
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 /** "1–7 dekabr 2026 · 7 kun" — tanlangan davr so'z bilan (tugmalar sanani aytmaydi). */
@@ -120,7 +144,9 @@ function Badge({ n, text }) {
 }
 
 function App() {
-  const [authed, setAuthed] = useState(null);
+  const [authed, setAuthedState] = useState(null); // null (tekshirilmoqda) | true | false | 'expired'
+  const [user, setUser] = useState(null);
+  const setAuthed = (v, u) => { if (u !== undefined) { setMe(u); setUser(u); } setAuthedState(v); };
   const [period, setPeriodState] = useState(storedPeriod);
   const [menu, setMenu] = useState(false);
   const [badges, setBadges] = useState({});
@@ -128,8 +154,8 @@ function App() {
   const route = useRoute();
 
   useEffect(() => {
-    api('/api/session').then(() => setAuthed(true)).catch(() => setAuthed(false));
-    const off = () => setAuthed((a) => (a === true ? 'expired' : false)); // ishlab turganda 401 = sessiya tugadi
+    api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
+    const off = () => setAuthedState((a) => (a === true ? 'expired' : false)); // ishlab turganda 401 = sessiya tugadi
     window.addEventListener('unauthorized', off);
     return () => window.removeEventListener('unauthorized', off);
   }, []);
@@ -137,11 +163,11 @@ function App() {
 
   const loadBadges = useCallback(() => api('/api/a/badges').then(setBadges).catch(() => {}), []);
   useEffect(() => {
-    if (authed !== true) return undefined;
+    if (authed !== true || !user || user.must_change_password) return undefined;
     loadBadges();
     const t = setInterval(loadBadges, 5 * 60e3);
     return () => clearInterval(t);
-  }, [authed, loadBadges]);
+  }, [authed, user, loadBadges]);
 
   // Telefon menyusi: Esc yopadi, orqadagi sahifa aylanmaydi.
   useEffect(() => {
@@ -152,8 +178,11 @@ function App() {
     return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = ''; };
   }, [menu]);
 
-  const [pageId = 'overview', param] = route;
-  const item = NAV.find((n) => n.id === pageId) || NAV[0];
+  const visible = user ? NAV.filter(allowed) : [];
+  const home = visible[0] || PROFILE; // birinchi ruxsatli sahifa; hech biri bo'lmasa — Profil
+  const [pageId = home.id, param] = route;
+  const item = pageId === 'profile' ? PROFILE : NAV.find((n) => n.id === pageId) || home;
+  const permitted = user && allowed(item);
   useEffect(() => {
     document.title = authed === true ? `${pageId === 'employees' && param ? 'Xodim' : item.label} · Melores` : 'Melores';
   }, [authed, item, pageId, param]);
@@ -164,13 +193,15 @@ function App() {
   };
 
   if (authed === null) return null;
-  if (authed !== true) return <Login expired={authed === 'expired'} onDone={() => setAuthed(true)} />;
-
-  const Page = pageId === 'employees' && param ? EmployeeDetail : item.page;
-  const logout = async () => {
+  if (authed !== true) return <Login expired={authed === 'expired'} onDone={(u) => setAuthed(true, u)} />;
+  const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
+  const signOut = async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});
-    setAuthed(false);
+    setAuthed(false, null);
   };
+  if (user.must_change_password) return <ChangePassword user={user} onDone={relogin} onLogout={signOut} />;
+
+  const Page = !permitted ? NoAccess : pageId === 'employees' && param ? EmployeeDetail : item.page;
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
@@ -187,7 +218,7 @@ function App() {
         )}
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <a href="#/overview" className="block">
+          <a href={`#/${home.id}`} className="block">
             <p className="font-display text-[17px] font-semibold tracking-tight">Melores</p>
             <p className="text-[12.5px] text-rail-soft">Ishlab chiqarish nazorati</p>
           </a>
@@ -196,7 +227,7 @@ function App() {
           </button>
         </div>
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-          {GROUPS.map((g) => (
+          {GROUPS.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length).map((g) => (
             <div key={g.label}>
               <p className="px-3 pb-1.5 text-[11.5px] font-medium text-rail-soft/80">{g.label}</p>
               <div className="space-y-0.5">
@@ -222,11 +253,21 @@ function App() {
             </div>
           ))}
         </nav>
-        <div className="flex items-center justify-between border-t border-white/10 px-3 py-3">
-          <button onClick={logout} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] text-rail-soft hover:bg-white/5 hover:text-rail-ink">
-            <LogOut size={16} aria-hidden /> Chiqish
-          </button>
-          <ThemeToggle />
+        <div className="border-t border-white/10 px-3 py-3">
+          <a href="#/profile" aria-current={pageId === 'profile' ? 'page' : undefined}
+            className={cx('flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-white/5', pageId === 'profile' && 'bg-white/10')}>
+            <Avatar name={user.full_name} size={30} />
+            <span className="min-w-0">
+              <span className="block truncate text-[13.5px] font-medium text-rail-ink">{user.full_name}</span>
+              <span className="block truncate text-[12px] text-rail-soft">Profil · {user.login}</span>
+            </span>
+          </a>
+          <div className="mt-1 flex items-center justify-between">
+            <button onClick={signOut} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] text-rail-soft hover:bg-white/5 hover:text-rail-ink">
+              <LogOut size={16} aria-hidden /> Chiqish
+            </button>
+            <ThemeToggle />
+          </div>
         </div>
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
@@ -255,7 +296,7 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} />
+        <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} onLoggedOut={() => setAuthed(false, null)} />
       </main>
     </div>
   );

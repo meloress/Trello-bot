@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
-import { api } from '../lib';
+import { api, can } from '../lib';
 import { Button } from './ui';
 
 const small = 'px-2 py-1 text-[12.5px]';
@@ -12,6 +12,7 @@ const small = 'px-2 py-1 text-[12.5px]';
 export default function CancelPenalty({ url, what, onDone }) {
   const [step, setStep] = useState('idle'); // idle | confirm | busy | done
   const [error, setError] = useState(null);
+  if (!can('penalty.cancel')) return null; // ruxsat yo'q — tugma ko'rinmaydi
   if (step === 'done') return <span className="text-[12.5px] font-medium text-good">bekor qilindi</span>;
   const run = async () => {
     setStep('busy');

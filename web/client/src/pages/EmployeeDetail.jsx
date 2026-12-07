@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Trophy, UserCheck, UserX } from 'lucide-react';
-import { ROLE, STAGE_STATUS, api, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, STAGE_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
@@ -133,7 +133,7 @@ function Inactive({ id, onDone }) {
           <p className="mt-1 text-[12.5px] text-faint">Bot unga xabar yubormaydi va Trello ishini hisoblamaydi. Ball tarixi saqlangan.</p>
           {err && <p className="mt-2 text-[13px] text-bad" role="alert">{err}</p>}
         </div>
-        <Button variant="primary" onClick={back} disabled={busy}><UserCheck size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : 'Qayta faollashtirish'}</Button>
+        {can('employee.edit') && <Button variant="primary" onClick={back} disabled={busy}><UserCheck size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : 'Qayta faollashtirish'}</Button>}
       </section>
     </div>
   );
@@ -147,7 +147,7 @@ export default function EmployeeDetail({ period, param }) {
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const e = data.employee;
-  if (!e) return <Inactive id={param} onDone={reload} />;
+  if (!e) return can('employee.edit') ? <Inactive id={param} onDone={reload} /> : <ErrorBox error="Bu xodim ishdan bo'shatilgan yoki topilmadi" />;
 
   const daily = new Map();
   for (const l of data.logs) {
@@ -192,7 +192,7 @@ export default function EmployeeDetail({ period, param }) {
             </span>
           </div>
         )}
-        <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>
+        {can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>}
         </div>
       </header>
       {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}

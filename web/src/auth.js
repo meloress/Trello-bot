@@ -49,7 +49,7 @@ function sessionUser(row, tv) {
 
 // Zaxira admin: token versiyasi parolning o'zidan — Railway'da parol almashsa eski sessiyalar tugaydi.
 const backupTv = () => parseInt(crypto.createHash('sha256').update(process.env.WEB_ADMIN_PASSWORD || '').digest('hex').slice(0, 8), 16);
-const BACKUP_ADMIN = { id: 0, login: 'admin', full_name: 'Admin (zaxira kirish)', employee_id: null, must_change_password: false, rights: rightsOf({ full: true }) };
+const BACKUP_ADMIN = { id: 0, login: 'admin', full_name: 'Admin', employee_id: null, must_change_password: false, rights: rightsOf({ full: true }) };
 
 async function loadUser(userId, tv) {
   if (userId === 0) return tv === backupTv() ? BACKUP_ADMIN : null;

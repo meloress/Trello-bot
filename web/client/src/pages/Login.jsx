@@ -12,6 +12,7 @@ const wait = (s) => (s >= 60 ? `${Math.ceil(s / 60)} daqiqadan` : `${s} soniyada
 
 export default function Login({ onDone, expired }) {
   const input = useRef(null);
+  const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
@@ -32,12 +33,13 @@ export default function Login({ onDone, expired }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!password || locked) return;
+    if (!login.trim() || !password || locked) return;
     setBusy(true);
     setError(null);
     try {
-      await api('/api/login', { method: 'POST', body: JSON.stringify({ password }) });
-      onDone();
+      const res = await api('/api/login', { method: 'POST', body: JSON.stringify({ login: login.trim(), password }) });
+      try { localStorage.setItem('lastLogin', login.trim().toLowerCase()); } catch (e2) { /* bo'sh */ }
+      onDone(res.user);
     } catch (err) {
       if (err.status === 429) {
         setLockedUntil(Date.now() + (err.data?.retry_after || 60) * 1000);
@@ -92,7 +94,7 @@ export default function Login({ onDone, expired }) {
           </div>
 
           <h1 className="font-display text-[24px] font-semibold tracking-tight text-ink">Panelga kirish</h1>
-          <p className="mt-1 text-[14px] text-soft">Rahbariyatning umumiy parolini kiriting.</p>
+          <p className="mt-1 text-[14px] text-soft">Sizga berilgan login va parolni yozing.</p>
 
           {expired && !error && (
             <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
@@ -102,13 +104,25 @@ export default function Login({ onDone, expired }) {
           )}
 
           <form onSubmit={submit} className="mt-6" noValidate>
-            <label className="block text-[13px] font-medium text-soft" htmlFor="pw">Parol</label>
+            <label className="block text-[13px] font-medium text-soft" htmlFor="login">Login</label>
+            <input
+              id="login"
+              autoFocus={!login}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={login}
+              disabled={Boolean(locked)}
+              onChange={(e) => { setLogin(e.target.value); if (!locked) setError(null); }}
+              className="mt-1.5 w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-[15px] text-ink focus:border-brand focus:outline-none disabled:opacity-60"
+            />
+            <label className="mt-4 block text-[13px] font-medium text-soft" htmlFor="pw">Parol</label>
             <div className="relative mt-1.5">
               <input
                 ref={input}
                 id="pw"
                 type={show ? 'text' : 'password'}
-                autoFocus
+                autoFocus={Boolean(login)}
                 autoComplete="current-password"
                 value={password}
                 disabled={Boolean(locked)}
@@ -141,7 +155,7 @@ export default function Login({ onDone, expired }) {
             </div>
 
             <button
-              disabled={busy || !password || Boolean(locked)}
+              disabled={busy || !login.trim() || !password || Boolean(locked)}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-brand py-2.5 text-[15px] font-medium text-brand-ink hover:bg-brand/90 disabled:opacity-50"
             >
               {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
@@ -150,7 +164,7 @@ export default function Login({ onDone, expired }) {
           </form>
 
           <p className="mt-6 text-[12.5px] leading-relaxed text-faint">
-            Kirgandan keyin bu brauzerda 12 soat davomida parol qayta so'ralmaydi. Begona kompyuterda ishlagach, chap menyudagi "Chiqish"ni bosing.
+            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuterda ishlagach, chap menyudagi "Chiqish"ni bosing. Login yoki parolni unutsangiz — adminga ayting.
           </p>
         </div>
       </main>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Info, Link2Off, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ROLE, api, ballTone, fmtBall, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, api, ballTone, can, fmtBall, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 
@@ -235,7 +235,7 @@ export default function Employees({ period }) {
       <PageHeader
         title="Xodimlar"
         sub="Har bir xodim: zakaz bosqichlari (bot tahlili), checklist intizomi va uchala botdan kelgan ball"
-        actions={<Button variant="primary" onClick={() => setAdding(true)}><UserPlus size={15} aria-hidden /> Xodim qo'shish</Button>}
+        actions={can('employee.add') && <Button variant="primary" onClick={() => setAdding(true)}><UserPlus size={15} aria-hidden /> Xodim qo'shish</Button>}
       />
 
       <Readiness rows={all} />
@@ -304,7 +304,7 @@ const ROLE_ORDER = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', '
 const EMPTY = { full_name: '', phone_number: '', role: 'worker', department_id: '', brigade_id: '', trello_username: '' };
 const words = (s) => (s || '').toLowerCase().split(/[^a-zа-яёʻ'’]+/i).filter((w) => w.length >= 4);
 
-function Field({ label, error, hint, children }) {
+export function Field({ label, error, hint, children }) {
   return (
     <div>
       <span className="block text-[13px] font-medium text-soft">{label}</span>
@@ -315,7 +315,7 @@ function Field({ label, error, hint, children }) {
   );
 }
 
-function Note({ tone = 'info', children }) {
+export function Note({ tone = 'info', children }) {
   const Icon = tone === 'warn' ? AlertTriangle : Info;
   return (
     <p className={cx('flex gap-2 rounded-lg px-3 py-2 text-[12.5px] leading-snug',
