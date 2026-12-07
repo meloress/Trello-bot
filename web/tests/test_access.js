@@ -1,0 +1,82 @@
+// node tests/test_access.js — loginlar: kim nimani ko'radi/qila oladi (src/access.js).
+const assert = require('assert');
+const {
+  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, normLogin, hashPassword, verifyPassword,
+} = require('../src/access');
+
+(async () => {
+  // Admin va rahbar — hamma narsa; boshqalar — faqat belgilangani
+  for (const role of ['admin', 'supervisor']) {
+    const r = rightsOf({ employee_role: role, pages: [], actions: [] });
+    assert.strictEqual(r.full, true, role);
+    assert(can(r, 'checklist') && can(r, 'users.manage'), role);
+  }
+  const w = rightsOf({ employee_role: 'worker', pages: ['orders'], actions: [] });
+  assert.strictEqual(w.full, false);
+  assert(can(w, 'orders')); assert(!can(w, 'tasks')); assert(!can(w, 'employee.add'));
+  assert.strictEqual(can(rightsOf({ employee_role: null, pages: ['orders', 'bogus'], actions: ['root'] }), 'bogus'), false); // noma'lum id tashlanadi
+  assert.deepStrictEqual(rightsOf({ employee_role: null, pages: null, actions: undefined }), { full: false, pages: [], actions: [] });
+  assert.strictEqual(rightsOf({ id: 0, full: true }).full, true); // zaxira admin
+
+  // Shablonlar faqat ma'lum id'lardan
+  for (const t of Object.values(TEMPLATES)) {
+    assert(t.pages.every((p) => PAGES.some((x) => x.id === p)));
+    assert(t.actions.every((a) => ACTIONS.some((x) => x.id === a)));
+  }
+  assert.deepStrictEqual(TEMPLATES.viewer.actions, []);
+  assert(!TEMPLATES.editor.actions.includes('users.manage'));
+
+  // Yo'l -> ruxsat
+  assert.deepStrictEqual(rightFor('GET', '/api/a/overview'), ['overview']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/employees/12'), ['employees']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/vazifa/5'), ['tasks', 'employees']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/checklist/5'), ['checklist', 'employees']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/packing/5'), ['packing']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/claims/order/2600'), ['claims']);
+  assert.strictEqual(rightFor('GET', '/api/a/badges'), 'any');
+  assert.deepStrictEqual(rightFor('POST', '/api/employees'), ['employee.add']);
+  assert.deepStrictEqual(rightFor('GET', '/api/employees/departments'), ['employee.add', 'employee.edit']);
+  assert.deepStrictEqual(rightFor('GET', '/api/employees/trello-members'), ['employee.add', 'employee.edit']);
+  assert.deepStrictEqual(rightFor('GET', '/api/manage/employees/4'), ['employee.edit']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/employees/4/active'), ['employee.edit']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/vazifa/penalties/3/cancel'), ['penalty.cancel']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/checklist/days/3/cancel'), ['penalty.cancel']);
+  assert.deepStrictEqual(rightFor('GET', '/api/users'), ['users.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/users/3/password'), ['users.manage']);
+  assert.deepStrictEqual(rightFor('GET', '/api/audit'), ['users.manage']);
+  assert.strictEqual(rightFor('GET', '/api/me'), 'any');
+  assert.strictEqual(rightFor('POST', '/api/me/password'), 'any');
+  // Xaritada yo'q yo'l — yopiq (yangi sahifa ruxsati unutilsa ochiq qolmasin)
+  assert.strictEqual(rightFor('GET', '/api/a/yangi-sahifa'), null);
+  assert.strictEqual(rightFor('POST', '/api/a/overview'), null);
+  assert.strictEqual(rightFor('DELETE', '/api/manage/employees/4'), null);
+  assert.strictEqual(rightFor('GET', '/api/manage/boshqa'), null);
+  assert.strictEqual(rightFor('GET', '/api/a/employees/../users'), null);
+
+  // O'z huquqidan ortiq bera olmaydi
+  const lim = { full: false, pages: ['orders'], actions: ['users.manage'] };
+  assert(canManage(lim, 7, null, { pages: ['orders', 'tasks'], actions: [] }));             // tasks unda yo'q
+  assert(canManage(lim, 7, null, { pages: [], actions: ['penalty.cancel'] }));              // amal unda yo'q
+  assert(canManage(lim, 7, { id: 7, full: false }, { pages: [], actions: [] }));            // o'zini
+  assert(canManage(lim, 7, { id: 9, full: true }, { pages: [], actions: [] }));             // to'liq huquqli
+  assert.strictEqual(canManage(lim, 7, null, { pages: ['orders'], actions: ['users.manage'] }), null);
+  assert.strictEqual(canManage(lim, 7, { id: 9, full: false }, null), null);                 // faqat holat/parol
+  const boss = { full: true, pages: [], actions: [] };
+  assert.strictEqual(canManage(boss, 1, { id: 9, full: true }, { pages: ['tasks'], actions: ['penalty.cancel'] }), null);
+  assert(canManage(boss, 1, { id: 1, full: true }, null)); // o'zini o'chira olmaydi (to'liq huquqli ham)
+
+  // Login nomi
+  assert.strictEqual(normLogin(' Bahrom '), 'bahrom');
+  assert.strictEqual(normLogin('ali.v_2-x'), 'ali.v_2-x');
+  for (const bad of ['admin', 'ADMIN', 'a b', 'ab', 'x'.repeat(33), 'ali@', '', null, 'алі']) assert.strictEqual(normLogin(bad), null, String(bad));
+
+  // Parol
+  const h = await hashPassword('parol1234');
+  assert(h.startsWith('scrypt$'));
+  assert(await verifyPassword('parol1234', h));
+  assert(!(await verifyPassword('parol1235', h)));
+  assert(!(await verifyPassword('parol1234', 'buzuq')));
+  assert.notStrictEqual(await hashPassword('parol1234'), h); // tuz har safar boshqa
+
+  console.log('test_access: OK');
+})().catch((e) => { console.error(e); process.exit(1); });
