@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     # qaysi paytdan keyin yaratilgan kartalar olinadi. Ikkalasi bo'lmasa — o'chiq.
     order_group_chat_id: int | None = None
     order_topics_since: datetime | None = None
+    # Korpus upakovka ro'yxatlari qabul qilinadigan kanal(lar) id'si, vergul bilan
+    # (-100...). Bo'sh — kanaldan hech narsa olinmaydi: botni har kim o'z kanaliga
+    # admin qilib, istalgan zakaz ro'yxatini almashtira olardi (2026-12-07 audit).
+    packing_channel_ids: str = ""
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

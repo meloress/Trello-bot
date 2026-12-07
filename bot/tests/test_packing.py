@@ -149,14 +149,16 @@ async def dispatch_checks():
     packing_list.async_session = start.async_session = lambda: Session()
     packing_list.EmployeeRepository = start.EmployeeRepository = Repo
     packing_list.handle_list_file = fake_handle
+    saved_channels = packing_list.settings.packing_channel_ids
+    packing_list.settings.packing_channel_ids = "-100"
     try:
         dp = Dispatcher()
         dp.include_router(packing_list.router)
         dp.include_router(start.router)
         bot = RecBot("42:TEST")
 
-        def update(uid, kind, chat_type, **message):
-            body = {"message_id": uid, "date": 0, "chat": {"id": -100 if chat_type == "channel" else uid,
+        def update(uid, kind, chat_type, chat_id=-100, **message):
+            body = {"message_id": uid, "date": 0, "chat": {"id": chat_id if chat_type == "channel" else uid,
                                                           "type": chat_type}, **message}
             if chat_type != "channel":
                 body["from"] = {"id": uid, "is_bot": False, "first_name": "x"}
@@ -167,6 +169,7 @@ async def dispatch_checks():
         await dp.feed_update(bot, update(2, "message", "private", **doc("AA2239.xlsx")))     # ishchi -> catch-all
         await dp.feed_update(bot, update(3, "channel_post", "channel", **doc("AA2239.xlsx")))  # kanal -> ro'yxat
         await dp.feed_update(bot, update(4, "channel_post", "channel", **doc("AA2239.b3d")))   # .b3d -> hech narsa
+        await dp.feed_update(bot, update(5, "channel_post", "channel", chat_id=-200, **doc("AA2239.xlsx")))  # begona kanal -> jim
         await dp.feed_update(bot, update(1, "message", "private", text="salom"))             # matn -> catch-all
         lists = [h for h in handled if h[0] != "api"]
         assert lists == [("private", "AA2239.xlsx", False), ("channel", "AA2239.xlsx", True)], handled
@@ -174,6 +177,7 @@ async def dispatch_checks():
     finally:
         (packing_list.async_session, packing_list.EmployeeRepository, packing_list.handle_list_file,
          start.async_session, start.EmployeeRepository) = saved
+        packing_list.settings.packing_channel_ids = saved_channels
     print("test_packing (chat): OK")
 
 

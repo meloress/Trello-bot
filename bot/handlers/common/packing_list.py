@@ -1,7 +1,8 @@
 """Korpus upakovka: Bazis detal ro'yxati (Excel) botga keladi (2026-12-02).
 
 Asosiy yo'l — Melores Office KANALI: Bazis operatori `.b3d` bilan birga
-`AA2239_....xlsx` faylni tashlaydi, bot (kanal admini) uni o'zi oladi.
+`AA2239_....xlsx` faylni tashlaydi, bot (kanal admini) uni o'zi oladi —
+faqat env `PACKING_CHANNEL_IDS`dagi kanaldan (boshqa kanal jim o'tkaziladi).
 Zaxira yo'l — admin/rahbar faylni botga SHAXSAN yuboradi (bot hali kanalga
 admin qilinmagan bo'lsa ham ishlaydi).
 
@@ -14,6 +15,7 @@ import logging
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
+from config import settings
 from core.database import async_session
 from db.repositories import EmployeeRepository
 from services import packing_service
@@ -78,8 +80,17 @@ async def handle_list_file(message: Message, bot: Bot, *, quiet_unknown: bool) -
     return result_text(res)
 
 
+def allowed_channels() -> set[int]:
+    return {int(x) for x in settings.packing_channel_ids.replace(" ", "").split(",") if x}
+
+
 @router.channel_post(F.document.func(lambda d: (d.file_name or "").lower().endswith(LIST_EXTENSIONS)))
 async def on_channel_list(message: Message, bot: Bot) -> None:
+    if message.chat.id not in allowed_channels():
+        # Jim: begona kanalga javob ham yozilmaydi. Haqiqiy kanal bo'lsa — id shu logdan olinadi.
+        logger.warning("packing: ruxsatsiz kanal %s (%s) — fayl olinmadi; o'zimizniki bo'lsa PACKING_CHANNEL_IDS'ga qo'shing",
+                       message.chat.id, message.chat.title)
+        return
     try:
         text = await handle_list_file(message, bot, quiet_unknown=True)
     except Exception:
