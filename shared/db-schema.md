@@ -540,6 +540,23 @@ BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.ta
 | packing_scans.employee_id | FK -> employees.id | kim belgiladi (ball shularga) |
 | packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — qidiruv orqali qo'lda (rahbar alohida ko'radi) |
 
+### web_users / web_audit_log — Web panel loginlari va "kim nima qildi" (`e7a1c3b5d920`, 2026-12-07)
+
+Faqat `web/` ishlatadi (botda model yo'q, `env.py` `web_` prefiksini autogenerate'dan yashiradi).
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `web_users.login` | varchar(32) | unique `lower(login)`; `admin` band (zaxira kirish, bazada yo'q) |
+| `password_hash` | text | `scrypt$<salt>$<hash>` (Node `crypto.scrypt`) |
+| `full_name` | varchar(255) | xodimga bog'lansa undan olinadi |
+| `employee_id` | FK employees, NULL, unique | xodim `role` admin/supervisor -> to'liq huquq; xodim nofaol -> login ishlamaydi |
+| `is_active` | bool | login o'chirilmaydi, faqat nofaol qilinadi |
+| `pages` / `actions` | jsonb massiv | ko'radigan sahifalar / qila oladigan amallar (`web/src/access.js`) |
+| `token_version` | int | oshirilsa shu loginning hamma sessiyasi tugaydi |
+| `must_change_password` | bool | admin bergan/tiklagan paroldan keyin birinchi kirishda almashtirish |
+| `last_login_at`, `created_by` | | |
+| `web_audit_log` | `at, user_id, login, action, target, details` | muvaffaqiyatli kirish va yozuvchi amallar; `login` matn (login keyin o'zgarsa ham qoladi) |
+
 ## SPEC.md §11 statistika so'rovlari (jadval qo'shilmagan)
 
 Voronka / bottleneck / STOP statistikasi uchun **yangi jadval yaratilmagan** —
