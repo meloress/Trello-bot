@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Pencil, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { ACTION_SHORT, ROLE, api, can, fmtAgo, fmtDt, getMe, go, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
+import { ACTION_SHORT, ROLE, api, auditLines, can, fmtAgo, fmtDt, getMe, go, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { Avatar, Field, Note } from './Employees';
@@ -75,30 +75,43 @@ function ActionsCell({ u }) {
 const pagesText = (u, pages) => (u.full ? 'Hammasi (admin/rahbar)' : pages.filter((p) => u.pages.includes(p.id)).map((p) => p.label).join(', ') || '—');
 const actionsText = (u) => (u.full ? 'hammasi' : u.actions.map((a) => ACTION_SHORT[a] || a).join(', ') || "faqat ko'radi");
 
-function RightRow({ yes, children }) {
+function RightRow({ yes, href, children }) {
   return (
     <li className="flex items-start gap-2 text-[13.5px]">
       {yes ? <Check size={16} className="mt-px shrink-0 text-good" aria-hidden /> : <X size={16} className="mt-px shrink-0 text-faint" aria-hidden />}
-      <span className={yes ? 'text-ink' : 'text-faint'}>{children}<span className="sr-only">{yes ? ' — bor' : " — yo'q"}</span></span>
+      <span className={yes ? 'text-ink' : 'text-faint'}>
+        {yes && href ? <a href={href} className="underline decoration-line underline-offset-2 hover:decoration-brand">{children}</a> : children}
+        <span className="sr-only">{yes ? ' — bor' : " — yo'q"}</span>
+      </span>
     </li>
   );
 }
+// "Boshqaruv" sahifalari alohida ruxsat emas — users.manage bilan ochiladi (main.jsx GROUPS)
+const MANAGE_GROUP = { label: 'Boshqaruv', ids: ['users', 'audit'], names: { users: 'Panelga kirish', audit: 'Kim nima qildi' } };
 
-/** Ruxsatlar menyudagidek guruhlab: ochiq — belgi bilan, yopiq — xira. */
-export function RightsSummary({ rights, catalog }) {
-  const label = (id) => catalog.pages.find((p) => p.id === id)?.label || id;
+/**
+ * Ruxsatlar menyudagidek guruhlab: ochiq — belgi bilan, yopiq — xira.
+ * self — o'z profili: "qila olaman", ochiq sahifa nomi havola, Boshqaruv guruhi ham (ochiq bo'lsa).
+ */
+export function RightsSummary({ rights, catalog, self }) {
+  const manage = rights.actions.includes('users.manage');
+  const groups = self && manage ? [...PAGE_GROUPS, MANAGE_GROUP] : PAGE_GROUPS;
+  const label = (g, id) => g.names?.[id] || catalog.pages.find((p) => p.id === id)?.label || id;
+  const has = (g, id) => (g === MANAGE_GROUP ? manage : rights.pages.includes(id));
   return (
-    <div className="grid gap-5 sm:grid-cols-3">
-      {PAGE_GROUPS.map((g) => (
+    <div className={cx('grid gap-5', groups.length > 2 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
+      {groups.map((g) => (
         <div key={g.label}>
           <p className="mb-2 text-[12.5px] font-medium text-soft">{g.label}</p>
-          <ul className="space-y-1.5">{g.ids.map((id) => <RightRow key={id} yes={rights.pages.includes(id)}>{label(id)}</RightRow>)}</ul>
+          <ul className="space-y-1.5">
+            {g.ids.map((id) => <RightRow key={id} yes={has(g, id)} href={self ? `#/${id}` : null}>{label(g, id)}</RightRow>)}
+          </ul>
         </div>
       ))}
       <div>
-        <p className="mb-2 text-[12.5px] font-medium text-soft">Nima qila oladi</p>
+        <p className="mb-2 text-[12.5px] font-medium text-soft">{self ? 'Nima qila olaman' : 'Nima qila oladi'}</p>
         <ul className="space-y-1.5">{catalog.actions.map((a) => <RightRow key={a.id} yes={rights.actions.includes(a.id)}>{ACTION_SHORT[a.id] || a.label}</RightRow>)}</ul>
-        {!rights.actions.length && <p className="mt-2 text-[12px] text-faint">Faqat ko'radi — hech narsani o'zgartira olmaydi.</p>}
+        {!rights.actions.length && <p className="mt-2 text-[12px] text-faint">{self ? "Faqat ko'rasiz — hech narsani o'zgartira olmaysiz." : "Faqat ko'radi — hech narsani o'zgartira olmaydi."}</p>}
       </div>
     </div>
   );
@@ -236,6 +249,33 @@ function Credentials({ text }) {
   );
 }
 
+/** Jurnal qatorlari: nima + kimga, vaqti, tagida tafsilot (auditLines). Kirishda tafsilot (qurilma, IP) — sarlavhaning o'zi. */
+export function HistoryList({ rows, ctx, extra }) {
+  return (
+    <ol className="divide-y divide-line rounded-lg border border-line">
+      {rows.map((a) => {
+        const lines = auditLines(a, ctx);
+        const login = a.action === 'login';
+        const more = extra?.(a);
+        return (
+          <li key={a.id} className="px-3 py-2 text-[13px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+              <span className="min-w-0">
+                <span className="text-ink">{login ? lines[0] || 'Panelga kirdi' : ACTION[a.action] || a.action}</span>
+                {more && <span className="text-soft"> · {more}</span>}
+              </span>
+              <span className="shrink-0 text-[12px] text-faint" title={fmtDt(a.at)}>{fmtAgo(a.at)}</span>
+            </div>
+            {!login && lines.length > 0 && (
+              <ul className="mt-0.5 space-y-0.5 text-[12.5px] text-soft">{lines.map((l) => <li key={l} className="break-words">{l}</li>)}</ul>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** Login kartasidagi tarix: o'zi nima qildi, qachon kirdi, login bilan kim nima qildi. */
 function History({ userId, tick }) {
   const [h, setH] = useState(null);
@@ -247,9 +287,9 @@ function History({ userId, tick }) {
   if (!h) return <p className="text-[13px] text-faint">Yuklanmoqda…</p>;
 
   const lists = {
-    did: { rows: h.did, empty: 'Hali panelda hech narsani o\'zgartirmagan.', line: (a) => [ACTION[a.action] || a.action, a.target] },
-    logins: { rows: h.logins, empty: 'Hali kirmagan.', line: () => ['Panelga kirdi'] },
-    about: { rows: h.about, empty: 'Login ochilgandan beri o\'zgarmagan.', line: (a) => [ACTION[a.action] || a.action, a.who] },
+    did: { rows: h.did, empty: "Hali panelda hech narsani o'zgartirmagan.", extra: (a) => a.target },
+    logins: { rows: h.logins, empty: 'Hali kirmagan.' },
+    about: { rows: h.about, empty: "Login ochilgandan beri o'zgarmagan.", extra: (a) => a.who },
   };
   const cur = lists[tab];
   return (
@@ -260,22 +300,8 @@ function History({ userId, tick }) {
         { id: 'about', label: `Login tarixi (${h.about.length})` },
       ]} />
       {h.failed && <p className="mt-3 text-[13px] text-bad">Tarix olinmadi — keyinroq qayta oching.</p>}
-      {cur.rows.length ? (
-        <ol className="mt-3 divide-y divide-line rounded-lg border border-line">
-          {cur.rows.map((a) => {
-            const [what, extra] = cur.line(a);
-            return (
-              <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 text-[13px]">
-                <span className="min-w-0">
-                  <span className="text-ink">{what}</span>
-                  {extra && <span className="text-soft"> · {extra}</span>}
-                </span>
-                <span className="shrink-0 text-[12px] text-faint" title={fmtDt(a.at)}>{fmtAgo(a.at)}</span>
-              </li>
-            );
-          })}
-        </ol>
-      ) : !h.failed && <p className="mt-3 text-[13px] text-faint">{cur.empty}</p>}
+      {cur.rows.length ? <div className="mt-3"><HistoryList rows={cur.rows} ctx={h} extra={cur.extra} /></div>
+        : !h.failed && <p className="mt-3 text-[13px] text-faint">{cur.empty}</p>}
       {tab === 'logins' && h.logins.length === 10 && <p className="mt-2 text-[12px] text-faint">Oxirgi 10 ta kirish ko'rsatildi.</p>}
     </div>
   );

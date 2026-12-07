@@ -1,16 +1,35 @@
 import { useState } from 'react';
-import { Check, LogOut, ShieldCheck, X } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { ROLE, api, can, fmtDt, useApi } from '../lib';
-import { Button, Card, ErrorBox, Loading, PageHeader } from '../components/ui';
+import { Button, Card, ErrorBox, Loading, PageHeader, Segmented } from '../components/ui';
+import { HistoryList, RightsSummary } from './Users';
 import { Avatar } from './Employees';
 import { PasswordForm } from './ChangePassword';
 
-function RightRow({ yes, children }) {
+/** O'z tarixim: nima qildim, qachon va qayerdan kirdim. */
+function MyHistory({ me }) { // zaxira kirishda parol va chiqish yo'q — maslahat ham yo'q
+  const { did, logins } = me.history;
+  const [tab, setTab] = useState('logins');
+  const ctx = { ...me.catalog, departments: me.departments };
+  const cur = tab === 'logins'
+    ? { rows: logins, empty: 'Hali kirish yozilmagan.' }
+    : { rows: did, empty: "Hali panelda hech narsani o'zgartirmagansiz." };
   return (
-    <li className="flex items-start gap-2 text-[13.5px]">
-      {yes ? <Check size={16} className="mt-px shrink-0 text-good" aria-hidden /> : <X size={16} className="mt-px shrink-0 text-faint" aria-hidden />}
-      <span className={yes ? 'text-ink' : 'text-faint'}>{children}<span className="sr-only">{yes ? ' — bor' : ' — yo\'q'}</span></span>
-    </li>
+    <Card title="Oxirgi harakatlarim">
+      <Segmented label="Tarix" value={tab} onChange={setTab} options={[
+        { id: 'logins', label: `Kirishlarim (${logins.length})` },
+        { id: 'did', label: `Qilgan ishlarim (${did.length})` },
+      ]} />
+      <div className="mt-3">
+        {cur.rows.length ? <HistoryList rows={cur.rows} ctx={ctx} extra={tab === 'did' ? (x) => x.target : null} />
+          : <p className="text-[13px] text-faint">{cur.empty}</p>}
+      </div>
+      {tab === 'logins' && logins.length > 0 && !me.backup && (
+        <p className="mt-3 text-[12.5px] text-soft">
+          Tanimagan qurilma yoki IP ko'rsangiz — parolni almashtiring va hamma qurilmalardan chiqing.
+        </p>
+      )}
+    </Card>
   );
 }
 
@@ -48,28 +67,19 @@ export default function Profile({ onLoggedOut }) {
         )}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Menga nima ruxsat berilgan" hint={r.full ? undefined : "O'zgartirish kerak bo'lsa, adminga ayting"}>
-          {r.full ? (
-            <p className="flex gap-2 text-[14px] text-ink">
-              <ShieldCheck size={18} className="shrink-0 text-good" aria-hidden />
-              {me.backup ? 'Hamma narsa ochiq (zaxira admin).' : 'Hamma narsa ochiq — siz admin yoki rahbarsiz.'}
-            </p>
-          ) : (
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <p className="mb-2 text-[13px] font-medium text-soft">Ko'radigan sahifalarim</p>
-                <ul className="space-y-1.5">{me.catalog.pages.map((p) => <RightRow key={p.id} yes={r.pages.includes(p.id)}>{p.label}</RightRow>)}</ul>
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-medium text-soft">Nima qila olaman</p>
-                <ul className="space-y-1.5">{me.catalog.actions.map((a) => <RightRow key={a.id} yes={r.actions.includes(a.id)}>{a.label}</RightRow>)}</ul>
-                {!r.actions.length && <p className="mt-2 text-[12.5px] text-faint">Faqat ko'rasiz — hech narsani o'zgartira olmaysiz.</p>}
-              </div>
-            </div>
-          )}
-        </Card>
+      <Card title="Menga nima ruxsat berilgan"
+        hint={r.full ? "Sahifa nomini bossangiz, o'sha sahifa ochiladi" : "Sahifa nomini bossangiz, o'sha sahifa ochiladi. Boshqa ruxsat kerak bo'lsa, adminga ayting"}>
+        {r.full && (
+          <p className="mb-4 flex gap-2 text-[14px] text-ink">
+            <ShieldCheck size={18} className="shrink-0 text-good" aria-hidden />
+            {me.backup ? 'Hamma narsa ochiq (zaxira admin).' : 'Hamma narsa ochiq — siz admin yoki rahbarsiz.'}
+          </p>
+        )}
+        <RightsSummary rights={r} catalog={me.catalog} self />
+      </Card>
 
+      <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
+        <MyHistory me={me} />
         <div className="space-y-5">
           {!me.backup && (
             <Card title="Parolni almashtirish">

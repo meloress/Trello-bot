@@ -24,8 +24,22 @@ const wrap = (name, fn) => async (req, res) => {
 
 /* ---------- O'z profili ---------- */
 
+const departmentNames = async () => Object.fromEntries((await pool.query('SELECT id, name FROM departments')).rows.map((d) => [d.id, d.name]));
+/** Login nima qildi (30) va qachon kirdi (10). id yo'q — zaxira kirish (jurnalda user_id NULL, login 'admin'). */
+async function ownHistory(userId) {
+  const [where, args] = userId ? ['a.user_id = $1', [userId]] : ["a.user_id IS NULL AND a.login = 'admin'", []];
+  const [did, logins] = await Promise.all([
+    pool.query(`SELECT a.id, a.at, a.action, a.target, a.details FROM web_audit_log a
+                WHERE ${where} AND a.action <> 'login' ORDER BY a.at DESC LIMIT 30`, args),
+    pool.query(`SELECT a.id, a.at, a.action, a.details FROM web_audit_log a
+                WHERE ${where} AND a.action = 'login' ORDER BY a.at DESC LIMIT 10`, args),
+  ]);
+  return { did: did.rows, logins: logins.rows };
+}
+
 router.get('/me', wrap('me', async (req, res) => {
-  const me = { ...publicUser(req.user), catalog: { pages: PAGES, actions: ACTIONS } }; // profilda nomlari bilan
+  const [history, departments] = await Promise.all([ownHistory(req.user.id), departmentNames()]);
+  const me = { ...publicUser(req.user), catalog: { pages: PAGES, actions: ACTIONS }, history, departments }; // profilda nomlari bilan
   if (!req.user.id) return res.json({ ...me, backup: true, last_login_at: null, employee: null });
   const { rows: [r] } = await pool.query(
     `SELECT w.last_login_at, e.id AS emp_id, e.full_name AS emp_name, e.role AS emp_role
@@ -186,16 +200,14 @@ router.get('/users/:id/history', wrap('users/history', async (req, res) => {
   const t = await target(req);
   if (!t) return res.status(404).json({ error: 'Login topilmadi' });
   const who = `COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login)`;
-  const [did, logins, about] = await Promise.all([
-    pool.query(`SELECT a.id, a.at, a.action, a.target, a.details FROM web_audit_log a
-                WHERE a.user_id = $1 AND a.action <> 'login' ORDER BY a.at DESC LIMIT 30`, [t.id]),
-    pool.query(`SELECT a.id, a.at, a.details FROM web_audit_log a
-                WHERE a.user_id = $1 AND a.action = 'login' ORDER BY a.at DESC LIMIT 10`, [t.id]),
+  const [own, about, departments] = await Promise.all([
+    ownHistory(t.id),
     // target = "login (Ism)" — audit.log shunday yozadi (yuqoridagi user.* amallari)
     pool.query(`SELECT a.id, a.at, a.action, a.details, ${who} AS who FROM web_audit_log a LEFT JOIN web_users w ON w.id = a.user_id
                 WHERE a.action LIKE 'user.%' AND left(a.target, length($1) + 2) = $1 || ' (' ORDER BY a.at DESC LIMIT 20`, [t.login]),
+    departmentNames(),
   ]);
-  res.json({ did: did.rows, logins: logins.rows, about: about.rows });
+  res.json({ ...own, about: about.rows, pages: PAGES, actions: ACTIONS, departments }); // pages/actions/departments — auditLines uchun
 }));
 
 /* ---------- Kim nima qildi ---------- */
@@ -204,7 +216,7 @@ router.get('/audit', wrap('audit', async (req, res) => {
   const range = parseRange(req.query);
   // Havolalar uchun: kimga tegishli. Yangi yozuvlarda details'da id bor; eskilarida — nomidan topiladi
   // (xodim ismi takrorlanmaydi — employees.js; user.* target = "login (Ism)").
-  const [{ rows }, { rows: departments }] = await Promise.all([pool.query(
+  const [{ rows }, departments] = await Promise.all([pool.query(
     `SELECT a.id, a.at, a.user_id, a.login, COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login) AS who,
             a.action, a.target, a.details,
             CASE WHEN a.action LIKE 'employee.%' OR a.action = 'penalty.cancel' THEN COALESCE((a.details->>'employee_id')::int,
@@ -214,9 +226,9 @@ router.get('/audit', wrap('audit', async (req, res) => {
      FROM web_audit_log a LEFT JOIN web_users w ON w.id = a.user_id
      WHERE a.at >= ($1::date::timestamp AT TIME ZONE 'Asia/Tashkent') AND a.at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent')
      ORDER BY a.at DESC LIMIT 1000`, [range.from, range.to]),
-  pool.query('SELECT id, name FROM departments'), // eski employee.add yozuvlarida department_id bor
+  departmentNames(), // eski employee.add yozuvlarida department_id bor
   ]);
-  res.json({ range, rows, pages: PAGES, actions: ACTIONS, departments: Object.fromEntries(departments.map((d) => [d.id, d.name])) });
+  res.json({ range, rows, pages: PAGES, actions: ACTIONS, departments });
 }));
 
 module.exports = router;
