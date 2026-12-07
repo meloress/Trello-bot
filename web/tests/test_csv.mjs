@@ -1,6 +1,6 @@
 // node tests/test_csv.mjs — lib.js sof yordamchilari: CSV formula himoyasi, fmtAgo, login oynasi (kerakli sahifa, xabar matni).
 import assert from 'assert';
-import { csvCell, fmtAgo, loginMessage, pagesMissing, withNeededPages } from '../client/src/lib.js';
+import { auditLines, csvCell, dayLabel, deviceName, fmtAgo, loginMessage, pagesMissing, withNeededPages } from '../client/src/lib.js';
 
 assert.strictEqual(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
 assert.strictEqual(csvCell('+998901234567'), '+998901234567'); // telefon — sof son, tegilmaydi
@@ -43,4 +43,35 @@ assert(msg.includes('\nPanel: https://p.example\nLogin: aziz.karimov\nParol: abc
 assert(msg.includes("Ko'rasiz: Xodimlar, Vazifalar"));
 assert(!loginMessage({ name: 'A', login: 'a', password: 'p', origin: 'o', pages: null }).includes("Ko'rasiz"));
 assert(loginMessage({ name: 'A', login: 'a', password: 'p', origin: 'o', reset: true }).includes('parolingiz yangilandi'));
+// Kim nima qildi: qurilma, kun sarlavhasi, tafsilot qatorlari
+assert.strictEqual(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'), 'Chrome · Windows');
+assert.strictEqual(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'), 'Edge · Windows');
+assert.strictEqual(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'), 'Safari · iPhone');
+assert.strictEqual(deviceName('Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'), 'Chrome · Android');
+assert.strictEqual(deviceName(''), null);
+assert.strictEqual(dayLabel('2026-12-07T03:10:00Z', NOW), 'Bugun');
+assert.strictEqual(dayLabel('2026-12-06T18:50:00Z', NOW), 'Kecha');
+assert.strictEqual(dayLabel('2026-12-06T19:10:00Z', NOW), 'Bugun'); // Toshkentda 7-dekabr
+assert.strictEqual(dayLabel('2026-12-04T10:00:00Z', NOW), '4 dekabr, juma');
+assert.strictEqual(dayLabel('2025-12-04T10:00:00Z', NOW), '4 dekabr 2025, payshanba');
+
+const ctx = { pages: [{ id: 'packing', label: 'Upakovka' }, { id: 'checklist', label: 'Checklist' }, { id: 'tasks', label: 'Vazifalar' }],
+  actions: [{ id: 'penalty.cancel', label: 'Jarimani bekor qila oladi' }], departments: { 5: 'Kroychi' } };
+const L = (action, details) => auditLines({ action, details }, ctx);
+assert.deepStrictEqual(L('login', { ip: '1.2.3.4', ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36' }), ['Chrome · Windows · IP 1.2.3.4']);
+assert.deepStrictEqual(L('login', {}), []); // eski yozuv
+assert.deepStrictEqual(L('login', { ip: '::ffff:84.54.70.12', ua: 'curl/8' }), ['IP 84.54.70.12']);
+assert.deepStrictEqual(L('employee.edit', { employee_id: 3, changes: { phone_number: ['+998901112233', '+998911112233'], role: ['worker', 'brigadier'], trello_username: ['aziz', null] } }),
+  ['Telefon: +998901112233 → +998911112233', 'Lavozim: Ishchi → Brigadir', "Trello: aziz → yo'q"]);
+assert.deepStrictEqual(L('employee.edit', { department_id: 5, role: 'worker' }), ["Bo'lim: → Kroychi", 'Lavozim: → Ishchi']); // eski yozuv: faqat yangi qiymat
+assert.deepStrictEqual(L('employee.add', { role: 'worker', department_id: 5 }), ['Ishchi', 'Kroychi']);
+assert.deepStrictEqual(L('employee.add', { employee_id: 9, role: 'worker', department: null }), ['Ishchi']);
+assert.deepStrictEqual(L('user.edit', { user_id: 2, before: { pages: ['checklist', 'tasks'], actions: [] }, pages: ['tasks', 'packing'], actions: ['penalty.cancel'] }),
+  ['Sahifa: +Upakovka, −Checklist', 'Ish: +Jarimani bekor qiladi']);
+assert.deepStrictEqual(L('user.edit', { pages: ['tasks'], actions: [] }), ["Endi ko'radi: Vazifalar"]); // eski yozuv
+assert.deepStrictEqual(L('user.edit', { user_id: 2, full_name: 'Yangi Ism' }), ['Ism: → Yangi Ism']);
+assert.deepStrictEqual(L('user.create', { user_id: 2, pages: ['packing'], actions: [] }), ["Ko'radi: Upakovka"]);
+assert.deepStrictEqual(L('user.create', { full: true }), ['Hamma narsa ochiq (admin yoki rahbar)']);
+assert.deepStrictEqual(L('penalty.cancel', { bot: 'vazifa', id: 4 }), ['Vazifa boti']);
+assert.deepStrictEqual(L('user.disable', { user_id: 2, is_active: false }), []);
 console.log('test_csv: OK');

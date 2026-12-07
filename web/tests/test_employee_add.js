@@ -43,4 +43,11 @@ assert.deepStrictEqual(editFields(cur, { ...same, brigadeId: 2 }), { brigade_id:
 assert.deepStrictEqual(editFields(cur, { ...same, trello: '' }), { trello_username: null });  // Trello'dan uzish
 assert.deepStrictEqual(editFields(cur, { ...same, phone: '+998901234568', role: 'brigadier' }), { phone_number: '+998901234568', role: 'brigadier' });
 assert.strictEqual(ok({ full_name: 'Jasur' }).error, undefined);                             // botda ikki so'z qoidasi yo'q
+// Jurnal: eski -> yangi, bo'lim/brigada nomi bilan
+const { changeLog } = require('../src/routes/employees');
+const logDeps = [{ id: 5, name: 'Kroychi', brigades: [{ id: 1, name: 'Kroychi — Aziz' }] }, { id: 7, name: 'Sklat', brigades: [{ id: 2, name: 'Sklat — Vali' }] }];
+assert.deepStrictEqual(changeLog({ ...cur, department: 'Kroychi' }, { department_id: 7, brigade_id: 2, phone_number: '+998911112233' }, logDeps),
+  { department: ['Kroychi', 'Sklat'], brigade: ['Kroychi — Aziz', 'Sklat — Vali'], phone_number: ['+998 90 123 45 67', '+998911112233'] });
+assert.deepStrictEqual(changeLog({ ...cur, department: null, department_id: null }, { department_id: 99 }, logDeps), { department: [null, null] });
+assert.deepStrictEqual(changeLog(cur, { trello_username: null }, logDeps), { trello_username: ['Aziz77', null] });
 console.log('test_employee_add (tahrirlash): OK');

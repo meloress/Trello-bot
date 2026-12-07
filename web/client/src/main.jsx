@@ -4,7 +4,7 @@ import {
   Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
-import { PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
+import { MONTHS, PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
 import { Segmented, cx } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
@@ -64,7 +64,6 @@ function NoAccess() {
   );
 }
 
-const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 /** "1–7 dekabr 2026 · 7 kun" — tanlangan davr so'z bilan (tugmalar sanani aytmaydi). */
 function rangeText({ from, to }) {
   const [fy, fm, fd] = from.split('-').map(Number);

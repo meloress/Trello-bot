@@ -117,7 +117,7 @@ router.post('/users', wrap('users/create', async (req, res) => {
       [login, await hashPassword(b.password), fullName, employee?.id || null,
         JSON.stringify(targetFull ? [] : rights.pages), JSON.stringify(targetFull ? [] : rights.actions), req.user.id || null]
     );
-    await audit.log(req.user, 'user.create', `${login} (${fullName})`, targetFull ? { full: true } : rights);
+    await audit.log(req.user, 'user.create', `${login} (${fullName})`, { user_id: u.id, ...(targetFull ? { full: true } : rights) });
     res.status(201).json({ id: u.id });
   } catch (err) {
     const dup = duplicate(err);
@@ -161,7 +161,8 @@ router.post('/users/:id', wrap('users/edit', async (req, res) => {
   if (!sets.length) return res.status(400).json({ error: "Hech narsa o'zgarmagan" });
   await pool.query(`UPDATE web_users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
   const action = Object.keys(changed).length === 1 && 'is_active' in changed ? (changed.is_active ? 'user.enable' : 'user.disable') : 'user.edit';
-  await audit.log(req.user, action, `${t.login} (${t.full_name})`, changed);
+  const before = rights && !t.full ? { before: { pages: t.pages, actions: t.actions } } : {}; // jurnalda +/− ko'rsatish uchun
+  await audit.log(req.user, action, `${t.login} (${t.full_name})`, { user_id: t.id, ...before, ...changed });
   res.json({ ok: true });
 }));
 
@@ -176,7 +177,7 @@ router.post('/users/:id/password', wrap('users/password', async (req, res) => {
     `UPDATE web_users SET password_hash = $2, must_change_password = true, token_version = token_version + 1, updated_at = now() WHERE id = $1`,
     [t.id, await hashPassword(req.body.password)]
   );
-  await audit.log(req.user, 'user.password_reset', `${t.login} (${t.full_name})`);
+  await audit.log(req.user, 'user.password_reset', `${t.login} (${t.full_name})`, { user_id: t.id });
   res.json({ ok: true });
 }));
 
@@ -201,14 +202,21 @@ router.get('/users/:id/history', wrap('users/history', async (req, res) => {
 
 router.get('/audit', wrap('audit', async (req, res) => {
   const range = parseRange(req.query);
-  const { rows } = await pool.query(
-    `SELECT a.id, a.at, a.login, COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login) AS who,
-            a.action, a.target, a.details
+  // Havolalar uchun: kimga tegishli. Yangi yozuvlarda details'da id bor; eskilarida — nomidan topiladi
+  // (xodim ismi takrorlanmaydi — employees.js; user.* target = "login (Ism)").
+  const [{ rows }, { rows: departments }] = await Promise.all([pool.query(
+    `SELECT a.id, a.at, a.user_id, a.login, COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login) AS who,
+            a.action, a.target, a.details,
+            CASE WHEN a.action LIKE 'employee.%' OR a.action = 'penalty.cancel' THEN COALESCE((a.details->>'employee_id')::int,
+              (SELECT e.id FROM employees e WHERE lower(e.full_name) = lower(a.target) LIMIT 1)) END AS employee_id,
+            CASE WHEN a.action LIKE 'user.%' THEN COALESCE((a.details->>'user_id')::int,
+              (SELECT u.id FROM web_users u WHERE left(a.target, length(u.login) + 2) = u.login || ' (' LIMIT 1)) END AS target_user_id
      FROM web_audit_log a LEFT JOIN web_users w ON w.id = a.user_id
      WHERE a.at >= ($1::date::timestamp AT TIME ZONE 'Asia/Tashkent') AND a.at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent')
-     ORDER BY a.at DESC LIMIT 1000`, [range.from, range.to]
-  );
-  res.json({ range, rows });
+     ORDER BY a.at DESC LIMIT 1000`, [range.from, range.to]),
+  pool.query('SELECT id, name FROM departments'), // eski employee.add yozuvlarida department_id bor
+  ]);
+  res.json({ range, rows, pages: PAGES, actions: ACTIONS, departments: Object.fromEntries(departments.map((d) => [d.id, d.name])) });
 }));
 
 module.exports = router;

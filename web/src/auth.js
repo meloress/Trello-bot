@@ -167,7 +167,7 @@ async function login(req, res) {
   }
   fails.delete(ip);
   if (user.id) await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
-  await audit.log(user, 'login', '');
+  await audit.log(user, 'login', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) }); // qurilma — client lib.deviceName
   setSession(req, res, user.id, tv);
   res.json({ ok: true, user: publicUser(user) });
 }

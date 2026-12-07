@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { fmtDt, qs, useApi } from '../lib';
-import { ErrorBox, Loading, PageHeader } from '../components/ui';
-import DataTable from '../components/DataTable';
+import { useMemo, useState } from 'react';
+import { Download, Search } from 'lucide-react';
+import { auditLines, can, dayKey, dayLabel, downloadCsv, fmtDt, qs, useApi } from '../lib';
+import { Button, Card, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } from '../components/ui';
 
 // web_audit_log.action -> oddiy so'z bilan (server: auth.js, routes/users.js, employees.js, manage.js)
 export const ACTION = {
@@ -19,36 +19,109 @@ export const ACTION = {
   'employee.return': 'Ishga qaytardi',
   'penalty.cancel': 'Jarimani bekor qildi',
 };
+const KINDS = [
+  { id: 'changes', label: "O'zgarishlar", test: (a) => a !== 'login' },
+  { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
+  { id: 'penalty', label: 'Jarimalar', test: (a) => a === 'penalty.cancel' },
+  { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' },
+  { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
+];
+const personKey = (r) => (r.user_id ? `u${r.user_id}` : `l${r.login}`);
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const hm = (iso) => fmtDt(iso).slice(-5);
+const linkCls = 'font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-brand';
+
+function Target({ r }) {
+  if (!r.target) return null;
+  const href = r.employee_id && can('employees') ? `#/employees/${r.employee_id}` : r.target_user_id ? `#/users/${r.target_user_id}` : null;
+  return <>: {href ? <a href={href} className={linkCls}>{r.target}</a> : <span className="text-ink">{r.target}</span>}</>;
+}
 
 export default function Audit({ period }) {
   const { data, error, loading, reload } = useApi(`/api/audit?${qs(period)}`);
-  const [logins, setLogins] = useState(false);
+  const [kind, setKind] = useState('changes');
+  const [person, setPerson] = useState('');
+  const [q, setQ] = useState('');
+
+  const rows = useMemo(() => (data?.rows || []).map((r) => ({ ...r, lines: auditLines(r, data) })), [data]);
+  const people = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) m.set(personKey(r), { key: personKey(r), who: r.who, n: (m.get(personKey(r))?.n || 0) + 1 });
+    return [...m.values()].sort((a, b) => a.who.localeCompare(b.who, 'uz'));
+  }, [rows]);
+  const mine = person ? rows.filter((r) => personKey(r) === person) : rows;
+  const counts = Object.fromEntries(KINDS.map((k) => [k.id, mine.filter((r) => k.test(r.action)).length]));
+  const needle = q.trim().toLowerCase();
+  const shown = mine.filter((r) => KINDS.find((k) => k.id === kind).test(r.action)
+    && (!needle || [r.who, ACTION[r.action], r.target, ...r.lines].join(' ').toLowerCase().includes(needle)));
+  const days = []; // ro'yxat vaqt bo'yicha kamayib keladi (server ORDER BY at DESC) — ketma-ket kunlarga bo'lamiz
+  for (const r of shown) {
+    const key = dayKey(r.at);
+    if (days.at(-1)?.key !== key) days.push({ key, label: dayLabel(r.at), rows: [] });
+    days.at(-1).rows.push(r);
+  }
+
   if (loading && !data) return <Loading />;
   if (error) return <ErrorBox error={error} onRetry={reload} />;
 
-  const rows = logins ? data.rows : data.rows.filter((r) => r.action !== 'login');
-  const columns = [
-    { key: 'at', label: 'Qachon', render: (r) => fmtDt(r.at), csv: (r) => fmtDt(r.at) },
-    { key: 'who', label: 'Kim' },
-    { key: 'action', label: 'Nima qildi', render: (r) => ACTION[r.action] || r.action, csv: (r) => ACTION[r.action] || r.action },
-    { key: 'target', label: 'Kimga / nimaga', wrap: true, render: (r) => r.target || <span className="text-faint">—</span> },
-  ];
+  const exportCsv = () => downloadCsv('kim-nima-qildi.csv', [
+    { label: 'Qachon', csv: (r) => fmtDt(r.at) },
+    { label: 'Kim', csv: (r) => r.who },
+    { label: 'Nima qildi', csv: (r) => ACTION[r.action] || r.action },
+    { label: 'Kimga / nimaga', csv: (r) => r.target },
+    { label: 'Tafsilot', csv: (r) => r.lines.join('; ') },
+  ], shown);
+
   return (
-    <div>
-      <PageHeader title="Kim nima qildi" sub="Panelda qilingan o'zgarishlar: kim, qachon, nima. Ko'rish yozilmaydi, faqat o'zgartirish." />
-      <DataTable
-        columns={columns}
-        rows={rows}
-        initialSort={{ key: 'at', dir: -1 }}
-        exportName="kim-nima-qildi"
-        empty="Bu davrda hech narsa o'zgartirilmagan."
-        toolbar={(
-          <label className="flex items-center gap-2 text-[13px] text-soft">
-            <input type="checkbox" className="h-4 w-4" checked={logins} onChange={(e) => setLogins(e.target.checked)} />
-            Kirishlarni ham ko'rsatish
+    <div className={cx('space-y-4', loading && 'opacity-60')}>
+      <PageHeader title="Kim nima qildi" sub="Panelda kim, qachon, nimani o'zgartirdi. Faqat o'zgartirish va kirish yoziladi, sahifani ko'rish yozilmaydi." />
+
+      <Card pad={false}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <Segmented label="Nima" value={kind} onChange={setKind} options={KINDS.map((k) => ({ id: k.id, label: `${k.label} (${counts[k.id]})` }))} />
+          <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Kim"
+            className="rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none">
+            <option value="">Hamma odamlar</option>
+            {people.map((p) => <option key={p.key} value={p.key}>{p.who} ({p.n})</option>)}
+          </select>
+          <label className="relative flex min-w-[160px] flex-1 items-center sm:max-w-xs">
+            <Search size={15} className="pointer-events-none absolute left-2.5 text-faint" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish" aria-label="Jurnaldan qidirish"
+              className="w-full rounded-lg border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none" />
           </label>
+          <span className="ml-auto text-[12.5px] text-faint">{shown.length} ta</span>
+          <Button onClick={exportCsv} disabled={!shown.length}><Download size={15} aria-hidden /> Excel</Button>
+        </div>
+
+        {days.length ? days.map((d) => (
+          <section key={d.key} aria-label={d.label}>
+            <h2 className="flex items-baseline gap-2 border-b border-line bg-sunken/60 px-4 py-2 text-[13px] font-semibold text-ink">
+              {d.label}<span className="text-[12px] font-normal text-faint">{d.rows.length} ta</span>
+            </h2>
+            <ol className="divide-y divide-line">
+              {d.rows.map((r) => (
+                <li key={r.id} className="grid grid-cols-[3rem_1fr] gap-x-3 px-4 py-2.5">
+                  <time dateTime={r.at} title={fmtDt(r.at)} className="pt-px text-[12.5px] tabular-nums text-faint">{hm(r.at)}</time>
+                  <div className="min-w-0 text-[13.5px] leading-snug">
+                    <p className="text-soft">
+                      {r.user_id ? <a href={`#/users/${r.user_id}`} className={linkCls}>{r.who}</a> : <span className="font-medium text-ink">{r.who}</span>}
+                      {' '}{lower(ACTION[r.action] || r.action)}<Target r={r} />
+                    </p>
+                    {r.lines.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-[12.5px] text-soft">
+                        {r.lines.map((l) => <li key={l} className="break-words">{l}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )) : (
+          <Empty>{rows.length ? "Tanlangan bo'yicha hech narsa yo'q — filtrni o'zgartiring." : "Bu davrda panelda hech narsa o'zgartirilmagan."}</Empty>
         )}
-      />
+      </Card>
+      {rows.length === 1000 && <p className="text-[12.5px] text-faint">Oxirgi 1000 ta yozuv ko'rsatildi — eskilarini ko'rish uchun davrni qisqartiring.</p>}
     </div>
   );
 }

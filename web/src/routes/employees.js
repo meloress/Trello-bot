@@ -147,7 +147,8 @@ router.post('/', async (req, res) => {
       return;
     }
     await client.query('COMMIT');
-    await audit.log(req.user, 'employee.add', v.fullName, { role: v.role, department_id: v.departmentId });
+    const department = departments.find((d) => d.id === v.departmentId)?.name || null;
+    await audit.log(req.user, 'employee.add', v.fullName, { employee_id: result.id, role: v.role, department });
     res.status(201).json(result);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -190,6 +191,19 @@ function editFields(cur, v) {
   if (v.brigadeId && v.brigadeId !== cur.brigade_id) f.brigade_id = v.brigadeId;
   if (v.trello.toLowerCase() !== String(cur.trello_username || '').toLowerCase()) f.trello_username = v.trello || null;
   return f;
+}
+
+/** Jurnal uchun: editFields natijasi -> { maydon: [eski, yangi] }; bo'lim/brigada id emas, nomi bilan. */
+function changeLog(cur, fields, departments) {
+  const brigades = departments.flatMap((d) => d.brigades || []);
+  const name = (list, id) => list.find((x) => x.id === id)?.name || null;
+  const out = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === 'department_id') out.department = [cur.department || null, name(departments, v)];
+    else if (k === 'brigade_id') out.brigade = [name(brigades, cur.brigade_id), name(brigades, v)];
+    else out[k] = [cur[k] ?? null, v];
+  }
+  return out;
 }
 
 /** Tranzaksiya ichida: dublikatlar, INSERT, brigada. Chaqiruvchi COMMIT/ROLLBACK qiladi. */
@@ -238,4 +252,5 @@ module.exports.normalizePhone = normalizePhone;
 module.exports.insertEmployee = insertEmployee;
 module.exports.conflicts = conflicts;
 module.exports.editFields = editFields;
+module.exports.changeLog = changeLog;
 module.exports.DEPARTMENTS_SQL = DEPARTMENTS_SQL;

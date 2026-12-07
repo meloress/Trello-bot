@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Pencil, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { ROLE, api, can, fmtAgo, fmtDt, getMe, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
+import { ACTION_SHORT, ROLE, api, can, fmtAgo, fmtDt, getMe, go, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { Avatar, Field, Note } from './Employees';
@@ -15,12 +15,6 @@ export const PAGE_GROUPS = [
   { label: 'Ishlab chiqarish', ids: ['overview', 'orders', 'departments', 'packing', 'claims'] },
   { label: 'Odamlar', ids: ['employees', 'tasks', 'checklist'] },
 ];
-const ACTION_SHORT = {
-  'employee.add': "Xodim qo'shadi",
-  'employee.edit': "Xodimni o'zgartiradi",
-  'penalty.cancel': 'Jarimani bekor qiladi',
-  'users.manage': 'Login ochadi',
-};
 const DAY = 86400e3;
 const LOGIN_RE = /^[a-z0-9._-]{3,32}$/; // server: access.normLogin
 
@@ -578,9 +572,11 @@ function MissingLogins({ employees, onOpen }) {
   );
 }
 
-export default function Users() {
+export default function Users({ param }) {
   const { data, error, loading, reload } = useApi('/api/users');
-  const [open, setOpen] = useState(null); // null | { id } (mavjud login) | { preset } (yangi)
+  // #/users/12 — "Kim nima qildi"dagi havola shu loginning kartasini ochadi
+  const [open, setOpenState] = useState(Number(param) > 0 ? { id: Number(param) } : null); // null | { id } | { preset } (yangi)
+  const setOpen = (v) => { setOpenState(v); if (!v && param) go('users'); };
   const [filter, setFilter] = useState('all');
 
   const users = data?.users || [];

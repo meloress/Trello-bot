@@ -208,3 +208,93 @@ export function loginMessage({ name, login, password, origin, pages, reset }) {
     "Kirganingizda o'zingizga yangi parol qo'yasiz — bu parol keyin ishlamaydi.",
   ].join('\n');
 }
+
+/* ---------- Kim nima qildi ---------- */
+export const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
+const tashkent = (iso) => new Date(new Date(iso).getTime() + 5 * 3600e3); // UTC getterlari Toshkent vaqtini beradi
+/** Toshkent kuni: YYYY-MM-DD (guruhlash kaliti). */
+export const dayKey = (iso) => tashkent(iso).toISOString().slice(0, 10);
+/** Kun sarlavhasi: Bugun / Kecha / "4 dekabr, juma" (boshqa yil — yili bilan). */
+export function dayLabel(iso, now = Date.now()) {
+  const d = tashkent(iso);
+  const diff = Math.round((Date.parse(dayKey(now)) - Date.parse(dayKey(iso))) / 86400e3);
+  if (diff === 0) return 'Bugun';
+  if (diff === 1) return 'Kecha';
+  const year = d.getUTCFullYear() === tashkent(now).getUTCFullYear() ? '' : ` ${d.getUTCFullYear()}`;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year}, ${WEEKDAYS[d.getUTCDay()]}`;
+}
+
+/** User-Agent -> "Chrome · Windows" (bilinmasa null). Server login'da xom UA'ni saqlaydi. */
+export function deviceName(ua) {
+  const s = String(ua || '');
+  const browser = [[/Edg\//, 'Edge'], [/OPR\/|Opera/, 'Opera'], [/YaBrowser/, 'Yandex'], [/Firefox\//, 'Firefox'],
+    [/Chrome\/|CriOS/, 'Chrome'], [/Version\/.*Safari/, 'Safari']].find(([re]) => re.test(s))?.[1];
+  const os = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X|Macintosh/, 'Mac'],
+    [/Linux/, 'Linux']].find(([re]) => re.test(s))?.[1];
+  return [browser, os].filter(Boolean).join(' · ') || null;
+}
+
+export const ACTION_SHORT = {
+  'employee.add': "Xodim qo'shadi",
+  'employee.edit': "Xodimni o'zgartiradi",
+  'penalty.cancel': 'Jarimani bekor qiladi',
+  'users.manage': 'Login ochadi',
+};
+const FIELD = { full_name: 'Ism', phone_number: 'Telefon', role: 'Lavozim', department: "Bo'lim", department_id: "Bo'lim",
+  brigade: 'Brigada', brigade_id: 'Brigada', trello_username: 'Trello' };
+const BOTS = { vazifa: 'Vazifa boti', checklist: 'Checklist boti' };
+
+/**
+ * Jurnal yozuvining tafsiloti odam tilida: ["Telefon: 90… → 91…", "Sahifa: +Upakovka, −Checklist", "Chrome · Windows · IP …"].
+ * ctx = { pages, actions, departments: {id: nom} }. Eski yozuvlarda (2026-12-07 gacha) eski qiymat yo'q — faqat "→ yangi".
+ */
+export function auditLines({ action, details }, ctx) {
+  const d = details || {};
+  const page = (id) => ctx.pages.find((p) => p.id === id)?.label || id;
+  const act = (id) => ACTION_SHORT[id] || ctx.actions.find((a) => a.id === id)?.label || id;
+  const val = (k, v) => {
+    if (v === null || v === undefined || v === '') return "yo'q";
+    if (k === 'role') return ROLE[v] || v;
+    if (k === 'department_id') return ctx.departments[v] || `#${v}`;
+    if (k === 'brigade_id') return `#${v}`;
+    return String(v);
+  };
+  const diff = (label, before, after, name) => {
+    const plus = after.filter((x) => !before.includes(x)).map((x) => `+${name(x)}`);
+    const minus = before.filter((x) => !after.includes(x)).map((x) => `−${name(x)}`);
+    return plus.length || minus.length ? [`${label}: ${[...plus, ...minus].join(', ')}`] : [];
+  };
+  const rights = (prefix) => [
+    d.pages?.length ? `${prefix}: ${d.pages.map(page).join(', ')}` : null,
+    d.actions?.length ? `Qila oladi: ${d.actions.map(act).join(', ')}` : null,
+  ].filter(Boolean);
+
+  switch (action) {
+    case 'login': {
+      const dev = deviceName(d.ua);
+      const parts = [dev, d.ip && `IP ${String(d.ip).replace(/^::ffff:/, '')}`].filter(Boolean); // IPv4 IPv6 ichida keladi
+      return parts.length ? [parts.join(' · ')] : [];
+    }
+    case 'employee.add':
+      return [d.role && val('role', d.role), d.department || (d.department_id && ctx.departments[d.department_id])].filter(Boolean);
+    case 'employee.edit':
+      if (d.changes) return Object.entries(d.changes).map(([k, [a, b]]) => `${FIELD[k] || k}: ${val(k, a)} → ${val(k, b)}`);
+      return Object.entries(d).filter(([k]) => FIELD[k]).map(([k, v]) => `${FIELD[k]}: → ${val(k, v)}`);
+    case 'user.create':
+      return d.full ? ['Hamma narsa ochiq (admin yoki rahbar)'] : rights("Ko'radi");
+    case 'user.edit': {
+      const out = [];
+      if (d.before) {
+        out.push(...diff('Sahifa', d.before.pages || [], d.pages || d.before.pages || [], page));
+        out.push(...diff('Ish', d.before.actions || [], d.actions || d.before.actions || [], act));
+      } else out.push(...rights("Endi ko'radi"));
+      if (d.full_name) out.push(`Ism: → ${d.full_name}`);
+      return out;
+    }
+    case 'penalty.cancel':
+      return d.bot ? [BOTS[d.bot] || d.bot] : [];
+    default:
+      return [];
+  }
+}
