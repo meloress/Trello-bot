@@ -10,14 +10,14 @@ export async function api(path, options = {}) {
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
     ...options,
   });
-  if (res.status === 401) {
+  if (res.status === 401 && path !== '/api/login') { // login'da 401 = noto'g'ri parol, sessiya tugashi emas
     window.dispatchEvent(new Event('unauthorized'));
     throw new Unauthorized('unauthorized');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Xatolik (${res.status})`);
-    err.field = data.field; // forma xatoni shu maydon ostida ko'rsatadi
+    Object.assign(err, { field: data.field, status: res.status, data }); // forma xatoni shu maydon ostida ko'rsatadi
     throw err;
   }
   return data;

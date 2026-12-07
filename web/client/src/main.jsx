@@ -91,7 +91,7 @@ function App() {
 
   useEffect(() => {
     api('/api/session').then(() => setAuthed(true)).catch(() => setAuthed(false));
-    const off = () => setAuthed(false);
+    const off = () => setAuthed((a) => (a === true ? 'expired' : false)); // ishlab turganda 401 = sessiya tugadi
     window.addEventListener('unauthorized', off);
     return () => window.removeEventListener('unauthorized', off);
   }, []);
@@ -103,7 +103,7 @@ function App() {
   };
 
   if (authed === null) return null;
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+  if (authed !== true) return <Login expired={authed === 'expired'} onDone={() => setAuthed(true)} />;
 
   const [pageId = 'overview', param] = route;
   const item = NAV.find((n) => n.id === pageId) || NAV[0];
