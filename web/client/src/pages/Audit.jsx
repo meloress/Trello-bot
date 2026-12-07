@@ -4,7 +4,7 @@ import { ErrorBox, Loading, PageHeader } from '../components/ui';
 import DataTable from '../components/DataTable';
 
 // web_audit_log.action -> oddiy so'z bilan (server: auth.js, routes/users.js, employees.js, manage.js)
-const ACTION = {
+export const ACTION = {
   login: 'Panelga kirdi',
   'password.change': 'Parolini almashtirdi',
   'logout.all': 'Hamma qurilmadan chiqdi',

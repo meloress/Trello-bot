@@ -63,8 +63,9 @@ router.post('/me/logout-all', wrap('me/logout-all', async (req, res) => {
 
 const LIST_SQL = `
   SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.pages, w.actions, w.last_login_at, w.created_at,
-         w.must_change_password, e.full_name AS employee_name, e.role AS employee_role, e.is_active AS employee_active
-  FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id ORDER BY w.is_active DESC, lower(w.full_name)`;
+         w.must_change_password, e.full_name AS employee_name, e.role AS employee_role, e.is_active AS employee_active,
+         COALESCE(c.full_name, 'Admin (zaxira kirish)') AS created_by_name
+  FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id LEFT JOIN web_users c ON c.id = w.created_by ORDER BY w.is_active DESC, lower(w.full_name)`;
 
 router.get('/users', wrap('users', async (req, res) => {
   const [users, employees] = await Promise.all([
@@ -177,6 +178,23 @@ router.post('/users/:id/password', wrap('users/password', async (req, res) => {
   );
   await audit.log(req.user, 'user.password_reset', `${t.login} (${t.full_name})`);
   res.json({ ok: true });
+}));
+
+/** Bitta login kartasi uchun: o'zi nima qildi, oxirgi kirishlari va bu login bilan kim nima qildi. */
+router.get('/users/:id/history', wrap('users/history', async (req, res) => {
+  const t = await target(req);
+  if (!t) return res.status(404).json({ error: 'Login topilmadi' });
+  const who = `COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login)`;
+  const [did, logins, about] = await Promise.all([
+    pool.query(`SELECT a.id, a.at, a.action, a.target, a.details FROM web_audit_log a
+                WHERE a.user_id = $1 AND a.action <> 'login' ORDER BY a.at DESC LIMIT 30`, [t.id]),
+    pool.query(`SELECT a.id, a.at, a.details FROM web_audit_log a
+                WHERE a.user_id = $1 AND a.action = 'login' ORDER BY a.at DESC LIMIT 10`, [t.id]),
+    // target = "login (Ism)" — audit.log shunday yozadi (yuqoridagi user.* amallari)
+    pool.query(`SELECT a.id, a.at, a.action, a.details, ${who} AS who FROM web_audit_log a LEFT JOIN web_users w ON w.id = a.user_id
+                WHERE a.action LIKE 'user.%' AND left(a.target, length($1) + 2) = $1 || ' (' ORDER BY a.at DESC LIMIT 20`, [t.login]),
+  ]);
+  res.json({ did: did.rows, logins: logins.rows, about: about.rows });
 }));
 
 /* ---------- Kim nima qildi ---------- */

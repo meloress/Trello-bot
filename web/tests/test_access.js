@@ -44,6 +44,8 @@ const {
   assert.deepStrictEqual(rightFor('GET', '/api/users'), ['users.manage']);
   assert.deepStrictEqual(rightFor('POST', '/api/users/3/password'), ['users.manage']);
   assert.deepStrictEqual(rightFor('GET', '/api/audit'), ['users.manage']);
+  assert.deepStrictEqual(rightFor('GET', '/api/users/3/history'), ['users.manage']);
+  assert.strictEqual(rightFor('POST', '/api/users/3/history'), null);
   assert.strictEqual(rightFor('GET', '/api/me'), 'any');
   assert.strictEqual(rightFor('POST', '/api/me/password'), 'any');
   // Xaritada yo'q yo'l — yopiq (yangi sahifa ruxsati unutilsa ochiq qolmasin)

@@ -64,6 +64,7 @@ const ROUTES = [
   ['POST', /^\/api\/manage\/(vazifa\/penalties|checklist\/days)\/\d+\/cancel$/, ['penalty.cancel']],
   ['GET', /^\/api\/users$/, ['users.manage']],
   ['POST', /^\/api\/users(\/\d+(\/password)?)?$/, ['users.manage']],
+  ['GET', /^\/api\/users\/\d+\/history$/, ['users.manage']],
   ['GET', /^\/api\/audit$/, ['users.manage']],
   ['GET', /^\/api\/me$/, 'any'],
   ['POST', /^\/api\/me\/(password|logout-all)$/, 'any'],

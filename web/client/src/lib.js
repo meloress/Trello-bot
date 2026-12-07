@@ -116,6 +116,21 @@ export function fmtDt(iso, { time = true } = {}) {
   const date = `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}${sameYear ? '' : `.${d.getUTCFullYear()}`}`;
   return time ? `${date} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : date;
 }
+/** "Oxirgi kirish" uchun: hozirgina / 25 daqiqa oldin / bugun 08:10 / kecha 23:50 / 4 kun oldin / 20.11 (Toshkent kuni). */
+export function fmtAgo(iso, now = Date.now()) {
+  if (!iso) return '—';
+  const t = new Date(iso).getTime();
+  const min = Math.floor((now - t) / 60e3);
+  if (min < 1) return 'hozirgina';
+  if (min < 60) return `${min} daqiqa oldin`;
+  const day = (ms) => Math.floor((ms + 5 * 3600e3) / 86400e3); // Toshkent kuni raqami
+  const days = day(now) - day(t);
+  const hm = fmtDt(iso).slice(-5);
+  if (days === 0) return `bugun ${hm}`;
+  if (days === 1) return `kecha ${hm}`;
+  if (days < 7) return `${days} kun oldin`;
+  return fmtDt(iso, { time: false });
+}
 export const fmtDay = (day) => (day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : '—');
 
 export const ROLE = {

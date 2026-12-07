@@ -45,13 +45,13 @@ const GROUPS = [
   {
     label: 'Boshqaruv',
     items: [
-      { id: 'users', label: 'Panelga kirish', icon: KeyRound, page: UsersPage, right: 'users.manage' },
+      { id: 'users', label: 'Panelga kirish', icon: KeyRound, page: UsersPage, right: 'users.manage', noPeriod: true },
       { id: 'audit', label: 'Kim nima qildi', icon: History, page: Audit, right: 'users.manage' },
     ],
   },
 ];
 const NAV = GROUPS.flatMap((g) => g.items);
-const PROFILE = { id: 'profile', label: 'Profil', page: Profile };
+const PROFILE = { id: 'profile', label: 'Profil', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
 const allowed = (n) => n === PROFILE || can(n.right || n.id); // server ham tekshiradi — bu faqat menyu
 
 function NoAccess() {
@@ -280,13 +280,15 @@ function App() {
           </button>
           <div className="min-w-0 flex-1 md:flex-none">
             <p className="truncate text-[14px] font-medium text-ink lg:hidden">{item.label}</p>
-            <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>
+            {!item.noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
           </div>
           {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
-          <div className="order-last w-full md:order-none md:ml-auto md:w-auto">
-            <PeriodPicker period={period} setPeriod={setPeriod} />
-          </div>
-          <div className="flex items-center">
+          {!item.noPeriod && (
+            <div className="order-last w-full md:order-none md:ml-auto md:w-auto">
+              <PeriodPicker period={period} setPeriod={setPeriod} />
+            </div>
+          )}
+          <div className={cx('flex items-center', item.noPeriod && 'ml-auto')}>
             <button onClick={refresh} title="Ma'lumotni yangilash" aria-label="Ma'lumotni yangilash"
               className="rounded-lg border border-line bg-panel p-1.5 text-soft hover:text-ink">
               <RefreshCw size={16} />
