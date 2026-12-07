@@ -117,6 +117,7 @@ export function Button({ variant = 'ghost', className, ...props }) {
         'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-50',
         variant === 'primary' && 'bg-brand text-brand-ink hover:bg-brand/90',
         variant === 'ghost' && 'border border-line bg-panel text-ink hover:bg-sunken',
+        variant === 'danger' && 'bg-bad text-panel hover:bg-bad/90',
         className
       )}
     />

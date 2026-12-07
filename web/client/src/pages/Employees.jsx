@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BellOff, Check, Info, Link2Off, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, BellOff, Check, Info, Link2Off, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ROLE, api, ballTone, fmtBall, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
@@ -285,7 +285,7 @@ export default function Employees({ period }) {
         "Zakaz bosqichlari" — botning ertalabki zakaz tahlilida shu xodim "Kim" deb yozilgan bosqichlar (zakaz rasmlaridagi bilan bir xil).
         "Rejada" — tugatgan bosqichlarining rejadagi sanagacha yopilgan ulushi. Ball — Trello, Checklist va Vazifa botlari yozgan jarima va bonuslar.
       </p>
-      {adding && <AddEmployee onClose={() => setAdding(false)} onSaved={reload} />}
+      {adding && <EmployeeForm onClose={() => setAdding(false)} onSaved={reload} />}
     </div>
   );
 }
@@ -326,8 +326,11 @@ function Note({ tone = 'info', children }) {
   );
 }
 
-function AddEmployee({ onClose, onSaved }) {
+/** Yangi xodim yoki (editId berilsa) mavjud xodimni tahrirlash/bo'shatish — tahrir Trello bot orqali saqlanadi. */
+export function EmployeeForm({ editId, onClose, onSaved }) {
   const ref = useRef(null);
+  const [cur, setCur] = useState(null); // tahrirda: hozirgi qiymatlar
+  const [confirmFire, setConfirmFire] = useState(false);
   const [deps, setDeps] = useState(null);
   const [trello, setTrello] = useState(null); // { members: [...] | null, reason }
   const [form, setForm] = useState(EMPTY);
@@ -337,11 +340,21 @@ function AddEmployee({ onClose, onSaved }) {
 
   useEffect(() => {
     ref.current?.showModal();
+    if (editId) {
+      api(`/api/manage/employees/${editId}`).then((c) => {
+        setCur(c);
+        setForm({ full_name: c.full_name, phone_number: c.phone_number || '', role: c.role, department_id: c.department_id ? String(c.department_id) : '',
+          brigade_id: c.brigade_id ? String(c.brigade_id) : '', trello_username: c.trello_username || '' });
+      }).catch((e) => setError({ message: e.message }));
+    }
     api('/api/employees/departments').then(setDeps).catch((e) => setError({ message: e.message }));
     api('/api/employees/trello-members').then(setTrello).catch(() => setTrello({ members: null, reason: "Trello ro'yxati olinmadi — username'ni qo'lda yozing" }));
   }, []);
 
-  const dep = deps?.find((d) => String(d.id) === String(form.department_id)) || null;
+  // yashirin bo'limdagi xodim: o'z bo'limi ro'yxatda qolsin
+  const deps2 = cur?.department_id && deps && !deps.some((d) => d.id === cur.department_id)
+    ? [...deps, { id: cur.department_id, name: cur.department, staff: '—', brigades: [] }] : deps;
+  const dep = deps2?.find((d) => String(d.id) === String(form.department_id)) || null;
   const field = FIELD.includes(form.role);
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v, ...(k === 'department_id' || k === 'role' ? { brigade_id: '' } : {}) }));
@@ -350,8 +363,11 @@ function AddEmployee({ onClose, onSaved }) {
   const on = (k) => (e) => set(k, e.target.value);
   const err = (k) => (error?.field === k ? error.message : null);
 
-  const free = trello?.members?.filter((m) => !m.linked_to) || [];
-  const taken = trello?.members?.filter((m) => m.linked_to) || [];
+  const own = (m) => cur?.trello_username && m.username.toLowerCase() === cur.trello_username.toLowerCase();
+  const free = trello?.members?.filter((m) => !m.linked_to || own(m)) || [];
+  const taken = trello?.members?.filter((m) => m.linked_to && !own(m)) || [];
+  // tahrirda brigada izohlari faqat rol yoki bo'lim o'zgarganda (aks holda "yaratiladi" yolg'on bo'ladi)
+  const moved = !editId || (cur && (form.role !== cur.role || form.department_id !== (cur.department_id ? String(cur.department_id) : '')));
   const picked = trello?.members?.find((m) => m.username === form.trello_username);
   const nameWords = words(form.full_name);
   const suggest = !form.trello_username && nameWords.length
@@ -362,12 +378,31 @@ function AddEmployee({ onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
+      if (editId) {
+        await api(`/api/manage/employees/${editId}`, { method: 'POST', body: JSON.stringify(form) });
+        onSaved();
+        ref.current.close();
+        return;
+      }
       const res = await api('/api/employees', { method: 'POST', body: JSON.stringify(form) });
       setSaved({ ...res, phone: form.phone_number, role: form.role, trello: form.trello_username });
       onSaved();
     } catch (x) {
       setError({ message: x.message, field: x.field });
       if (x.field) ref.current?.querySelector(`[name="${x.field}"]`)?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fire = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/manage/employees/${editId}/active`, { method: 'POST', body: JSON.stringify({ active: false }) });
+      onSaved();
+      ref.current.close();
+    } catch (x) {
+      setError({ message: x.message });
     } finally {
       setBusy(false);
     }
@@ -389,8 +424,10 @@ function AddEmployee({ onClose, onSaved }) {
       className="m-auto max-h-[calc(100dvh-32px)] w-[min(600px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
         <div>
-          <h2 id="add-title" className="font-display text-[16px] font-semibold">Yangi xodim</h2>
-          <p className="mt-0.5 text-[12.5px] text-soft">Bot xodimni telefon raqami orqali taniydi, Trello'dagi ishini esa Trello akkaunti orqali.</p>
+          <h2 id="add-title" className="font-display text-[16px] font-semibold">{editId ? 'Xodimni tahrirlash' : 'Yangi xodim'}</h2>
+          <p className="mt-0.5 text-[12.5px] text-soft">{editId
+            ? "O'zgarishlar Trello bot orqali saqlanadi — brigada bog'lanishlarini bot o'z qoidasi bilan qayta hisoblaydi."
+            : "Bot xodimni telefon raqami orqali taniydi, Trello'dagi ishini esa Trello akkaunti orqali."}</p>
         </div>
         <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
@@ -426,7 +463,7 @@ function AddEmployee({ onClose, onSaved }) {
             <p className={heading}>Shaxs</p>
             <div className="grid gap-3.5 sm:grid-cols-[1.4fr_1fr]">
               <Field label="Ism-familiya" error={err('full_name')}>
-                <input name="full_name" autoFocus autoComplete="off" value={form.full_name} onChange={on('full_name')} placeholder="Karimov Aziz" className={input('full_name')} />
+                <input name="full_name" autoFocus={!editId} autoComplete="off" value={form.full_name} onChange={on('full_name')} placeholder="Karimov Aziz" className={input('full_name')} />
               </Field>
               <Field label="Telefon" error={err('phone_number')} hint="Telegram akkaunti ulangan raqam">
                 <input name="phone_number" type="tel" inputMode="tel" autoComplete="off" value={form.phone_number} onChange={on('phone_number')} placeholder="+998 90 123 45 67" className={input('phone_number')} />
@@ -452,7 +489,7 @@ function AddEmployee({ onClose, onSaved }) {
             <Field label={field ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}>
               <select name="department_id" value={form.department_id} onChange={on('department_id')} className={input('department_id')} disabled={!deps}>
                 <option value="">{deps ? (field ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
-                {deps?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
+                {deps2?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
               </select>
             </Field>
             {dep && form.role === 'worker' && dep.brigades.length > 1 && (
@@ -463,10 +500,10 @@ function AddEmployee({ onClose, onSaved }) {
                 </select>
               </Field>
             )}
-            {dep && form.role === 'worker' && dep.brigades.length === 1 && (
+            {moved && dep && form.role === 'worker' && dep.brigades.length === 1 && (
               <Note>«{dep.brigades[0].name}» brigadasiga avtomatik qo'shiladi.</Note>
             )}
-            {dep && form.role === 'brigadier' && (() => {
+            {moved && dep && form.role === 'brigadier' && (() => {
               const orphan = dep.brigades.find((b) => !b.brigadier_id);
               const leaders = dep.brigades.filter((b) => b.brigadier).map((b) => b.brigadier);
               return (
@@ -522,6 +559,24 @@ function AddEmployee({ onClose, onSaved }) {
             )}
           </div>
 
+          {editId && cur?.is_active && (
+            <div className={cx(section, 'border-t border-line')}>
+              <p className={heading}>Ishdan bo'shatish</p>
+              <p className="text-[12.5px] leading-snug text-soft">
+                Bot unga xabar yubormaydi, Mini App yopiladi, Trello kartasiga qo'shilsa ish ochilmaydi. Ball tarixi saqlanadi,
+                qo'lidagi ochiq ishlar odatdagidek yopiladi. Keyin xodim sahifasidan qayta faollashtirish mumkin.
+              </p>
+              {confirmFire ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-medium text-bad">{cur.full_name}ni ishdan bo'shatasizmi?</span>
+                  <Button type="button" onClick={() => setConfirmFire(false)}>Yo'q</Button>
+                  <Button type="button" variant="danger" onClick={fire} disabled={busy}><UserMinus size={15} aria-hidden /> Ha, bo'shatish</Button>
+                </div>
+              ) : (
+                <Button type="button" onClick={() => setConfirmFire(true)}><UserMinus size={15} aria-hidden /> Ishdan bo'shatish</Button>
+              )}
+            </div>
+          )}
           {error && !error.field && <p className="px-5 pb-3 text-[13px] text-bad" role="alert">{error.message}</p>}
         </form>
       )}
@@ -535,7 +590,7 @@ function AddEmployee({ onClose, onSaved }) {
         ) : (
           <>
             <Button type="button" onClick={() => ref.current.close()}>Bekor qilish</Button>
-            <Button variant="primary" form="add-employee" disabled={busy || !deps}>{busy ? 'Saqlanmoqda…' : 'Xodimni qo\'shish'}</Button>
+            <Button variant="primary" form="add-employee" disabled={busy || !deps || (editId && !cur)}>{busy ? 'Saqlanmoqda…' : editId ? 'Saqlash' : 'Xodimni qo\'shish'}</Button>
           </>
         )}
       </footer>

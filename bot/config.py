@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     # domain yoqilganda $PORT'ni beradi — shu o'zgaruvchi nomi bilan mos keladi.
     port: int = 8080
     miniapp_base_url: str = ""
+    # Web panel bilan umumiy sir (web/src/auth.js cookie kaliti) — panel -> bot
+    # boshqarish so'rovlari shundan olingan kalit bilan imzolanadi (miniapp/internal.py).
+    web_session_secret: str = ""
     # Zakaz topiclari (jobs/order_topics_job.py): superguruh id (-100...) va
     # qaysi paytdan keyin yaratilgan kartalar olinadi. Ikkalasi bo'lmasa — o'chiq.
     order_group_chat_id: int | None = None

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Phone, Trophy } from 'lucide-react';
-import { ROLE, STAGE_STATUS, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Trophy, UserCheck, UserX } from 'lucide-react';
+import { ROLE, STAGE_STATUS, api, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
-import { Avatar } from './Employees';
+import { Avatar, EmployeeForm } from './Employees';
 import { STAGE } from '../components/Orders';
 import { AnswersDialog, CELL } from './Checklist';
 import { TaskDialog, TaskState } from './Tasks';
@@ -98,14 +98,56 @@ function ChecklistStrip({ cl, onOpen }) {
   );
 }
 
+/** Ishdan bo'shatilgan xodim: panel statistikasi faqat faollarni ko'rsatadi — shu yerdan qaytarish mumkin. */
+function Inactive({ id, onDone }) {
+  const { data, error } = useApi(`/api/manage/employees/${id}`);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  if (data.is_active) return <ErrorBox error="Xodim topilmadi" />;
+  const back = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/api/manage/employees/${id}/active`, { method: 'POST', body: JSON.stringify({ active: true }) });
+      onDone();
+    } catch (x) {
+      setErr(x.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-5">
+      <button onClick={() => go('employees')} className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-soft hover:text-ink">
+        <ArrowLeft size={15} aria-hidden /> Xodimlar
+      </button>
+      <section className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-panel px-5 py-5">
+        <Avatar name={data.full_name} size={56} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">{data.full_name}</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-[14px] text-soft">
+            <UserX size={15} className="text-faint" aria-hidden />
+            Ishdan bo'shatilgan · {ROLE[data.role] || data.role}{data.department ? ` · ${data.department}` : ''}
+          </p>
+          <p className="mt-1 text-[12.5px] text-faint">Bot unga xabar yubormaydi va Trello ishini hisoblamaydi. Ball tarixi saqlangan.</p>
+          {err && <p className="mt-2 text-[13px] text-bad" role="alert">{err}</p>}
+        </div>
+        <Button variant="primary" onClick={back} disabled={busy}><UserCheck size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : 'Qayta faollashtirish'}</Button>
+      </section>
+    </div>
+  );
+}
+
 export default function EmployeeDetail({ period, param }) {
   const { data, error, loading, reload } = useApi(`/api/a/employees/${param}?${qs(period)}`);
   const [answers, setAnswers] = useState(null);
   const [task, setTask] = useState(null);
+  const [editing, setEditing] = useState(false);
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const e = data.employee;
-  if (!e) return <ErrorBox error="Xodim topilmadi yoki faol emas" />;
+  if (!e) return <Inactive id={param} onDone={reload} />;
 
   const daily = new Map();
   for (const l of data.logs) {
@@ -139,6 +181,7 @@ export default function EmployeeDetail({ period, param }) {
             </p>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
         {data.rank && (
           <div className="flex items-center gap-3 rounded-card border border-line bg-panel px-4 py-2.5">
             <Trophy size={18} className={data.rank.place <= 3 ? 'text-good' : data.rank.place > data.rank.of - 3 ? 'text-bad' : 'text-soft'} aria-hidden />
@@ -149,7 +192,10 @@ export default function EmployeeDetail({ period, param }) {
             </span>
           </div>
         )}
+        <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>
+        </div>
       </header>
+      {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}
 
       <Attention data={data} />
 

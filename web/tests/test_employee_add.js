@@ -28,3 +28,15 @@ assert.strictEqual(planBrigade(w, dep, [{ id: 1 }, { id: 2 }]).brigade, null);  
 assert.deepStrictEqual(planBrigade({ ...w, brigadeId: 2 }, dep, [{ id: 1 }, { id: 2 }]).brigade, { id: 2 });
 assert.strictEqual(planBrigade({ ...v, role: 'seller' }, dep, [{ id: 1 }]).brigade, null);
 console.log('test_employee_add: OK');
+
+// Tahrirlash: botga faqat o'zgargan maydonlar boradi
+const { editFields } = require('../src/routes/employees');
+const cur = { full_name: 'Karimov Aziz', phone_number: '+998 90 123 45 67', role: 'worker', department_id: 5, brigade_id: 1, trello_username: 'Aziz77' };
+const same = ok({ trello_username: 'aziz77' }).value;
+assert.deepStrictEqual(editFields(cur, same), {});                                            // format/registr farqi — o'zgarish emas
+assert.deepStrictEqual(editFields(cur, { ...same, departmentId: 7 }), { department_id: 7 });   // brigada berilmaydi — bot qayta bog'laydi
+assert.deepStrictEqual(editFields(cur, { ...same, brigadeId: 2 }), { brigade_id: 2 });
+assert.deepStrictEqual(editFields(cur, { ...same, trello: '' }), { trello_username: null });  // Trello'dan uzish
+assert.deepStrictEqual(editFields(cur, { ...same, phone: '+998901234568', role: 'brigadier' }), { phone_number: '+998901234568', role: 'brigadier' });
+assert.strictEqual(ok({ full_name: 'Jasur' }).error, undefined);                             // botda ikki so'z qoidasi yo'q
+console.log('test_employee_add (tahrirlash): OK');

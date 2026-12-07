@@ -15,6 +15,7 @@ from aiogram import Bot
 from aiohttp import web
 
 from miniapp.api import admin, brigadier, common, packing, seller, worker
+from miniapp.internal import create_internal_app
 from miniapp.auth import auth_middleware, observer_read_only_middleware, role_middleware
 from utils.enums import Role
 
@@ -85,6 +86,7 @@ def create_app(bot: Bot) -> web.Application:
     # `match_info.apps` bo'yicha barcha ota-ilovalarni ko'rib chiqadi).
     app["bot"] = bot
     app.add_subapp("/api/miniapp", api_app)
+    app.add_subapp("/api/internal", create_internal_app())  # web panel boshqaruvi
     app.router.add_get("/", _index)
     app.router.add_static("/", PUBLIC_DIR, show_index=False)
     return app

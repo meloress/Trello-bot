@@ -37,7 +37,6 @@ function validate(body, departments) {
   const trello = String(body?.trello_username || '').trim().replace(/^@/, '');
 
   if (!fullName) return { error: 'Ism-familiyani kiriting', field: 'full_name' };
-  if (fullName.split(' ').length < 2) return { error: 'Ism va familiyani to\'liq yozing (masalan: Karimov Aziz)', field: 'full_name' };
   if (!phone) return { error: 'Telefon raqam kerak — xodim botga shu raqam orqali kiradi', field: 'phone_number' };
   if (!PHONE_RE.test(phone) || normalizePhone(phone).length < 9) return { error: "Telefon formati noto'g'ri (masalan: +998901234567)", field: 'phone_number' };
   if (!VALID_ROLES.includes(role)) return { error: 'Rolni tanlang', field: 'role' };
@@ -155,21 +154,44 @@ router.post('/', async (req, res) => {
   }
 });
 
-/** Tranzaksiya ichida: dublikatlar, INSERT, brigada. Chaqiruvchi COMMIT/ROLLBACK qiladi. */
-async function insertEmployee(client, v, trelloMemberId, departments) {
-  const dupName = await client.query('SELECT full_name FROM employees WHERE lower(full_name) = lower($1)', [v.fullName]);
+/** Ism, telefon (oxirgi 9 raqam) yoki Trello akkaunt boshqa xodimda bormi. excludeId — tahrirlanayotgan xodimning o'zi. */
+async function conflicts(client, { fullName, phone }, trelloMemberId, excludeId = 0) {
+  const dupName = await client.query('SELECT full_name FROM employees WHERE lower(full_name) = lower($1) AND id <> $2', [fullName, excludeId]);
   if (dupName.rows.length) return { error: `"${dupName.rows[0].full_name}" ismli xodim allaqachon bor`, field: 'full_name' };
 
   const dupPhone = await client.query(
-    "SELECT full_name FROM employees WHERE right(regexp_replace(coalesce(phone_number, ''), '\\D', '', 'g'), 9) = $1",
-    [normalizePhone(v.phone)]
+    "SELECT full_name FROM employees WHERE right(regexp_replace(coalesce(phone_number, ''), '\\D', '', 'g'), 9) = $1 AND id <> $2",
+    [normalizePhone(phone), excludeId]
   );
   if (dupPhone.rows.length) return { error: `Bu raqam ${dupPhone.rows[0].full_name}ga yozilgan`, field: 'phone_number' };
 
   if (trelloMemberId) {
-    const dupTrello = await client.query('SELECT full_name FROM employees WHERE trello_member_id = $1', [trelloMemberId]);
+    const dupTrello = await client.query('SELECT full_name FROM employees WHERE trello_member_id = $1 AND id <> $2', [trelloMemberId, excludeId]);
     if (dupTrello.rows.length) return { error: `Bu Trello akkaunt ${dupTrello.rows[0].full_name}ga bog'langan`, field: 'trello_username' };
   }
+  return null;
+}
+
+/**
+ * Pure: tahrirlash formasidan (validate() qiymati) botga yuboriladigan maydonlar — faqat o'zgarganlari,
+ * chunki botning update_employee berilgan har bir maydonga ta'sir qiladi (bo'lim berilsa brigada qayta bog'lanadi).
+ */
+function editFields(cur, v) {
+  const digits = (x) => String(x || '').replace(/\D/g, '');
+  const f = {};
+  if (v.fullName !== cur.full_name) f.full_name = v.fullName;
+  if (digits(v.phone) !== digits(cur.phone_number)) f.phone_number = v.phone;
+  if (v.role !== cur.role) f.role = v.role;
+  if (v.departmentId !== cur.department_id) f.department_id = v.departmentId;
+  if (v.brigadeId && v.brigadeId !== cur.brigade_id) f.brigade_id = v.brigadeId;
+  if (v.trello.toLowerCase() !== String(cur.trello_username || '').toLowerCase()) f.trello_username = v.trello || null;
+  return f;
+}
+
+/** Tranzaksiya ichida: dublikatlar, INSERT, brigada. Chaqiruvchi COMMIT/ROLLBACK qiladi. */
+async function insertEmployee(client, v, trelloMemberId, departments) {
+  const conflict = await conflicts(client, v, trelloMemberId);
+  if (conflict) return conflict;
 
   const department = departments.find((d) => d.id === v.departmentId) || null;
   const plan = planBrigade(v, department, department?.brigades || []);
@@ -210,3 +232,6 @@ module.exports.validate = validate;
 module.exports.planBrigade = planBrigade;
 module.exports.normalizePhone = normalizePhone;
 module.exports.insertEmployee = insertEmployee;
+module.exports.conflicts = conflicts;
+module.exports.editFields = editFields;
+module.exports.DEPARTMENTS_SQL = DEPARTMENTS_SQL;
