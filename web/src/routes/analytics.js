@@ -520,9 +520,10 @@ const VAZIFA_TASKS = `
   WHERE v.status IN ('sent', 'accepted', 'refused', 'review') OR (v.created_at >= ${SINCE} AND v.created_at < ${UNTIL})
   ORDER BY v.created_at DESC`;
 
-router.get(
-  '/vazifa',
-  handler('vazifa', async (req, range) => {
+router.get('/vazifa', handler('vazifa', async (req, range) => vazifaData(range)));
+
+async function vazifaData(range) {
+  {
     const [tasks, prevTasks, settings] = await Promise.all([
       safe(VAZIFA_TASKS, range), safe(VAZIFA_TASKS, prevRange(range)),
       safe('SELECT review_remind_hours FROM vazifa_settings ORDER BY id LIMIT 1'),
@@ -536,8 +537,8 @@ router.get(
       ...summarizeVazifa(tasks, { from: range[0], to: range[1] }, Date.now(), reviewHours),
       prev: summarizeVazifa(prevTasks.filter((t) => t.in_period), { from: prev[0], to: prev[1] }, Date.now(), reviewHours).totals,
     };
-  })
-);
+  }
+}
 
 // Bitta vazifa tarixi (vazifa_events — bot "har ptichkani kim, qachon qo'ygani" ni yozadi).
 router.get('/vazifa/:id', async (req, res) => {
@@ -609,9 +610,10 @@ router.get('/checklist/:id', async (req, res) => {
 });
 
 // Korpus upakovka (QR): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
-router.get(
-  '/packing',
-  handler('packing', async (req, range) => {
+router.get('/packing', handler('packing', async (req, range) => packingData(range)));
+
+async function packingData(range) {
+  {
     const [orders, scans, dept] = await Promise.all([
       safe(`SELECT o.id, o.order_number, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
                    coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
@@ -632,8 +634,8 @@ router.get(
     ]);
     if (orders === null) return { ready: false, dept };
     return { ready: true, dept, ...summarizePacking(orders, scans || [], { from: range[0], to: range[1] }, Date.now(), dept?.default_sla_hours ?? 24) };
-  })
-);
+  }
+}
 
 // Bitta zakaz: detallar (qaysi biri hali belgilanmagan) va belgilash tarixi.
 router.get('/packing/:id', async (req, res) => {
@@ -655,11 +657,7 @@ router.get('/packing/:id', async (req, res) => {
 });
 
 // Montajchi da'volari: kutayotganlari hammasi + davrda yuborilganlari (summarizeClaims — src/claims.js).
-router.get(
-  '/claims',
-  handler('claims', async (req, range) => {
-    const [claims, prev] = await Promise.all(
-      [range, prevRange(range)].map((r) => safe(
+const CLAIM_ROWS = (r) => safe(
         `SELECT c.id, c.order_number, c.kind, c.status, c.late, c.text, c.reason, c.delivered_at, c.created_at, c.closed_at,
                 jsonb_array_length(coalesce(c.media, '[]'::jsonb)) AS media,
                 c.employee_id AS installer_id, i.full_name AS installer, r.full_name AS reviewer,
@@ -671,8 +669,12 @@ router.get(
          LEFT JOIN LATERAL (SELECT a.employee_id FROM vazifa_assignees a WHERE a.task_id = c.task_id ORDER BY a.assigned_at, a.id LIMIT 1) cu ON true
          LEFT JOIN employees ce ON ce.id = cu.employee_id
          WHERE c.status = 'new' OR (c.created_at >= ${SINCE} AND c.created_at < ${UNTIL})
-         ORDER BY c.created_at DESC`, r))
-    );
+         ORDER BY c.created_at DESC`, r);
+
+router.get(
+  '/claims',
+  handler('claims', async (req, range) => {
+    const [claims, prev] = await Promise.all([range, prevRange(range)].map(CLAIM_ROWS));
     if (claims === null) return { ready: false };
     const [pf, pt] = prevRange(range);
     return {
@@ -703,4 +705,32 @@ router.get('/claims/order/:number', async (req, res) => {
 
 module.exports = router;
 module.exports.parseRange = parseRange;
+// Chap menyu belgilari: hozir e'tibor kutayotgan narsalar soni — har sahifaning o'z hisobi bilan (davrga bog'liq emas).
+// ponytail: 60 s keshda; menyu har 5 daqiqada so'raydi, ko'p ochiq oyna DB'ni yuklamasin.
+let badgeCache = { at: 0, data: null };
+router.get('/badges', async (req, res) => {
+  try {
+    if (Date.now() - badgeCache.at > 60e3) {
+      const r = parseRange({});
+      const range = [r.from, r.to];
+      const [views, vazifa, packing, claims] = await Promise.all([
+        orderViews(), vazifaData(range), packingData(range), CLAIM_ROWS(range),
+      ]);
+      badgeCache = {
+        at: Date.now(),
+        data: {
+          orders: views ? summarizeOrders(views, r).states.late : null, // Umumiy holatdagi "Kechikmoqda" bilan bir xil
+          tasks: vazifa.ready ? vazifa.attention.length : null,
+          packing: packing.ready ? packing.now.overdue : null,
+          claims: claims ? claims.filter((c) => c.status === 'new').length : null,
+        },
+      };
+    }
+    res.json(badgeCache.data);
+  } catch (err) {
+    console.error('analytics/badges xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
+
 module.exports.prevRange = prevRange;

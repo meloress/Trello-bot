@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Building2, ClipboardCheck, Gauge, LogOut, Menu, Moon, PackageCheck, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
+  Building2, ClipboardCheck, Gauge, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
-import { PRESETS, api, presetRange, useRoute } from './lib';
+import { PRESETS, api, presetRange, tashkentToday, useRoute } from './lib';
 import { Segmented, cx } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
@@ -17,16 +17,38 @@ import Checklist from './pages/Checklist';
 import Claims from './pages/Claims';
 import Packing from './pages/Packing';
 
-const NAV = [
-  { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview },
-  { id: 'orders', label: 'Zakaz bosqichlari', icon: Workflow, page: Orders },
-  { id: 'employees', label: 'Xodimlar', icon: Users, page: Employees },
-  { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments },
-  { id: 'tasks', label: 'Vazifalar', icon: ListTodo, page: Tasks },
-  { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
-  { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing },
-  { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims },
+// Guruhlar: zakaz oqimi va odamlar. `badge` — /api/a/badges kaliti va uning ma'nosi (menyuda son + izoh).
+const GROUPS = [
+  {
+    label: 'Ishlab chiqarish',
+    items: [
+      { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview },
+      { id: 'orders', label: 'Zakaz bosqichlari', icon: Workflow, page: Orders, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
+      { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments },
+      { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing, badge: ['packing', 'ta zakaz upakovkada kechikmoqda'] },
+      { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, badge: ['claims', "ta da'vo qaror kutmoqda"] },
+    ],
+  },
+  {
+    label: 'Odamlar',
+    items: [
+      { id: 'employees', label: 'Xodimlar', icon: Users, page: Employees },
+      { id: 'tasks', label: 'Vazifalar', icon: ListTodo, page: Tasks, badge: ['tasks', "ta vazifa e'tibor kutmoqda"] },
+      { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
+    ],
+  },
 ];
+const NAV = GROUPS.flatMap((g) => g.items);
+
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+/** "1–7 dekabr 2026 · 7 kun" — tanlangan davr so'z bilan (tugmalar sanani aytmaydi). */
+function rangeText({ from, to }) {
+  const [fy, fm, fd] = from.split('-').map(Number);
+  const [ty, tm, td] = to.split('-').map(Number);
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400e3) + 1;
+  const head = fy !== ty ? `${fd} ${MONTHS[fm - 1]} ${fy} – ` : fm !== tm ? `${fd} ${MONTHS[fm - 1]} – ` : from === to ? '' : `${fd}–`;
+  return `${head}${td} ${MONTHS[tm - 1]} ${ty} · ${days} kun`;
+}
 
 function storedPeriod() {
   try {
@@ -58,28 +80,42 @@ function ThemeToggle() {
 
 function PeriodPicker({ period, setPeriod }) {
   const [custom, setCustom] = useState(period.preset === 'custom');
+  const today = tashkentToday();
   const pick = (id) => {
     if (id === 'custom') return setCustom(true);
     setCustom(false);
     setPeriod({ preset: id, ...presetRange(id) });
   };
   const date = (key) => (e) => e.target.value && setPeriod({ ...period, preset: 'custom', [key]: e.target.value });
+  const options = [...PRESETS, { id: 'custom', label: 'Oraliq' }];
+  const value = custom ? 'custom' : period.preset;
+  const field = 'rounded-lg border border-line bg-panel px-2 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none';
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Segmented
-        label="Davr"
-        options={[...PRESETS, { id: 'custom', label: 'Oraliq' }]}
-        value={custom ? 'custom' : period.preset}
-        onChange={pick}
-      />
+      <div className="hidden md:block">
+        <Segmented label="Davr" options={options} value={value} onChange={pick} />
+      </div>
+      <select aria-label="Davr" value={value} onChange={(e) => pick(e.target.value)} className={cx(field, 'md:hidden')}>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
       {custom && (
         <div className="flex items-center gap-1.5 text-[13px] text-soft">
-          <input type="date" value={period.from} max={period.to} onChange={date('from')} aria-label="Boshlanish" className="rounded-lg border border-line bg-panel px-2 py-1 text-ink" />
+          <input type="date" value={period.from} max={period.to} onChange={date('from')} aria-label="Boshlanish" className={field} />
           –
-          <input type="date" value={period.to} min={period.from} onChange={date('to')} aria-label="Tugash" className="rounded-lg border border-line bg-panel px-2 py-1 text-ink" />
+          <input type="date" value={period.to} min={period.from} max={today} onChange={date('to')} aria-label="Tugash" className={field} />
         </div>
       )}
     </div>
+  );
+}
+
+function Badge({ n, text }) {
+  if (!n) return null;
+  return (
+    <span title={`${n} ${text}`} className="ml-auto min-w-[20px] rounded-full bg-bad px-1.5 py-px text-center text-[11.5px] font-semibold tabular-nums text-white">
+      {n > 99 ? '99+' : n}
+      <span className="sr-only"> {text}</span>
+    </span>
   );
 }
 
@@ -87,6 +123,8 @@ function App() {
   const [authed, setAuthed] = useState(null);
   const [period, setPeriodState] = useState(storedPeriod);
   const [menu, setMenu] = useState(false);
+  const [badges, setBadges] = useState({});
+  const [tick, setTick] = useState(0); // "Yangilash": sahifani qayta yuklaydi
   const route = useRoute();
 
   useEffect(() => {
@@ -97,6 +135,29 @@ function App() {
   }, []);
   useEffect(() => setMenu(false), [route.join('/')]);
 
+  const loadBadges = useCallback(() => api('/api/a/badges').then(setBadges).catch(() => {}), []);
+  useEffect(() => {
+    if (authed !== true) return undefined;
+    loadBadges();
+    const t = setInterval(loadBadges, 5 * 60e3);
+    return () => clearInterval(t);
+  }, [authed, loadBadges]);
+
+  // Telefon menyusi: Esc yopadi, orqadagi sahifa aylanmaydi.
+  useEffect(() => {
+    if (!menu) return undefined;
+    const esc = (e) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('keydown', esc);
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = ''; };
+  }, [menu]);
+
+  const [pageId = 'overview', param] = route;
+  const item = NAV.find((n) => n.id === pageId) || NAV[0];
+  useEffect(() => {
+    document.title = authed === true ? `${pageId === 'employees' && param ? 'Xodim' : item.label} · Melores` : 'Melores';
+  }, [authed, item, pageId, param]);
+
   const setPeriod = (p) => {
     setPeriodState(p);
     try { localStorage.setItem('period', JSON.stringify(p)); } catch (e) { /* bo'sh */ }
@@ -105,50 +166,61 @@ function App() {
   if (authed === null) return null;
   if (authed !== true) return <Login expired={authed === 'expired'} onDone={() => setAuthed(true)} />;
 
-  const [pageId = 'overview', param] = route;
-  const item = NAV.find((n) => n.id === pageId) || NAV[0];
   const Page = pageId === 'employees' && param ? EmployeeDetail : item.page;
   const logout = async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});
     setAuthed(false);
   };
+  const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
     <div className="min-h-screen lg:pl-[248px]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2 focus:text-ink">
+        Asosiy qismga o'tish
+      </a>
       {/* Chap menyu (katta ekran) / tortma (telefon) */}
       <aside
+        aria-label="Bo'limlar"
         className={cx(
           'fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col bg-rail text-rail-ink transition-transform lg:translate-x-0',
           menu ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <div>
+          <a href="#/overview" className="block">
             <p className="font-display text-[17px] font-semibold tracking-tight">Melores</p>
             <p className="text-[12.5px] text-rail-soft">Ishlab chiqarish nazorati</p>
-          </div>
+          </a>
           <button className="rounded-lg p-1.5 text-rail-soft lg:hidden" onClick={() => setMenu(false)} aria-label="Menyuni yopish">
             <X size={18} />
           </button>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {NAV.map((n) => {
-            const active = n.id === item.id;
-            return (
-              <a
-                key={n.id}
-                href={`#/${n.id}`}
-                aria-current={active ? 'page' : undefined}
-                className={cx(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
-                  active ? 'bg-white/10 font-medium text-rail-ink' : 'text-rail-soft hover:bg-white/5 hover:text-rail-ink'
-                )}
-              >
-                <n.icon size={17} aria-hidden className={active ? 'text-brand' : ''} />
-                {n.label}
-              </a>
-            );
-          })}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+          {GROUPS.map((g) => (
+            <div key={g.label}>
+              <p className="px-3 pb-1.5 text-[11.5px] font-medium text-rail-soft/80">{g.label}</p>
+              <div className="space-y-0.5">
+                {g.items.map((n) => {
+                  const active = n.id === item.id;
+                  return (
+                    <a
+                      key={n.id}
+                      href={`#/${n.id}`}
+                      aria-current={active ? 'page' : undefined}
+                      className={cx(
+                        'flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
+                        active ? 'bg-white/10 font-medium text-rail-ink' : 'text-rail-soft hover:bg-white/5 hover:text-rail-ink'
+                      )}
+                    >
+                      <n.icon size={17} aria-hidden className={active ? 'text-brand' : ''} />
+                      {n.label}
+                      {n.badge && <Badge n={badges[n.badge[0]]} text={n.badge[1]} />}
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
         <div className="flex items-center justify-between border-t border-white/10 px-3 py-3">
           <button onClick={logout} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] text-rail-soft hover:bg-white/5 hover:text-rail-ink">
@@ -160,19 +232,30 @@ function App() {
       {menu && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
 
       <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <button className="rounded-lg border border-line bg-panel p-1.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
+          <button className="relative rounded-lg border border-line bg-panel p-1.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
             <Menu size={18} />
+            {Object.values(badges).some(Boolean) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-canvas" aria-hidden />}
           </button>
-          <span className="text-[14px] font-medium text-ink lg:hidden">{item.label}</span>
-          <div className="w-full min-w-0 sm:ml-auto sm:w-auto">
+          <div className="min-w-0 flex-1 md:flex-none">
+            <p className="truncate text-[14px] font-medium text-ink lg:hidden">{item.label}</p>
+            <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>
+          </div>
+          {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
+          <div className="order-last w-full md:order-none md:ml-auto md:w-auto">
             <PeriodPicker period={period} setPeriod={setPeriod} />
+          </div>
+          <div className="flex items-center">
+            <button onClick={refresh} title="Ma'lumotni yangilash" aria-label="Ma'lumotni yangilash"
+              className="rounded-lg border border-line bg-panel p-1.5 text-soft hover:text-ink">
+              <RefreshCw size={16} />
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        <Page period={period} param={param} />
+      <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
+        <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} />
       </main>
     </div>
   );
