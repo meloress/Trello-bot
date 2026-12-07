@@ -1,0 +1,30 @@
+// node tests/test_employee_add.js — xodim qo'shish: forma tekshiruvi va brigada rejasi (botning sync_brigade_links).
+const assert = require('assert');
+const { validate, planBrigade, normalizePhone } = require('../src/routes/employees');
+
+const deps = [{ id: 5, name: 'Kroychi' }, { id: 7, name: 'Raspil Muborak' }];
+const ok = (o) => validate({ full_name: 'Karimov  Aziz', phone_number: '+998 90 123-45-67', role: 'worker', department_id: 5, ...o }, deps);
+
+assert.deepStrictEqual(ok().value, { fullName: 'Karimov Aziz', phone: '+998901234567', role: 'worker', departmentId: 5, brigadeId: null, trello: '' });
+assert.strictEqual(ok({ phone_number: '' }).field, 'phone_number');            // botda telefon majburiy — xodim shu raqam bilan kiradi
+assert.strictEqual(ok({ phone_number: '12345' }).field, 'phone_number');       // 9 raqamdan kam — ro'yxatdan o'tishda tanib bo'lmaydi
+assert.strictEqual(ok({ department_id: '' }).field, 'department_id');          // ishchi bo'limsiz — Trello ishi hisoblanmaydi
+assert.strictEqual(ok({ department_id: 99 }).field, 'department_id');
+assert.strictEqual(ok({ role: 'seller', department_id: '' }).error, undefined); // sotuvchi bo'limsiz bo'lishi mumkin
+assert.strictEqual(ok({ role: 'boss' }).field, 'role');
+assert.strictEqual(ok({ role: 'brigadier', brigade_id: 3 }).value.brigadeId, null); // brigadir brigadani tanlamaydi — o'zi yaratiladi
+assert.strictEqual(ok({ trello_username: '@abdulloh77' }).value.trello, 'abdulloh77');
+
+assert.strictEqual(normalizePhone('+998 (90) 123-45-67'), '901234567');
+assert.strictEqual(normalizePhone('901234567'), normalizePhone('998901234567'));
+
+const v = { role: 'brigadier', departmentId: 5, brigadeId: null, fullName: 'Karimov Aziz' };
+const dep = deps[0];
+assert.deepStrictEqual(planBrigade(v, dep, []), { brigade: { create: 'Kroychi — Karimov Aziz' }, linkWorkers: true });
+assert.deepStrictEqual(planBrigade(v, dep, [{ id: 1, brigadier_id: 9 }, { id: 2, brigadier_id: null }]), { brigade: { adopt: 2 }, linkWorkers: true });
+const w = { ...v, role: 'worker' };
+assert.deepStrictEqual(planBrigade(w, dep, [{ id: 1, brigadier_id: 9 }]).brigade, { id: 1 });          // yagona brigada — o'zi ulanadi
+assert.strictEqual(planBrigade(w, dep, [{ id: 1 }, { id: 2 }]).brigade, null);                        // ikkita — noaniq, tegilmaydi
+assert.deepStrictEqual(planBrigade({ ...w, brigadeId: 2 }, dep, [{ id: 1 }, { id: 2 }]).brigade, { id: 2 });
+assert.strictEqual(planBrigade({ ...v, role: 'seller' }, dep, [{ id: 1 }]).brigade, null);
+console.log('test_employee_add: OK');

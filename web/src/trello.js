@@ -23,4 +23,21 @@ async function getMemberId(username) {
   return data.id;
 }
 
-module.exports = { getMemberId, TrelloLookupError };
+async function get(path, params = '') {
+  const res = await fetch(`${TRELLO_BASE}${path}?key=${process.env.TRELLO_API_KEY}&token=${process.env.TRELLO_TOKEN}${params}`);
+  if (!res.ok) throw new TrelloLookupError(res.status, await res.text().catch(() => ''));
+  return res.json();
+}
+
+// ponytail: 5 daqiqalik keshda — doska a'zolari kamdan-kam o'zgaradi, forma har ochilganda Trello'ga bormasin.
+let membersCache = { at: 0, listId: null, members: null };
+/** Ro'yxat joylashgan doskaning a'zolari (botning `_resolve_board_id` bilan bir xil yo'l). */
+async function boardMembers(listId) {
+  if (membersCache.listId === listId && Date.now() - membersCache.at < 5 * 60e3) return membersCache.members;
+  const { idBoard } = await get(`/lists/${listId}`, '&fields=idBoard');
+  const members = await get(`/boards/${idBoard}/members`, '&fields=fullName,username');
+  membersCache = { at: Date.now(), listId, members };
+  return members;
+}
+
+module.exports = { getMemberId, boardMembers, TrelloLookupError };

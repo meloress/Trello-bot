@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BellOff, Link2Off, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, BellOff, Check, Info, Link2Off, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ROLE, api, ballTone, fmtBall, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
@@ -285,87 +285,260 @@ export default function Employees({ period }) {
         "Zakaz bosqichlari" — botning ertalabki zakaz tahlilida shu xodim "Kim" deb yozilgan bosqichlar (zakaz rasmlaridagi bilan bir xil).
         "Rejada" — tugatgan bosqichlarining rejadagi sanagacha yopilgan ulushi. Ball — Trello, Checklist va Vazifa botlari yozgan jarima va bonuslar.
       </p>
-      {adding && <AddEmployee onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
+      {adding && <AddEmployee onClose={() => setAdding(false)} onSaved={reload} />}
     </div>
+  );
+}
+
+/* ---------- Xodim qo'shish ---------- */
+
+const ROLE_HINT = {
+  worker: "Trello kartasiga qo'shilganda ish vaqti va ball hisoblanadi",
+  brigadier: "Bo'lim brigadasini boshqaradi, ishchilari unga ulanadi",
+  seller: "Kartaga sotuvchi sifatida qo'shilsa xabar oladi",
+  observer: "Hammasini ko'radi, o'zgartira olmaydi",
+  supervisor: "Bo'lim nazoratchisi: kechikish va to'xtashlar haqida xabar oladi",
+  admin: "Botdagi barcha sozlamalarga ruxsat",
+};
+const ROLE_ORDER = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
+const EMPTY = { full_name: '', phone_number: '', role: 'worker', department_id: '', brigade_id: '', trello_username: '' };
+const words = (s) => (s || '').toLowerCase().split(/[^a-zа-яёʻ'’]+/i).filter((w) => w.length >= 4);
+
+function Field({ label, error, hint, children }) {
+  return (
+    <div>
+      <span className="block text-[13px] font-medium text-soft">{label}</span>
+      {children}
+      {error ? <p className="mt-1 text-[12.5px] text-bad" role="alert">{error}</p>
+        : hint && <p className="mt-1 text-[12px] text-faint">{hint}</p>}
+    </div>
+  );
+}
+
+function Note({ tone = 'info', children }) {
+  const Icon = tone === 'warn' ? AlertTriangle : Info;
+  return (
+    <p className={cx('flex gap-2 rounded-lg px-3 py-2 text-[12.5px] leading-snug',
+      tone === 'warn' ? 'bg-warn/10 text-ink' : 'bg-sunken text-soft')}>
+      <Icon size={15} className={cx('mt-px shrink-0', tone === 'warn' ? 'text-warn' : 'text-faint')} aria-hidden />
+      <span>{children}</span>
+    </p>
   );
 }
 
 function AddEmployee({ onClose, onSaved }) {
   const ref = useRef(null);
-  const [deps, setDeps] = useState([]);
-  const [brigades, setBrigades] = useState([]);
-  const [form, setForm] = useState({ full_name: '', phone_number: '', role: 'worker', department_id: '', brigade_id: '', trello_or_gmail: '' });
-  const [error, setError] = useState('');
+  const [deps, setDeps] = useState(null);
+  const [trello, setTrello] = useState(null); // { members: [...] | null, reason }
+  const [form, setForm] = useState(EMPTY);
+  const [error, setError] = useState(null); // { message, field }
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(null);
 
   useEffect(() => {
     ref.current?.showModal();
-    api('/api/employees/departments').then(setDeps).catch((e) => setError(e.message));
+    api('/api/employees/departments').then(setDeps).catch((e) => setError({ message: e.message }));
+    api('/api/employees/trello-members').then(setTrello).catch(() => setTrello({ members: null, reason: "Trello ro'yxati olinmadi — username'ni qo'lda yozing" }));
   }, []);
-  useEffect(() => {
-    setBrigades([]);
-    if (form.department_id) api(`/api/employees/brigades?department_id=${form.department_id}`).then(setBrigades).catch(() => {});
-  }, [form.department_id]);
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value, ...(k === 'department_id' ? { brigade_id: '' } : {}) });
+  const dep = deps?.find((d) => String(d.id) === String(form.department_id)) || null;
+  const field = FIELD.includes(form.role);
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'department_id' || k === 'role' ? { brigade_id: '' } : {}) }));
+    if (error?.field === k) setError(null);
+  };
+  const on = (k) => (e) => set(k, e.target.value);
+  const err = (k) => (error?.field === k ? error.message : null);
+
+  const free = trello?.members?.filter((m) => !m.linked_to) || [];
+  const taken = trello?.members?.filter((m) => m.linked_to) || [];
+  const picked = trello?.members?.find((m) => m.username === form.trello_username);
+  const nameWords = words(form.full_name);
+  const suggest = !form.trello_username && nameWords.length
+    ? free.filter((m) => words(m.full_name).some((w) => nameWords.includes(w))).slice(0, 3) : [];
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
-    setError('');
+    setError(null);
     try {
-      await api('/api/employees', { method: 'POST', body: JSON.stringify(form) });
+      const res = await api('/api/employees', { method: 'POST', body: JSON.stringify(form) });
+      setSaved({ ...res, phone: form.phone_number, role: form.role, trello: form.trello_username });
       onSaved();
-    } catch (err) {
-      setError(err.message);
+    } catch (x) {
+      setError({ message: x.message, field: x.field });
+      if (x.field) ref.current?.querySelector(`[name="${x.field}"]`)?.focus();
     } finally {
       setBusy(false);
     }
   };
-  const field = 'mt-1.5 w-full rounded-lg border border-line bg-sunken px-3 py-2 text-[14px] text-ink focus:border-brand focus:outline-none';
-  const label = 'block text-[13px] font-medium text-soft';
+  const again = () => {
+    setForm(EMPTY);
+    setSaved(null);
+    api('/api/employees/departments').then(setDeps).catch(() => {});
+    api('/api/employees/trello-members').then(setTrello).catch(() => {});
+  };
+
+  const input = (k) => cx('mt-1.5 w-full rounded-lg border bg-sunken px-3 py-2 text-[14px] text-ink focus:border-brand focus:outline-none',
+    err(k) ? 'border-bad' : 'border-line');
+  const section = 'space-y-3.5 px-5 py-4';
+  const heading = 'text-[13.5px] font-semibold text-ink';
 
   return (
-    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(480px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
-      <form onSubmit={submit}>
-        <header className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 className="text-[16px] font-semibold">Yangi xodim</h2>
-          <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
-        </header>
-        <div className="space-y-4 px-5 py-4">
-          <label className={label}>Ism-familiya<input required value={form.full_name} onChange={set('full_name')} className={field} /></label>
-          <label className={label}>Telefon<input value={form.phone_number} onChange={set('phone_number')} placeholder="+998901234567" className={field} /></label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className={label}>Rol
-              <select value={form.role} onChange={set('role')} className={field}>
-                {['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'].map((r) => <option key={r} value={r}>{ROLE[r]}</option>)}
-              </select>
-            </label>
-            <label className={label}>Bo'lim
-              <select value={form.department_id} onChange={set('department_id')} className={field}>
-                <option value="">Bo'limsiz</option>
-                {deps.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {brigades.length > 0 && (
-            <label className={label}>Brigada
-              <select value={form.brigade_id} onChange={set('brigade_id')} className={field}>
-                <option value="">Tanlanmagan</option>
-                {brigades.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-            </label>
-          )}
-          <label className={label}>Trello username yoki Gmail
-            <input value={form.trello_or_gmail} onChange={set('trello_or_gmail')} className={field} />
-            <span className="mt-1 block text-[12px] font-normal text-faint">Trello'da kartaga qo'shilganini bot shu orqali taniydi.</span>
-          </label>
-          {error && <p className="text-[13px] text-bad" role="alert">{error}</p>}
+    <dialog ref={ref} onClose={onClose} aria-labelledby="add-title"
+      className="m-auto max-h-[calc(100dvh-32px)] w-[min(600px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
+      <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
+        <div>
+          <h2 id="add-title" className="font-display text-[16px] font-semibold">Yangi xodim</h2>
+          <p className="mt-0.5 text-[12.5px] text-soft">Bot xodimni telefon raqami orqali taniydi, Trello'dagi ishini esa Trello akkaunti orqali.</p>
         </div>
-        <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <Button type="button" onClick={() => ref.current.close()}>Bekor qilish</Button>
-          <Button variant="primary" disabled={busy}>Xodimni saqlash</Button>
-        </footer>
-      </form>
+        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+      </header>
+
+      {saved ? (
+        <div className="space-y-4 px-5 py-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-good/15 text-good"><Check size={20} aria-hidden /></span>
+            <div>
+              <p className="text-[15px] font-semibold">{saved.full_name} qo'shildi</p>
+              <p className="text-[13px] text-soft">
+                {ROLE[saved.role]}
+                {saved.brigade && <> · {saved.brigade_created ? 'yangi brigada' : 'brigada'}: {saved.brigade}</>}
+                {saved.workers_linked > 0 && <> · {saved.workers_linked} ta ishchi brigadaga ulandi</>}
+              </p>
+            </div>
+          </div>
+          <div className="rounded-lg border border-line p-4">
+            <p className={heading}>Endi xodim o'zi qiladi</p>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[13px] text-soft">
+              <li>Telegram'da Melores botini ochib <b className="text-ink">/start</b> bosadi.</li>
+              <li>"Kontaktni ulashish" tugmasini bosadi — bot uni <b className="text-ink">{saved.phone}</b> raqami orqali taniydi.</li>
+              <li>Shundan keyin bot xabarlari va Mini App ochiladi.</li>
+            </ol>
+          </div>
+          {field && !saved.trello && (
+            <Note tone="warn">Trello akkaunti bog'lanmadi. Kartalardagi ishi ballga tushishi uchun keyinroq Mini App'da Trello username qo'shing.</Note>
+          )}
+        </div>
+      ) : (
+        <form id="add-employee" onSubmit={submit} noValidate>
+          <div className={section}>
+            <p className={heading}>Shaxs</p>
+            <div className="grid gap-3.5 sm:grid-cols-[1.4fr_1fr]">
+              <Field label="Ism-familiya" error={err('full_name')}>
+                <input name="full_name" autoFocus autoComplete="off" value={form.full_name} onChange={on('full_name')} placeholder="Karimov Aziz" className={input('full_name')} />
+              </Field>
+              <Field label="Telefon" error={err('phone_number')} hint="Telegram akkaunti ulangan raqam">
+                <input name="phone_number" type="tel" inputMode="tel" autoComplete="off" value={form.phone_number} onChange={on('phone_number')} placeholder="+998 90 123 45 67" className={input('phone_number')} />
+              </Field>
+            </div>
+          </div>
+
+          <div className={cx(section, 'border-t border-line')}>
+            <p className={heading}>Ish joyi</p>
+            <Field label="Rol" error={err('role')}>
+              <div role="radiogroup" aria-label="Rol" className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {ROLE_ORDER.map((r) => (
+                  <button key={r} type="button" role="radio" aria-checked={form.role === r} name={r === form.role ? 'role' : undefined}
+                    onClick={() => set('role', r)}
+                    className={cx('flex flex-col justify-start rounded-lg border px-3 py-2 text-left transition-colors',
+                      form.role === r ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40')}>
+                    <span className="block text-[13.5px] font-medium">{ROLE[r]}</span>
+                    <span className="mt-0.5 block text-[11.5px] leading-snug text-faint">{ROLE_HINT[r]}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label={field ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}>
+              <select name="department_id" value={form.department_id} onChange={on('department_id')} className={input('department_id')} disabled={!deps}>
+                <option value="">{deps ? (field ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
+                {deps?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
+              </select>
+            </Field>
+            {dep && form.role === 'worker' && dep.brigades.length > 1 && (
+              <Field label="Brigada" hint="Bo'limda bir nechta brigada bor — qaysi biriga qo'shilishini tanlang">
+                <select name="brigade_id" value={form.brigade_id} onChange={on('brigade_id')} className={input('brigade_id')}>
+                  <option value="">Tanlanmagan</option>
+                  {dep.brigades.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </Field>
+            )}
+            {dep && form.role === 'worker' && dep.brigades.length === 1 && (
+              <Note>«{dep.brigades[0].name}» brigadasiga avtomatik qo'shiladi.</Note>
+            )}
+            {dep && form.role === 'brigadier' && (() => {
+              const orphan = dep.brigades.find((b) => !b.brigadier_id);
+              const leaders = dep.brigades.filter((b) => b.brigadier).map((b) => b.brigadier);
+              return (
+                <Note>
+                  {orphan ? <>Brigadirsiz qolgan «{orphan.name}» brigadasi unga beriladi.</>
+                    : <>«{dep.name} — {form.full_name.trim() || 'Ism'}» brigadasi yaratiladi.</>}
+                  {' '}Bo'limdagi brigadasiz ishchilar unga ulanadi.
+                  {leaders.length > 0 && <> Bo'limda brigadir bor: {leaders.join(', ')}.</>}
+                </Note>
+              );
+            })()}
+            {dep?.trello_label && field && <Note>Bu bo'lim Trello yorlig'i («{dep.trello_label}») bilan ishlaydi — xodimga Trello akkaunt shart emas.</Note>}
+            {dep?.trello_start_list && field && <Note>Bu bo'lim QR skaner bilan ishlaydi — ish vaqti skanerlashdan hisoblanadi.</Note>}
+          </div>
+
+          <div className={cx(section, 'border-t border-line')}>
+            <p className={heading}>Trello</p>
+            {trello?.members ? (
+              <Field label="Trello akkaunti" error={err('trello_username')}
+                hint={picked ? `@${picked.username}` : `Nazorat Trello doskasining a'zolari: ${free.length} tasi hali hech kimga bog'lanmagan`}>
+                <select name="trello_username" value={form.trello_username} onChange={on('trello_username')} className={input('trello_username')}>
+                  <option value="">Trello'siz</option>
+                  {free.length > 0 && (
+                    <optgroup label="Bog'lanmagan">
+                      {free.map((m) => <option key={m.id} value={m.username}>{m.full_name} (@{m.username})</option>)}
+                    </optgroup>
+                  )}
+                  {taken.length > 0 && (
+                    <optgroup label="Boshqa xodimga bog'langan">
+                      {taken.map((m) => <option key={m.id} value={m.username} disabled>{m.full_name} → {m.linked_to}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Trello username" error={err('trello_username')} hint={trello ? trello.reason : 'Yuklanmoqda…'}>
+                <input name="trello_username" autoComplete="off" value={form.trello_username} onChange={on('trello_username')} placeholder="masalan: abdulloh77" className={input('trello_username')} />
+              </Field>
+            )}
+            {suggest.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-soft">
+                Ismga o'xshash:
+                {suggest.map((m) => (
+                  <button key={m.id} type="button" onClick={() => set('trello_username', m.username)}
+                    className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-ink hover:border-brand/50">
+                    {m.full_name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {field && !form.trello_username && !dep?.trello_label && !dep?.trello_start_list && (
+              <Note tone="warn">Trello'siz ishchi kartaga qo'shilganda bot uni tanimaydi — ishi ballga tushmaydi.</Note>
+            )}
+          </div>
+
+          {error && !error.field && <p className="px-5 pb-3 text-[13px] text-bad" role="alert">{error.message}</p>}
+        </form>
+      )}
+
+      <footer className="sticky bottom-0 flex justify-end gap-2 border-t border-line bg-panel px-5 py-3">
+        {saved ? (
+          <>
+            <Button type="button" onClick={again}><UserPlus size={15} aria-hidden /> Yana qo'shish</Button>
+            <Button type="button" variant="primary" onClick={() => go(`employees/${saved.id}`)}>Xodim sahifasi</Button>
+          </>
+        ) : (
+          <>
+            <Button type="button" onClick={() => ref.current.close()}>Bekor qilish</Button>
+            <Button variant="primary" form="add-employee" disabled={busy || !deps}>{busy ? 'Saqlanmoqda…' : 'Xodimni qo\'shish'}</Button>
+          </>
+        )}
+      </footer>
     </dialog>
   );
 }

@@ -1,134 +1,212 @@
 /**
- * Xodim qo'shish (5.1-band) — web panelda birinchi marta. Validatsiya
- * `bot/services/employee_service.py` + `handlers/admin/employee_management.py`
- * qoidalarini takrorlaydi (CLAUDE.md: web/ Python kodini import qila olmaydi,
- * mantiq qo'lda takrorlanadi — stats.js'dagi bilan bir xil naqsh).
+ * Xodim qo'shish — web paneldagi yagona yozish yo'li. Qoidalar botdagi bilan bir xil
+ * (CLAUDE.md: web/ Python kodini import qila olmaydi, mantiq qo'lda takrorlanadi):
+ *  - `miniapp/api/admin.create_employee`: ism, telefon, rol majburiy;
+ *  - `employee_service.create_employee`: ism (registrsiz) va telefon dublikati;
+ *    telefon esa oxirgi 9 raqam bo'yicha (`find_by_normalized_phone` — ro'yxatdan o'tishda
+ *    bot aynan shunday taniydi, "+998 90…" va "90…" ikki xodimga tushib qolmasin);
+ *  - `employee_service.sync_brigade_links` (yaratish holati): brigadir -> bo'lim brigadasi
+ *    (brigadirsizini oladi yoki yaratadi) + bo'limdagi brigadasiz ishchilar unga ulanadi;
+ *    ishchi -> bo'limda bitta brigada bo'lsa o'shanga.
+ * Bot o'zgarsa — shu fayl ham o'zgaradi. Tekshiruv: tests/test_employee_add.js (pure qism).
  */
 const express = require('express');
 const pool = require('../config/db');
 const { requireAuth } = require('../auth');
-const { getMemberId, TrelloLookupError } = require('../trello');
+const { getMemberId, boardMembers, TrelloLookupError } = require('../trello');
 
 const router = express.Router();
 router.use(requireAuth);
 
-const VALID_ROLES = ['admin', 'supervisor', 'brigadier', 'worker', 'seller', 'observer'];
+const VALID_ROLES = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
+const FIELD_ROLES = ['worker', 'brigadier']; // ball oladiganlar — bo'limsiz bo'lsa Trello ishi hisoblanmaydi
 const PHONE_RE = /^\+?\d{7,15}$/;
 
-function nextPaymentDate() {
-  // Employee modelidagi Python-side default (oyning 15-kuni) — DB default
-  // emas, shu sababli bu yerda qo'lda hisoblanishi shart.
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15));
+const normalizePhone = (raw) => {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length >= 9 ? digits.slice(-9) : digits;
+};
+
+/** Pure: forma maydonlarini tekshiradi -> { value } yoki { error, field }. */
+function validate(body, departments) {
+  const fullName = String(body?.full_name || '').trim().replace(/\s+/g, ' ');
+  const phone = String(body?.phone_number || '').trim().replace(/[\s()-]/g, '');
+  const role = String(body?.role || '').trim();
+  const departmentId = body?.department_id ? Number(body.department_id) : null;
+  const brigadeId = body?.brigade_id ? Number(body.brigade_id) : null;
+  const trello = String(body?.trello_username || '').trim().replace(/^@/, '');
+
+  if (!fullName) return { error: 'Ism-familiyani kiriting', field: 'full_name' };
+  if (fullName.split(' ').length < 2) return { error: 'Ism va familiyani to\'liq yozing (masalan: Karimov Aziz)', field: 'full_name' };
+  if (!phone) return { error: 'Telefon raqam kerak — xodim botga shu raqam orqali kiradi', field: 'phone_number' };
+  if (!PHONE_RE.test(phone) || normalizePhone(phone).length < 9) return { error: "Telefon formati noto'g'ri (masalan: +998901234567)", field: 'phone_number' };
+  if (!VALID_ROLES.includes(role)) return { error: 'Rolni tanlang', field: 'role' };
+  if (departmentId !== null && !departments.some((d) => d.id === departmentId)) return { error: "Bo'lim topilmadi", field: 'department_id' };
+  if (FIELD_ROLES.includes(role) && departmentId === null) return { error: "Ishchi va brigadirga bo'lim kerak — ishi shu bo'lim bo'yicha hisoblanadi", field: 'department_id' };
+  return { value: { fullName, phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello } };
 }
+
+/**
+ * Pure: `sync_brigade_links`ning yaratish holati.
+ * -> { brigade: {id}|{create:name}|{adopt:id}|null, linkWorkers: bool }
+ */
+function planBrigade({ role, departmentId, brigadeId, fullName }, department, brigades) {
+  if (departmentId === null) return { brigade: null, linkWorkers: false };
+  if (role === 'brigadier') {
+    const orphan = brigades.find((b) => b.brigadier_id === null);
+    return { brigade: orphan ? { adopt: orphan.id } : { create: `${department.name} — ${fullName}` }, linkWorkers: true };
+  }
+  if (role === 'worker') {
+    if (brigadeId && brigades.some((b) => b.id === brigadeId)) return { brigade: { id: brigadeId }, linkWorkers: false };
+    return { brigade: brigades.length === 1 ? { id: brigades[0].id } : null, linkWorkers: false };
+  }
+  return { brigade: null, linkWorkers: false };
+}
+
+const DEPARTMENTS_SQL = `
+  SELECT d.id, d.name, d.trello_label, d.trello_start_list,
+         (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id AND e.is_active) AS staff,
+         COALESCE((SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'brigadier_id', b.brigadier_id,
+                     'brigadier', (SELECT full_name FROM employees WHERE id = b.brigadier_id)) ORDER BY b.name)
+                   FROM brigades b WHERE b.department_id = d.id), '[]') AS brigades
+  FROM departments d
+  WHERE d.module <> 'mebel' AND NOT d.is_hidden
+  ORDER BY d.name`;
 
 router.get('/departments', async (req, res) => {
   try {
     // Faqat Nazorat Trello'ning ko'rinadigan bo'limlari: mebel ("Fasad seh") o'chirilgan (MEBEL_ENABLED=False).
-    const { rows } = await pool.query(
-      "SELECT id, name FROM departments WHERE module <> 'mebel' AND NOT is_hidden ORDER BY name"
-    );
-    res.json(rows);
+    res.json((await pool.query(DEPARTMENTS_SQL)).rows);
   } catch (err) {
     console.error('employees/departments xatosi:', err);
-    res.status(500).json({ error: "Yo'nalishlar ro'yxatini olishda xatolik" });
+    res.status(500).json({ error: "Bo'limlar ro'yxatini olishda xatolik" });
   }
 });
 
-router.get('/brigades', async (req, res) => {
-  const departmentId = Number(req.query.department_id);
-  if (!Number.isInteger(departmentId)) {
-    res.status(400).json({ error: "Noto'g'ri department_id" });
-    return;
-  }
+/** Nazorat Trello doskasi a'zolari + kim allaqachon bog'langan (noto'g'ri odamni bog'lab qo'ymaslik uchun ro'yxatdan tanlanadi). */
+router.get('/trello-members', async (req, res) => {
   try {
-    const { rows } = await pool.query(
-      'SELECT id, name FROM brigades WHERE department_id = $1 ORDER BY name',
-      [departmentId]
+    const { rows: [dep] } = await pool.query(
+      "SELECT trello_list_id FROM departments WHERE module = 'fasad_sex' AND trello_list_id IS NOT NULL LIMIT 1"
     );
-    res.json(rows);
+    if (!dep) {
+      res.json({ members: null, reason: "Nazorat Trello bo'limlarida Trello ro'yxati yo'q" });
+      return;
+    }
+    const members = await boardMembers(dep.trello_list_id);
+    const { rows } = await pool.query(
+      'SELECT trello_member_id, full_name, is_active FROM employees WHERE trello_member_id = ANY($1)',
+      [members.map((m) => m.id)]
+    );
+    const linked = new Map(rows.map((r) => [r.trello_member_id, r]));
+    res.json({
+      members: members.map((m) => ({
+        id: m.id, username: m.username, full_name: m.fullName,
+        linked_to: linked.get(m.id)?.full_name || null,
+      })).sort((a, b) => (a.linked_to ? 1 : 0) - (b.linked_to ? 1 : 0) || a.full_name.localeCompare(b.full_name)),
+    });
   } catch (err) {
-    console.error('employees/brigades xatosi:', err);
-    res.status(500).json({ error: "Brigadalar ro'yxatini olishda xatolik" });
+    console.error('employees/trello-members xatosi:', err);
+    res.json({ members: null, reason: "Trello javob bermadi — username'ni qo'lda yozing" });
   }
 });
 
 router.post('/', async (req, res) => {
-  const fullName = String(req.body?.full_name || '').trim();
-  const rawPhone = String(req.body?.phone_number || '').trim();
-  const role = String(req.body?.role || '').trim();
-  const departmentId = req.body?.department_id ? Number(req.body.department_id) : null;
-  const brigadeId = req.body?.brigade_id ? Number(req.body.brigade_id) : null;
-  const trelloOrGmail = String(req.body?.trello_or_gmail || '').trim();
-
-  if (!fullName) {
-    res.status(400).json({ error: "Ism-familiya bo'sh bo'lishi mumkin emas", field: 'full_name' });
+  const departments = (await pool.query(DEPARTMENTS_SQL).catch(() => ({ rows: [] }))).rows;
+  const checked = validate(req.body, departments);
+  if (checked.error) {
+    res.status(400).json(checked);
     return;
   }
+  const v = checked.value;
 
-  const phone = rawPhone.replace(/[\s-]/g, '');
-  if (phone && !PHONE_RE.test(phone)) {
-    res.status(400).json({
-      error: "Telefon format noto'g'ri (masalan: +998901234567)",
-      field: 'full_name',
-    });
-    return;
-  }
-
-  if (!VALID_ROLES.includes(role)) {
-    res.status(400).json({ error: "Noma'lum rol", field: 'role' });
-    return;
-  }
-
-  try {
-    const dup = await pool.query('SELECT id FROM employees WHERE full_name ILIKE $1', [fullName]);
-    if (dup.rows.length > 0) {
-      res.status(409).json({ error: "Bu ism bilan xodim allaqachon mavjud", field: 'full_name' });
+  let trelloMemberId = null;
+  if (v.trello) {
+    try {
+      trelloMemberId = await getMemberId(v.trello);
+    } catch (err) {
+      if (err instanceof TrelloLookupError && err.status === 404) {
+        res.status(400).json({ error: 'Bunday Trello username topilmadi', field: 'trello_username' });
+        return;
+      }
+      console.error('Trello lookup xatosi:', err);
+      res.status(502).json({ error: "Trello bilan bog'lanib bo'lmadi. Birozdan keyin qayta urinib ko'ring yoki Trello'siz saqlang.", field: 'trello_username' });
       return;
     }
+  }
 
-    if (phone) {
-      const dupPhone = await pool.query('SELECT id FROM employees WHERE phone_number = $1', [phone]);
-      if (dupPhone.rows.length > 0) {
-        res.status(409).json({ error: 'Bu telefon raqami allaqachon mavjud', field: 'full_name' });
-        return;
-      }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await insertEmployee(client, v, trelloMemberId, departments);
+    if (result.error) {
+      await client.query('ROLLBACK');
+      res.status(409).json(result);
+      return;
     }
-
-    let trelloUsername = null;
-    let trelloMemberId = null;
-    let gmail = null;
-
-    if (trelloOrGmail.includes('@')) {
-      gmail = trelloOrGmail;
-    } else if (trelloOrGmail) {
-      try {
-        trelloMemberId = await getMemberId(trelloOrGmail);
-        trelloUsername = trelloOrGmail;
-      } catch (err) {
-        if (err instanceof TrelloLookupError && err.status === 404) {
-          res.status(400).json({ error: 'Bunday Trello username topilmadi', field: 'trello' });
-          return;
-        }
-        console.error('Trello lookup xatosi:', err);
-        res.status(502).json({ error: "Trello bilan bog'lanishda xatolik. Birozdan keyin qayta urinib ko'ring." });
-        return;
-      }
-    }
-
-    const { rows } = await pool.query(
-      `INSERT INTO employees
-         (full_name, phone_number, role, department_id, brigade_id, trello_username, trello_member_id, gmail, next_payment_date, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
-       RETURNING id, full_name, role, department_id, brigade_id, trello_username, gmail`,
-      [fullName, phone || null, role, departmentId, brigadeId, trelloUsername, trelloMemberId, gmail, nextPaymentDate()]
-    );
-
-    res.status(201).json(rows[0]);
+    await client.query('COMMIT');
+    res.status(201).json(result);
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('employees/create xatosi:', err);
     res.status(500).json({ error: "Xodim qo'shishda xatolik" });
+  } finally {
+    client.release();
   }
 });
 
+/** Tranzaksiya ichida: dublikatlar, INSERT, brigada. Chaqiruvchi COMMIT/ROLLBACK qiladi. */
+async function insertEmployee(client, v, trelloMemberId, departments) {
+  const dupName = await client.query('SELECT full_name FROM employees WHERE lower(full_name) = lower($1)', [v.fullName]);
+  if (dupName.rows.length) return { error: `"${dupName.rows[0].full_name}" ismli xodim allaqachon bor`, field: 'full_name' };
+
+  const dupPhone = await client.query(
+    "SELECT full_name FROM employees WHERE right(regexp_replace(coalesce(phone_number, ''), '\\D', '', 'g'), 9) = $1",
+    [normalizePhone(v.phone)]
+  );
+  if (dupPhone.rows.length) return { error: `Bu raqam ${dupPhone.rows[0].full_name}ga yozilgan`, field: 'phone_number' };
+
+  if (trelloMemberId) {
+    const dupTrello = await client.query('SELECT full_name FROM employees WHERE trello_member_id = $1', [trelloMemberId]);
+    if (dupTrello.rows.length) return { error: `Bu Trello akkaunt ${dupTrello.rows[0].full_name}ga bog'langan`, field: 'trello_username' };
+  }
+
+  const department = departments.find((d) => d.id === v.departmentId) || null;
+  const plan = planBrigade(v, department, department?.brigades || []);
+
+  const now = new Date();
+  const nextPayment = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15)); // Python modeli defaulti, DB'da emas
+  const { rows: [emp] } = await client.query(
+    `INSERT INTO employees (full_name, phone_number, role, department_id, trello_username, trello_member_id, next_payment_date, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id`,
+    [v.fullName, v.phone, v.role, v.departmentId, trelloMemberId ? v.trello : null, trelloMemberId, nextPayment]
+  );
+
+  let brigadeId = plan.brigade?.id || null;
+  if (plan.brigade?.adopt) {
+    brigadeId = plan.brigade.adopt;
+    await client.query('UPDATE brigades SET brigadier_id = $1, updated_at = now() WHERE id = $2', [emp.id, brigadeId]);
+  } else if (plan.brigade?.create) {
+    ({ rows: [{ id: brigadeId }] } = await client.query(
+      'INSERT INTO brigades (name, department_id, brigadier_id) VALUES ($1, $2, $3) RETURNING id',
+      [plan.brigade.create, v.departmentId, emp.id]
+    ));
+  }
+  let linked = 0;
+  if (plan.linkWorkers) {
+    linked = (await client.query(
+      "UPDATE employees SET brigade_id = $1, updated_at = now() WHERE department_id = $2 AND role = 'worker' AND brigade_id IS NULL",
+      [brigadeId, v.departmentId]
+    )).rowCount;
+  }
+  if (brigadeId) await client.query('UPDATE employees SET brigade_id = $1 WHERE id = $2', [brigadeId, emp.id]);
+
+  const brigade = brigadeId ? (await client.query('SELECT name FROM brigades WHERE id = $1', [brigadeId])).rows[0].name : null;
+  return { id: emp.id, full_name: v.fullName, brigade, brigade_created: Boolean(plan.brigade?.create), workers_linked: linked };
+}
+
 module.exports = router;
+module.exports.validate = validate;
+module.exports.planBrigade = planBrigade;
+module.exports.normalizePhone = normalizePhone;
+module.exports.insertEmployee = insertEmployee;

@@ -15,7 +15,11 @@ export async function api(path, options = {}) {
     throw new Unauthorized('unauthorized');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Xatolik (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Xatolik (${res.status})`);
+    err.field = data.field; // forma xatoni shu maydon ostida ko'rsatadi
+    throw err;
+  }
   return data;
 }
 
