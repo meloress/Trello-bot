@@ -1,0 +1,196 @@
+/**
+ * Panel loginlari (2026-12-07): o'z profili (/api/me*), loginlarni boshqarish (/api/users*, `users.manage`)
+ * va "kim nima qildi" jurnali (/api/audit). Ruxsat — server.js'dagi guard + canManage (o'zida yo'q ruxsatni bera olmaydi).
+ */
+const express = require('express');
+const pool = require('../config/db');
+const audit = require('../audit');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME } = require('../auth');
+const { PAGES, ACTIONS, TEMPLATES, rightsOf, canManage, normLogin, hashPassword, verifyPassword } = require('../access');
+const { parseRange } = require('./analytics');
+
+const router = express.Router();
+const MIN_PASSWORD = 8;
+const known = (list, all) => [...new Set((Array.isArray(list) ? list : []).filter((x) => all.some((k) => k.id === x)))];
+const badPassword = (pw) => (String(pw || '').length < MIN_PASSWORD ? `Parol kamida ${MIN_PASSWORD} ta belgi bo'lsin` : null);
+const wrap = (name, fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    console.error(`${name} xatosi:`, err);
+    res.status(500).json({ error: 'Xatolik yuz berdi. Qayta urinib ko\'ring.' });
+  }
+};
+
+/* ---------- O'z profili ---------- */
+
+router.get('/me', wrap('me', async (req, res) => {
+  const me = publicUser(req.user);
+  if (!req.user.id) return res.json({ ...me, backup: true, last_login_at: null, employee: null });
+  const { rows: [r] } = await pool.query(
+    `SELECT w.last_login_at, e.id AS emp_id, e.full_name AS emp_name, e.role AS emp_role
+     FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id WHERE w.id = $1`, [req.user.id]
+  );
+  res.json({ ...me, last_login_at: r?.last_login_at || null, employee: r?.emp_id ? { id: r.emp_id, full_name: r.emp_name, role: r.emp_role } : null });
+}));
+
+router.post('/me/password', wrap('me/password', async (req, res) => {
+  if (!req.user.id) return res.status(400).json({ error: "Zaxira admin parolini Railway'dagi WEB_ADMIN_PASSWORD orqali almashtiring" });
+  const { old_password: oldPw, new_password: newPw } = req.body || {};
+  const bad = badPassword(newPw);
+  if (bad) return res.status(400).json({ error: bad, field: 'new_password' });
+  const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
+  if (!(await verifyPassword(oldPw, row?.password_hash))) return res.status(400).json({ error: "Hozirgi parol noto'g'ri", field: 'old_password' });
+  if (oldPw === newPw) return res.status(400).json({ error: 'Yangi parol eskisidan farq qilsin', field: 'new_password' });
+  const { rows: [u] } = await pool.query(
+    `UPDATE web_users SET password_hash = $2, must_change_password = false, token_version = token_version + 1, updated_at = now()
+     WHERE id = $1 RETURNING token_version`, [req.user.id, await hashPassword(newPw)]
+  );
+  await audit.log(req.user, 'password.change', '');
+  setSession(req, res, req.user.id, u.token_version); // shu qurilmada qoladi, boshqalaridan chiqadi
+  res.json({ ok: true });
+}));
+
+router.post('/me/logout-all', wrap('me/logout-all', async (req, res) => {
+  if (!req.user.id) return res.status(400).json({ error: "Zaxira kirishda bu ishlamaydi — WEB_ADMIN_PASSWORD'ni almashtiring" });
+  await pool.query('UPDATE web_users SET token_version = token_version + 1, updated_at = now() WHERE id = $1', [req.user.id]);
+  await audit.log(req.user, 'logout.all', '');
+  res.clearCookie(COOKIE_NAME);
+  res.json({ ok: true });
+}));
+
+/* ---------- Loginlar ---------- */
+
+const LIST_SQL = `
+  SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.pages, w.actions, w.last_login_at, w.created_at,
+         w.must_change_password, e.full_name AS employee_name, e.role AS employee_role, e.is_active AS employee_active
+  FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id ORDER BY w.is_active DESC, lower(w.full_name)`;
+
+router.get('/users', wrap('users', async (req, res) => {
+  const [users, employees] = await Promise.all([
+    pool.query(LIST_SQL),
+    pool.query(`SELECT e.id, e.full_name, e.role, EXISTS (SELECT 1 FROM web_users w WHERE w.employee_id = e.id) AS has_login
+                FROM employees e WHERE e.is_active ORDER BY lower(e.full_name)`),
+  ]);
+  res.json({
+    users: users.rows.map((u) => {
+      const r = rightsOf(u);
+      return { ...u, full: r.full, pages: r.pages, actions: r.actions };
+    }),
+    employees: employees.rows,
+    pages: PAGES, actions: ACTIONS, templates: TEMPLATES,
+  });
+}));
+
+/** Unique buzilishi -> qaysi maydon. */
+function duplicate(err) {
+  if (err.code !== '23505') return null;
+  if (String(err.constraint).includes('employee')) return { error: 'Bu xodimga login allaqachon ochilgan', field: 'employee_id' };
+  return { error: 'Bu login band — boshqasini tanlang', field: 'login' };
+}
+
+router.post('/users', wrap('users/create', async (req, res) => {
+  const b = req.body || {};
+  const login = normLogin(b.login);
+  if (!login) return res.status(400).json({ error: "Login 3–32 ta lotin harfi/raqam bo'lsin (. _ - ham mumkin), \"admin\" emas", field: 'login' });
+  const bad = badPassword(b.password);
+  if (bad) return res.status(400).json({ error: bad, field: 'password' });
+
+  let employee = null;
+  if (b.employee_id) {
+    ({ rows: [employee] } = await pool.query('SELECT id, full_name, role FROM employees WHERE id = $1 AND is_active', [Number(b.employee_id)]));
+    if (!employee) return res.status(400).json({ error: 'Xodim topilmadi yoki ishdan bo\'shagan', field: 'employee_id' });
+  }
+  const fullName = employee ? employee.full_name : String(b.full_name || '').trim();
+  if (fullName.length < 2) return res.status(400).json({ error: 'Ismni yozing', field: 'full_name' });
+
+  const targetFull = rightsOf({ employee_role: employee?.role }).full;
+  const rights = { pages: known(b.pages, PAGES), actions: known(b.actions, ACTIONS) };
+  const denied = canManage(req.user.rights, req.user.id, { id: -1, full: targetFull }, rights);
+  if (denied) return res.status(403).json({ error: denied });
+
+  try {
+    const { rows: [u] } = await pool.query(
+      `INSERT INTO web_users (login, password_hash, full_name, employee_id, pages, actions, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [login, await hashPassword(b.password), fullName, employee?.id || null,
+        JSON.stringify(targetFull ? [] : rights.pages), JSON.stringify(targetFull ? [] : rights.actions), req.user.id || null]
+    );
+    await audit.log(req.user, 'user.create', `${login} (${fullName})`, targetFull ? { full: true } : rights);
+    res.status(201).json({ id: u.id });
+  } catch (err) {
+    const dup = duplicate(err);
+    if (dup) return res.status(409).json(dup);
+    throw err;
+  }
+}));
+
+async function target(req) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const { rows: [row] } = await pool.query(`${USER_SQL} WHERE w.id = $1`, [id]);
+  return row ? { ...row, full: rightsOf(row).full } : null;
+}
+
+router.post('/users/:id', wrap('users/edit', async (req, res) => {
+  const t = await target(req);
+  if (!t) return res.status(404).json({ error: 'Login topilmadi' });
+  const b = req.body || {};
+  const touchesRights = Array.isArray(b.pages) || Array.isArray(b.actions);
+  const rights = touchesRights
+    ? { pages: Array.isArray(b.pages) ? known(b.pages, PAGES) : t.pages, actions: Array.isArray(b.actions) ? known(b.actions, ACTIONS) : t.actions }
+    : null;
+  const denied = canManage(req.user.rights, req.user.id, t, rights);
+  if (denied) return res.status(403).json({ error: denied });
+
+  const sets = [];
+  const vals = [t.id];
+  const changed = {};
+  const put = (col, val) => { vals.push(val); sets.push(`${col} = $${vals.length}`); };
+  if (rights && !t.full) {
+    put('pages', JSON.stringify(rights.pages)); put('actions', JSON.stringify(rights.actions));
+    Object.assign(changed, rights);
+  }
+  if (typeof b.is_active === 'boolean' && b.is_active !== t.is_active) { put('is_active', b.is_active); changed.is_active = b.is_active; }
+  if (typeof b.full_name === 'string' && !t.employee_id) {
+    const name = b.full_name.trim();
+    if (name.length < 2) return res.status(400).json({ error: 'Ismni yozing', field: 'full_name' });
+    if (name !== t.full_name) { put('full_name', name); changed.full_name = name; }
+  }
+  if (!sets.length) return res.status(400).json({ error: "Hech narsa o'zgarmagan" });
+  await pool.query(`UPDATE web_users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+  const action = Object.keys(changed).length === 1 && 'is_active' in changed ? (changed.is_active ? 'user.enable' : 'user.disable') : 'user.edit';
+  await audit.log(req.user, action, `${t.login} (${t.full_name})`, changed);
+  res.json({ ok: true });
+}));
+
+router.post('/users/:id/password', wrap('users/password', async (req, res) => {
+  const t = await target(req);
+  if (!t) return res.status(404).json({ error: 'Login topilmadi' });
+  const denied = canManage(req.user.rights, req.user.id, t, null);
+  if (denied) return res.status(403).json({ error: denied });
+  const bad = badPassword(req.body?.password);
+  if (bad) return res.status(400).json({ error: bad, field: 'password' });
+  await pool.query(
+    `UPDATE web_users SET password_hash = $2, must_change_password = true, token_version = token_version + 1, updated_at = now() WHERE id = $1`,
+    [t.id, await hashPassword(req.body.password)]
+  );
+  await audit.log(req.user, 'user.password_reset', `${t.login} (${t.full_name})`);
+  res.json({ ok: true });
+}));
+
+/* ---------- Kim nima qildi ---------- */
+
+router.get('/audit', wrap('audit', async (req, res) => {
+  const range = parseRange(req.query);
+  const { rows } = await pool.query(
+    `SELECT a.id, a.at, a.login, COALESCE(w.full_name, CASE WHEN a.login = 'admin' THEN 'Admin (zaxira kirish)' END, a.login) AS who,
+            a.action, a.target, a.details
+     FROM web_audit_log a LEFT JOIN web_users w ON w.id = a.user_id
+     WHERE a.at >= ($1::date::timestamp AT TIME ZONE 'Asia/Tashkent') AND a.at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent')
+     ORDER BY a.at DESC LIMIT 1000`, [range.from, range.to]
+  );
+  res.json({ range, rows });
+}));
+
+module.exports = router;

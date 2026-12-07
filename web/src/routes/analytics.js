@@ -15,7 +15,6 @@
  */
 const express = require('express');
 const pool = require('../config/db');
-const { requireAuth } = require('../auth');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
@@ -26,8 +25,9 @@ const { summarizeClaims } = require('../claims');
 const SOURCE_SQL = `CASE WHEN reason LIKE 'Checklist:%' THEN 'checklist'
                          WHEN reason LIKE 'Vazifa:%' THEN 'vazifa' ELSE 'trello' END`;
 
+const { can } = require('../access');
+
 const router = express.Router();
-router.use(requireAuth);
 
 const TZ = 'Asia/Tashkent';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -726,7 +726,8 @@ router.get('/badges', async (req, res) => {
         },
       };
     }
-    res.json(badgeCache.data);
+    // Faqat ko'ra oladigan sahifalarining belgilari (kalit = sahifa id'si; tasks = Vazifalar)
+    res.json(Object.fromEntries(Object.entries(badgeCache.data).filter(([page]) => can(req.user.rights, page))));
   } catch (err) {
     console.error('analytics/badges xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });

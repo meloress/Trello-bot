@@ -12,11 +12,11 @@
  */
 const express = require('express');
 const pool = require('../config/db');
-const { requireAuth } = require('../auth');
 const { getMemberId, boardMembers, TrelloLookupError } = require('../trello');
 
+const audit = require('../audit');
+
 const router = express.Router();
-router.use(requireAuth);
 
 const VALID_ROLES = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
 const PHONE_RE = /^\+?\d{7,15}$/;
@@ -147,6 +147,7 @@ router.post('/', async (req, res) => {
       return;
     }
     await client.query('COMMIT');
+    await audit.log(req.user, 'employee.add', v.fullName, { role: v.role, department_id: v.departmentId });
     res.status(201).json(result);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});

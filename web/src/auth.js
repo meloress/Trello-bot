@@ -1,34 +1,60 @@
 /**
- * 4-band: web panelga kirish — bitta umumiy parol (.env WEB_ADMIN_PASSWORD),
- * foydalanuvchi tasdiqlagan qaror (4-bosqich). Login/parol jadvali yo'q,
- * shu sabab sessiya ham stateless: imzolangan cookie (HMAC-SHA256,
- * WEB_SESSION_SECRET bilan) — server qayta ishga tushsa ham session
- * saqlanib qoladi, alohida session-store/dependency kerak emas.
+ * Web panelga kirish (2026-12-07): har kimning o'z logini (`web_users`), ruxsatlar `access.js`da.
+ * Zaxira kirish: login `admin` + WEB_ADMIN_PASSWORD (bazada yozuvi yo'q, id 0) — hech kim qulflanib qolmasin.
+ *
+ * Sessiya stateless imzolangan cookie: `userId.tokenVersion.muddat.HMAC(WEB_SESSION_SECRET)`. Har so'rovda
+ * login bazadan o'qiladi (sessionUser) — o'chirish, ruxsat o'zgarishi, "hamma qurilmadan chiqish"
+ * (token_version+1) darhol ishlaydi. ponytail: so'rov boshiga bitta kichik SELECT; sekinlik sezilsa 15 s kesh.
  */
 const crypto = require('crypto');
+const pool = require('./config/db');
+const { rightsOf, rightFor, can, verifyPassword, hashPassword } = require('./access');
+const audit = require('./audit');
 
 const COOKIE_NAME = 'session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 soat
 
 function sign(payload) {
-  const secret = process.env.WEB_SESSION_SECRET;
-  return crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return crypto.createHmac('sha256', process.env.WEB_SESSION_SECRET).update(payload).digest('hex');
 }
 
-function issueToken() {
-  const expiresAt = Date.now() + SESSION_TTL_MS;
-  const payload = String(expiresAt);
+function issueToken(userId, tv, now = Date.now()) {
+  const payload = `${userId}.${tv}.${now + SESSION_TTL_MS}`;
   return `${payload}.${sign(payload)}`;
 }
 
-function isValidToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
-  const [payload, signature] = token.split('.');
-  const expected = sign(payload);
-  const sigBuf = Buffer.from(signature, 'hex');
-  const expBuf = Buffer.from(expected, 'hex');
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return false;
-  return Number(payload) > Date.now();
+/** -> { userId, tv } | null (imzo/muddat/format noto'g'ri; eski umumiy-parol cookie'si ham). */
+function parseToken(token, now = Date.now()) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 4 || !parts.slice(0, 3).every((x) => /^\d+$/.test(x)) || !/^[0-9a-f]{64}$/.test(parts[3])) return null;
+  const payload = parts.slice(0, 3).join('.');
+  if (!crypto.timingSafeEqual(Buffer.from(parts[3], 'hex'), Buffer.from(sign(payload), 'hex'))) return null;
+  if (Number(parts[2]) <= now) return null;
+  return { userId: Number(parts[0]), tv: Number(parts[1]) };
+}
+
+const USER_SQL = `
+  SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.token_version, w.pages, w.actions,
+         w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.is_active AS employee_active
+  FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id`;
+
+/** Bazadagi qator -> sessiya foydalanuvchisi, yoki null (login o'chgan, xodim bo'shatilgan, token eskirgan). */
+function sessionUser(row, tv) {
+  if (!row || !row.is_active || row.employee_active === false || row.token_version !== tv) return null;
+  return {
+    id: row.id, login: row.login, full_name: row.full_name, employee_id: row.employee_id,
+    must_change_password: row.must_change_password, rights: rightsOf(row),
+  };
+}
+
+// Zaxira admin: token versiyasi parolning o'zidan — Railway'da parol almashsa eski sessiyalar tugaydi.
+const backupTv = () => parseInt(crypto.createHash('sha256').update(process.env.WEB_ADMIN_PASSWORD || '').digest('hex').slice(0, 8), 16);
+const BACKUP_ADMIN = { id: 0, login: 'admin', full_name: 'Admin (zaxira kirish)', employee_id: null, must_change_password: false, rights: rightsOf({ full: true }) };
+
+async function loadUser(userId, tv) {
+  if (userId === 0) return tv === backupTv() ? BACKUP_ADMIN : null;
+  const { rows: [row] } = await pool.query(`${USER_SQL} WHERE w.id = $1`, [userId]);
+  return sessionUser(row, tv);
 }
 
 function parseCookies(req) {
@@ -43,13 +69,36 @@ function parseCookies(req) {
   return cookies;
 }
 
-function requireAuth(req, res, next) {
-  const token = parseCookies(req)[COOKIE_NAME];
-  if (!isValidToken(token)) {
-    res.status(401).json({ error: 'Avtorizatsiya talab qilinadi' });
-    return;
+async function requireAuth(req, res, next) {
+  const t = parseToken(parseCookies(req)[COOKIE_NAME]);
+  try {
+    req.user = t && await loadUser(t.userId, t.tv);
+  } catch (err) {
+    console.error('sessiya xatosi:', err);
+    return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
   }
+  if (!req.user) return res.status(401).json({ error: 'Avtorizatsiya talab qilinadi' });
   next();
+}
+
+/** Har /api yo'li: access.rightFor xaritasi bo'yicha. Xaritada yo'q yo'l — rad. */
+function guard(req, res, next) {
+  const path = req.originalUrl.split('?')[0];
+  if (req.user.must_change_password && !path.startsWith('/api/me')) {
+    return res.status(403).json({ error: 'Avval parolingizni almashtiring', must_change_password: true });
+  }
+  const need = rightFor(req.method, path);
+  if (need === 'any' || (need && need.some((r) => can(req.user.rights, r)))) return next();
+  res.status(403).json({ error: "Bu yerga ruxsatingiz yo'q" });
+}
+
+function setSession(req, res, userId, tv) {
+  res.cookie(COOKIE_NAME, issueToken(userId, tv), {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: req.secure || req.headers['x-forwarded-proto'] === 'https', // Railway HTTPS; localhost'da http
+    maxAge: SESSION_TTL_MS,
+  });
 }
 
 // Parolni terib topishga qarshi: bir IP'dan 15 daqiqada 5 ta noto'g'ri urinish -> qolgan vaqtga blok.
@@ -75,49 +124,65 @@ const clientIp = (req) => req.headers['x-real-ip']
   || String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()
   || req.socket.remoteAddress || '';
 
-function login(req, res) {
-  const adminPassword = process.env.WEB_ADMIN_PASSWORD;
-  if (!adminPassword) {
-    res.status(500).json({ error: 'WEB_ADMIN_PASSWORD sozlanmagan (.env)' });
-    return;
-  }
+// Noma'lum loginda ham bir xil vaqt ketsin (login borligini vaqtdan bilib bo'lmasin)
+const DUMMY_HASH = hashPassword('dummy-password');
+const WRONG = 'Login yoki parol noto\'g\'ri';
+const TOO_MANY = "Juda ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring.";
+
+async function login(req, res) {
   const ip = clientIp(req);
   const locked = lockLeft(ip);
-  if (locked) {
-    res.status(429).json({ error: "Juda ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring.", retry_after: locked });
-    return;
+  if (locked) return res.status(429).json({ error: TOO_MANY, retry_after: locked });
+
+  const name = String(req.body?.login || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  let user = null;
+  let tv = 0;
+  try {
+    if (name === 'admin') {
+      const a = crypto.createHash('sha256').update(password).digest();
+      const b = crypto.createHash('sha256').update(process.env.WEB_ADMIN_PASSWORD || '').digest();
+      if (process.env.WEB_ADMIN_PASSWORD && crypto.timingSafeEqual(a, b)) { user = BACKUP_ADMIN; tv = backupTv(); }
+    } else {
+      const { rows: [row] } = name ? await pool.query(`${USER_SQL} WHERE lower(w.login) = $1`, [name]) : { rows: [] };
+      const ok = await verifyPassword(password, row ? row.password_hash : await DUMMY_HASH);
+      if (row && ok) {
+        if (!row.is_active || row.employee_active === false) {
+          fails.delete(ip);
+          return res.status(403).json({ error: "Bu login o'chirib qo'yilgan. Adminga murojaat qiling." });
+        }
+        user = sessionUser(row, row.token_version);
+        tv = row.token_version;
+      }
+    }
+  } catch (err) {
+    console.error('login xatosi:', err);
+    return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
   }
 
-  const provided = Buffer.from(String(req.body?.password || ''));
-  const expected = Buffer.from(adminPassword);
-  const providedHash = crypto.createHash('sha256').update(provided).digest();
-  const expectedHash = crypto.createHash('sha256').update(expected).digest();
-  const match = crypto.timingSafeEqual(providedHash, expectedHash);
-
-  if (!match) {
+  if (!user) {
     const left = recordFail(ip);
-    if (left <= 0) {
-      res.status(429).json({ error: "Juda ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring.", retry_after: lockLeft(ip) });
-      return;
-    }
-    res.status(401).json({ error: "Parol noto'g'ri", attempts_left: left });
-    return;
+    if (left <= 0) return res.status(429).json({ error: TOO_MANY, retry_after: lockLeft(ip) });
+    return res.status(401).json({ error: WRONG, attempts_left: left });
   }
   fails.delete(ip);
-
-  const token = issueToken();
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: req.secure || req.headers['x-forwarded-proto'] === 'https', // Railway HTTPS; localhost'da http
-    maxAge: SESSION_TTL_MS,
-  });
-  res.json({ ok: true, expires_in: SESSION_TTL_MS / 1000 });
+  if (user.id) await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
+  await audit.log(user, 'login', '');
+  setSession(req, res, user.id, tv);
+  res.json({ ok: true, user: publicUser(user) });
 }
+
+const publicUser = (u) => ({
+  id: u.id, login: u.login, full_name: u.full_name, employee_id: u.employee_id,
+  must_change_password: u.must_change_password, rights: u.rights,
+});
 
 function logout(req, res) {
   res.clearCookie(COOKIE_NAME);
   res.json({ ok: true });
 }
 
-module.exports = { requireAuth, login, logout, lockLeft, recordFail, MAX_FAILS, WINDOW_MS };
+module.exports = {
+  requireAuth, guard, login, logout, setSession, publicUser, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
+  lockLeft, recordFail, MAX_FAILS, WINDOW_MS,
+};

@@ -11,3 +11,30 @@ assert.strictEqual(lockLeft('b', t0 + 60e3), 0);                    // boshqa IP
 assert.strictEqual(lockLeft('a', t0 + WINDOW_MS), 0);               // oyna tugadi
 assert.strictEqual(recordFail('a', t0 + WINDOW_MS), MAX_FAILS - 1); // hisob yangidan
 console.log('test_login: OK');
+
+// Sessiya cookie'si: userId.tokenVersion.muddat.imzo (2026-12-07, shaxsiy loginlar)
+process.env.WEB_SESSION_SECRET = process.env.WEB_SESSION_SECRET || 'test-secret';
+const { issueToken, parseToken, sessionUser } = require('../src/auth');
+const now = Date.now();
+assert.deepStrictEqual(parseToken(issueToken(5, 2, now), now + 1000), { userId: 5, tv: 2 });
+assert.deepStrictEqual(parseToken(issueToken(0, 7, now), now), { userId: 0, tv: 7 });
+assert.strictEqual(parseToken(issueToken(5, 2, now), now + 13 * 3600e3), null);        // 12 soatdan keyin tugaydi
+const tok = issueToken(5, 2, now);
+assert.strictEqual(parseToken(tok.replace(/^5\./, '6.'), now), null);                  // boshqa user id — imzo buziladi
+assert.strictEqual(parseToken(tok.slice(0, -2) + (tok.endsWith('00') ? '11' : '00'), now), null);
+const oldExp = String(now + 3600e3);                                                   // eski umumiy-parol cookie'si
+assert.strictEqual(parseToken(`${oldExp}.${require('crypto').createHmac('sha256', process.env.WEB_SESSION_SECRET).update(oldExp).digest('hex')}`, now), null);
+for (const junk of [undefined, '', 'abc', 'a.b.c.d', '1.2.3.zz']) assert.strictEqual(parseToken(junk, now), null);
+
+const row = { id: 5, login: 'bahrom', full_name: 'Bahrom', employee_id: 12, employee_role: 'observer', employee_active: true,
+  is_active: true, token_version: 2, pages: ['orders'], actions: [], must_change_password: false };
+const u = sessionUser(row, 2);
+assert.strictEqual(u.login, 'bahrom');
+assert.deepStrictEqual(u.rights, { full: false, pages: ['orders'], actions: [] });
+assert.strictEqual(sessionUser(row, 1), null);                                         // "hamma qurilmadan chiqish" / parol almashgan
+assert.strictEqual(sessionUser({ ...row, is_active: false }, 2), null);                // login o'chirilgan
+assert.strictEqual(sessionUser({ ...row, employee_active: false }, 2), null);          // xodim ishdan bo'shatilgan
+assert.strictEqual(sessionUser(null, 2), null);
+assert.strictEqual(sessionUser({ ...row, employee_id: null, employee_role: null, employee_active: null }, 2).rights.full, false);
+assert.strictEqual(sessionUser({ ...row, employee_role: 'supervisor' }, 2).rights.full, true); // rahbar
+console.log('test_login sessiya: OK');

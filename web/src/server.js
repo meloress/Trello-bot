@@ -2,10 +2,11 @@ require('dotenv').config({ path: '../.env' });
 
 const path = require('path');
 const express = require('express');
-const { login, logout, requireAuth } = require('./auth');
+const { login, logout, requireAuth, guard, publicUser } = require('./auth');
 const employeesRouter = require('./routes/employees');
 const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
+const usersRouter = require('./routes/users');
 
 if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
   console.error(
@@ -21,7 +22,10 @@ app.use(express.json());
 
 app.post('/api/login', login);
 app.post('/api/logout', logout);
-app.get('/api/session', requireAuth, (req, res) => res.json({ ok: true }));
+app.get('/api/session', requireAuth, (req, res) => res.json({ ok: true, user: publicUser(req.user) }));
+// Bundan keyingi har /api yo'li: kirgan bo'lishi va ruxsati bo'lishi shart (access.js xaritasi; yo'q yo'l — rad)
+app.use('/api', requireAuth, guard);
+app.use('/api', usersRouter); // /api/me*, /api/users*, /api/audit
 app.use('/api/employees', employeesRouter);
 app.use('/api/a', analyticsRouter);
 app.use('/api/manage', manageRouter);

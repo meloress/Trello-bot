@@ -11,12 +11,12 @@
 const crypto = require('crypto');
 const express = require('express');
 const pool = require('../config/db');
-const { requireAuth } = require('../auth');
 const { getMemberId, TrelloLookupError } = require('../trello');
 const { validate, conflicts, editFields, DEPARTMENTS_SQL } = require('./employees');
 
+const audit = require('../audit');
+
 const router = express.Router();
-router.use(requireAuth);
 
 // Har bot: manzil (BOT_INTERNAL_URL kabi qo'lda yoki Railway'ning RAILWAY_SERVICE_*_URL'i) va kalit siri.
 // Trello bot — WEB_SESSION_SECRET; Vazifa/Checklist botlarida u yo'q, ularda DATABASE_URL (hamma servisda bir xil).
@@ -100,6 +100,7 @@ router.post('/employees/:id', async (req, res) => {
     const r = await bot('POST', `/employees/${cur.id}`, fields);
     if (r.status === 404 && fields.trello_username) return res.status(400).json({ error: 'Bunday Trello username topilmadi', field: 'trello_username' });
     if (r.status >= 300) return res.status(r.status).json({ error: r.data.error || `Bot xatosi (${r.status})` });
+    await audit.log(req.user, 'employee.edit', cur.full_name, fields);
     res.json({ ok: true, changed: Object.keys(fields) });
   } catch (err) {
     console.error('manage/update xatosi:', err);
@@ -111,19 +112,32 @@ router.post('/employees/:id', async (req, res) => {
 router.post('/employees/:id/active', async (req, res) => {
   if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active true yoki false bo\'lishi kerak' });
   const r = await bot('POST', `/employees/${id(req)}/active`, { active: req.body.active });
+  if (r.status < 300) {
+    const name = (await pool.query('SELECT full_name FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0]?.full_name;
+    await audit.log(req.user, req.body.active ? 'employee.return' : 'employee.fire', name || `#${id(req)}`);
+  }
   res.status(r.status).json(r.status >= 300 ? { error: r.data.error || `Bot xatosi (${r.status})` } : r.data);
 });
 
 // Jarimani bekor qilish — botning o'z Mini App handleri (kpi_logs o'chadi, oylik kuni qayta hisoblanadi, xodimga xabar).
 const CANCEL_ERRORS = { nothing_to_cancel: "Bu jarima allaqachon bekor qilingan yoki bekor qiladigan narsa yo'q", not_found: 'Jarima topilmadi' };
+// Jurnal uchun: kimning qaysi jarimasi (bekor qilishdan oldin o'qiladi)
+const PENALTY_WHAT = {
+  vazifa: `SELECT e.full_name || ' — «' || t.title || '» vazifasi' AS what FROM vazifa_penalties p
+           JOIN employees e ON e.id = p.employee_id JOIN vazifa_tasks t ON t.id = p.task_id WHERE p.id = $1`,
+  checklist: `SELECT e.full_name || ' — ' || to_char(d.day, 'DD.MM.YYYY') || ' checklisti' AS what FROM checklist_days d
+              JOIN employees e ON e.id = d.employee_id WHERE d.id = $1`,
+};
 function cancelRoute(target, path) {
   return async (req, res) => {
     const pid = Number(req.params.id);
     if (!Number.isInteger(pid) || pid <= 0) return res.status(400).json({ error: "Noto'g'ri id" });
+    const what = (await pool.query(PENALTY_WHAT[target], [pid]).catch(() => ({ rows: [] }))).rows[0]?.what || `#${pid}`;
     const r = await callBot(target, 'POST', path(pid));
     // Checklist bot 404'ni matn bilan qaytaradi (JSON emas) — shuning uchun status bo'yicha ham
     const known = CANCEL_ERRORS[r.data.error] || (r.status === 404 ? CANCEL_ERRORS.not_found : null);
     if (r.status >= 300) return res.status(r.status).json({ error: known || r.data.error || `Bot xatosi (${r.status})` });
+    await audit.log(req.user, 'penalty.cancel', what, { bot: target, id: pid });
     res.json({ ok: true });
   };
 }
