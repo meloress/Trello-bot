@@ -130,11 +130,15 @@ export const STAGE_STATUS = { active: 'Ishda', overdue: 'Kechikdi', stopped: "To
 
 /* ---------- CSV eksport (Excel ochadi: UTF-8 BOM + ;) ---------- */
 
+/** CSV katagi. "=..." kabi matn Excel'da formula bo'lib ishlamasin (karta/vazifa nomini har kim yozadi) — oldiga ' qo'yiladi; manfiy son tegilmaydi. */
+export function csvCell(v) {
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d ]*([.,]\d+)?$/.test(s)) s = `'${s}`;
+  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export function downloadCsv(filename, columns, rows) {
-  const cell = (v) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const cell = csvCell;
   const lines = [columns.map((c) => cell(c.label)).join(';')];
   for (const r of rows) lines.push(columns.map((c) => cell(c.csv ? c.csv(r) : r[c.key])).join(';'));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

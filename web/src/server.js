@@ -18,6 +18,24 @@ if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
 const app = express();
 const PORT = process.env.WEB_PORT || 3000;
 
+// Himoya sarlavhalari (2026-12-07 audit): begona sayt panelni ramkaga ololmaydi, faqat HTTPS,
+// skript faqat o'zimizdan (inline yo'q), shrift Google Fonts'dan. Panelga tashqi manba qo'shilsa — shu yerga ham.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '),
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set(SECURITY_HEADERS);
+  next();
+});
 app.use(express.json());
 
 app.post('/api/login', login);
