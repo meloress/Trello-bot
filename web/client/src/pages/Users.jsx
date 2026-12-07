@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, KeyRound, Pencil, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { ROLE, api, can, fmtAgo, fmtDt, getMe, useApi } from '../lib';
+import { Check, Copy, Eye, EyeOff, KeyRound, Pencil, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { ROLE, api, can, fmtAgo, fmtDt, getMe, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { Avatar, Field, Note } from './Employees';
@@ -22,6 +22,15 @@ const ACTION_SHORT = {
   'users.manage': 'Login ochadi',
 };
 const DAY = 86400e3;
+const LOGIN_RE = /^[a-z0-9._-]{3,32}$/; // server: access.normLogin
+
+/** Xabardagi "Ko'rasiz: ..." qatori; admin/rahbarga — yozilmaydi. */
+function seesText(r, catalog) {
+  if (r.full) return null;
+  const list = catalog.pages.filter((p) => r.pages.includes(p.id)).map((p) => p.label);
+  if (r.actions.includes('users.manage')) list.push('Panelga kirish', 'Kim nima qildi');
+  return list.join(', ') || null;
+}
 
 /** Login holati: off — kira olmaydi, waiting — hali o'z paroli bilan kirmagan, active — ishlayapti. */
 export function userState(u) {
@@ -101,55 +110,134 @@ export function RightsSummary({ rights, catalog }) {
   );
 }
 
+function Template({ t, active, onClick }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={cx('rounded-lg border px-3 py-2 text-left transition-colors',
+        active ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/50')}>
+      <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-ink">
+        {active && <Check size={14} className="text-brand" aria-hidden />}{t.label}
+      </span>
+      <span className="mt-0.5 block text-[12px] leading-snug text-soft">{t.hint}</span>
+    </button>
+  );
+}
+
+/** Ruxsat tanlash: shablonlar, sahifalar menyudagidek guruhlab, ishlar — sahifasi avtomatik belgilanadi. */
 function RightsPicker({ catalog, value, onChange }) {
   const me = getMe().rights;
   const has = (id) => me.full || me.pages.includes(id) || me.actions.includes(id); // o'zida yo'qni bera olmaydi
-  const toggle = (kind, id) => onChange({ ...value, [kind]: value[kind].includes(id) ? value[kind].filter((x) => x !== id) : [...value[kind], id] });
-  const template = (t) => onChange({ pages: t.pages.filter(has), actions: t.actions.filter(has) });
-  const box = (kind, item) => (
-    <label key={item.id} className={cx('flex items-start gap-2 text-[13.5px]', !has(item.id) && 'opacity-50')}>
-      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[rgb(var(--brand))]" checked={value[kind].includes(item.id)}
-        disabled={!has(item.id)} onChange={() => toggle(kind, item.id)} />
-      <span>{item.label}{!has(item.id) && <span className="block text-[12px] text-faint">sizda yo'q — bera olmaysiz</span>}</span>
+  const [notice, setNotice] = useState(null);
+  const label = (id) => catalog.pages.find((p) => p.id === id)?.label || id;
+  const same = (x, y) => x.length === y.length && x.every((i) => y.includes(i));
+
+  const togglePage = (id) => {
+    setNotice(null);
+    onChange({ ...value, pages: value.pages.includes(id) ? value.pages.filter((x) => x !== id) : [...value.pages, id] });
+  };
+  const toggleAction = (a) => {
+    if (value.actions.includes(a.id)) { setNotice(null); return onChange({ ...value, actions: value.actions.filter((x) => x !== a.id) }); }
+    const r = withNeededPages({ ...value, actions: [...value.actions, a.id] }, a, has);
+    setNotice(r.added ? `«${label(r.added)}» sahifasi ham belgilandi — bu tugma o'sha yerda.` : null);
+    return onChange(r.value);
+  };
+  const toggleGroup = (ids, on) => {
+    setNotice(null);
+    const mine = ids.filter(has);
+    onChange({ ...value, pages: on ? [...new Set([...value.pages, ...mine])] : value.pages.filter((x) => !mine.includes(x)) });
+  };
+  const template = (t) => { setNotice(null); onChange({ pages: t.pages.filter(has), actions: t.actions.filter(has) }); };
+
+  const row = (item, checked, onToggle, warn) => (
+    <label key={item.id} className={cx('flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-sunken', !has(item.id) && 'cursor-not-allowed opacity-50')}>
+      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--brand))]" checked={checked}
+        disabled={!has(item.id)} onChange={onToggle} />
+      <span className="min-w-0">
+        <span className="block text-[13.5px] text-ink">{item.label}</span>
+        <span className="block text-[12px] leading-snug text-faint">{has(item.id) ? item.hint : "Sizda bu ruxsat yo'q — bera olmaysiz"}</span>
+        {warn && <span className="mt-0.5 block text-[12px] text-warn">{warn}</span>}
+      </span>
     </label>
   );
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] text-soft">Tez tanlash:</span>
-        {Object.entries(catalog.templates).map(([k, t]) => (
-          <Button key={k} type="button" className="px-2.5 py-1 text-[12.5px]" onClick={() => template(t)}>{t.label}</Button>
-        ))}
+    <div className="space-y-5">
+      <div>
+        <p className="mb-2 text-[13px] font-medium text-soft">Tez tanlash</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {Object.entries(catalog.templates).map(([k, t]) => (
+            <Template key={k} t={t} onClick={() => template(t)}
+              active={same(value.pages, t.pages.filter(has)) && same(value.actions, t.actions.filter(has))} />
+          ))}
+        </div>
+        <p className="mt-1.5 text-[12px] text-faint">Shablonni bosgandan keyin pastda istalganini qo'shib-olib tashlash mumkin.</p>
       </div>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <fieldset>
-          <legend className="mb-2 text-[13px] font-medium text-soft">Qaysi sahifalarni ko'radi</legend>
-          <div className="space-y-2">{catalog.pages.map((p) => box('pages', p))}</div>
-        </fieldset>
-        <fieldset>
-          <legend className="mb-2 text-[13px] font-medium text-soft">Nima qila oladi</legend>
-          <div className="space-y-2">{catalog.actions.map((a) => box('actions', a))}</div>
-          {!value.actions.length && <p className="mt-2 text-[12px] text-faint">Hech biri belgilanmasa — faqat ko'radi, hech narsani o'zgartirmaydi.</p>}
-        </fieldset>
+
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        {PAGE_GROUPS.map((g) => {
+          const mine = g.ids.filter(has);
+          const all = mine.length > 0 && mine.every((id) => value.pages.includes(id));
+          return (
+            <fieldset key={g.label}>
+              <div className="mb-1 flex items-baseline justify-between gap-2 px-2">
+                <legend className="text-[13px] font-medium text-soft">{g.label}</legend>
+                {mine.length > 0 && (
+                  <button type="button" onClick={() => toggleGroup(g.ids, !all)} className="text-[12px] font-medium text-brand hover:underline">
+                    {all ? 'Hammasini olib tashlash' : 'Hammasini belgilash'}
+                  </button>
+                )}
+              </div>
+              {g.ids.map((id) => catalog.pages.find((p) => p.id === id)).filter(Boolean)
+                .map((p) => row(p, value.pages.includes(p.id), () => togglePage(p.id)))}
+            </fieldset>
+          );
+        })}
       </div>
+
+      <fieldset>
+        <legend className="mb-1 px-2 text-[13px] font-medium text-soft">Nima qila oladi</legend>
+        <div className="grid gap-x-5 sm:grid-cols-2">
+          {catalog.actions.map((a) => row(a, value.actions.includes(a.id), () => toggleAction(a),
+            pagesMissing(value, a) ? `${a.needs.map(label).join(' yoki ')} sahifasi yopiq — bu tugma ko'rinmaydi` : null))}
+        </div>
+        <p className="mt-1 px-2 text-[12px] text-faint">Hech biri belgilanmasa — faqat ko'radi, hech narsani o'zgartirmaydi.</p>
+      </fieldset>
+
+      {notice && <p className="flex items-start gap-2 text-[12.5px] text-brand" role="status"><Check size={14} className="mt-px shrink-0" aria-hidden />{notice}</p>}
     </div>
   );
 }
 
-function Credentials({ login, password }) {
+/** Tayyor xabar: o'qib tekshiriladi va bir bosishda nusxa olinadi (Telegramga yuborish uchun). */
+function Credentials({ text }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard?.writeText(`Panel: ${window.location.origin}\nLogin: ${login}\nParol: ${password}`).then(() => setCopied(true)).catch(() => {});
+  const pre = useRef(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch { // clipboard yo'q (eski brauzer) — matnni belgilab, eski usulda
+      const r = document.createRange();
+      r.selectNodeContents(pre.current);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      if (!document.execCommand('copy')) return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   };
   return (
-    <div className="rounded-lg border border-line p-4">
-      <p className="text-[13.5px] font-semibold text-ink">Shu ikkisini xodimga bering</p>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[14px]">
-        <dt className="text-soft">Login</dt><dd className="font-medium text-ink">{login}</dd>
-        <dt className="text-soft">Parol</dt><dd className="font-medium text-ink">{password}</dd>
-      </dl>
-      <p className="mt-2 text-[12.5px] text-faint">Birinchi kirishda u parolni o'zinikiga almashtiradi — bu parol keyin ishlamaydi.</p>
-      <Button type="button" className="mt-3" onClick={copy}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? 'Nusxa olindi' : 'Nusxa olish'}</Button>
+    <div className="rounded-lg border border-line">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <p className="text-[13.5px] font-semibold text-ink">Shu xabarni Telegramda yuboring</p>
+        <Button type="button" variant={copied ? undefined : 'primary'} onClick={copy}>
+          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? 'Nusxa olindi' : 'Nusxa olish'}
+        </Button>
+      </div>
+      <pre ref={pre} className="whitespace-pre-wrap break-words bg-sunken px-4 py-3 font-sans text-[13.5px] leading-relaxed text-ink">{text}</pre>
+      <p className="px-4 py-2.5 text-[12.5px] text-faint">
+        Parol faqat hozir ko'rinadi — oyna yopilgach uni qayta ko'rib bo'lmaydi. Unutib qo'ysa, «Parolni tiklash» bilan yangisini berasiz.
+      </p>
     </div>
   );
 }
@@ -221,7 +309,9 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
     : { employee_id: preset ? String(preset) : '', full_name: '', login: '', password: makePassword(), pages: [], actions: [] }));
   const [error, setError] = useState(null); // { message, field }
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(null); // { login, password, text }
+  const [done, setDone] = useState(null); // { title, message }
+  const [showPw, setShowPw] = useState(true);
+  const [ownLogin, setOwnLogin] = useState(false); // login qo'lda yozilgan — ismdan taklif qilinmaydi
   const [reset, setReset] = useState(null); // tiklanayotgan parol
   const [confirmOff, setConfirmOff] = useState(false);
   const [tick, setTick] = useState(0); // tarixni qayta yuklash
@@ -245,17 +335,35 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
   };
   const saved = () => { onSaved(); setTick((t) => t + 1); };
 
+  const origin = window.location.origin;
+  const empty = (v) => !full && !v.pages.length && !v.actions.includes('users.manage');
+  // Serverga bormasdan ko'rinadigan xatolar — maydon yonida chiqadi
+  const check = () => {
+    if (!f.employee_id && f.full_name.trim().length < 2) return { message: 'Ismni yozing', field: 'full_name' };
+    const login = f.login.trim().toLowerCase();
+    if (!LOGIN_RE.test(login) || login === 'admin') return { message: "Login 3–32 ta lotin harfi yoki raqam bo'lsin (. _ - ham mumkin), \"admin\" bo'lmasin", field: 'login' };
+    if (f.password.length < 8) return { message: "Parol kamida 8 ta belgi bo'lsin", field: 'password' };
+    if (empty(f)) return { message: 'Kamida bitta sahifa belgilang' };
+    return null;
+  };
   const create = (e) => {
     e.preventDefault();
-    run(async () => {
+    const bad = check();
+    if (bad) return setError(bad);
+    return run(async () => {
       await api('/api/users', { method: 'POST', body: JSON.stringify({ ...f, employee_id: f.employee_id || null }) });
-      setDone({ login: f.login.trim().toLowerCase(), password: f.password, text: `${emp?.full_name || f.full_name} uchun login ochildi` });
+      const name = emp?.full_name || f.full_name.trim();
+      setDone({
+        title: `${name} uchun login ochildi`,
+        message: loginMessage({ name, login: f.login.trim().toLowerCase(), password: f.password, origin, pages: seesText({ full, ...f }, catalog) }),
+      });
       onSaved();
     });
   };
   const saveRights = (e) => {
     e.preventDefault();
-    run(async () => {
+    if (empty(f)) return setError({ message: "Hech narsa belgilanmagan. Kirmasin desangiz — «Loginni o'chirish»ni bosing." });
+    return run(async () => {
       await api(`/api/users/${user.id}`, { method: 'POST', body: JSON.stringify({ pages: f.pages, actions: f.actions }) });
       saved();
       setMode('view');
@@ -268,14 +376,14 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
   });
   const resetPassword = () => run(async () => {
     await api(`/api/users/${user.id}/password`, { method: 'POST', body: JSON.stringify({ password: reset }) });
-    setDone({ login: user.login, password: reset, text: `${user.full_name} uchun yangi parol` });
+    setDone({ title: `${user.full_name} uchun yangi parol`, message: loginMessage({ name: user.full_name, login: user.login, password: reset, origin, reset: true }) });
     setReset(null);
     saved();
   });
 
   const pick = (id) => {
     const e = catalog.employees.find((x) => String(x.id) === id);
-    set({ employee_id: id, login: f.login || (e ? suggestLogin(e.full_name) : '') });
+    set({ employee_id: id, login: ownLogin ? f.login : suggestLogin(e?.full_name || f.full_name) });
   };
   // Admin/rahbarga login faqat to'liq huquqli ochadi (server: canManage)
   const free = catalog.employees.filter((e) => !e.has_login && (me.rights.full || !FULL_ROLES.includes(e.role)));
@@ -315,8 +423,8 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
 
       {done ? (
         <div className="space-y-4 px-5 py-5">
-          <p className="flex items-center gap-2 text-[15px] font-semibold"><Check size={18} className="text-good" aria-hidden /> {done.text}</p>
-          <Credentials login={done.login} password={done.password} />
+          <p className="flex items-center gap-2 text-[15px] font-semibold"><Check size={18} className="text-good" aria-hidden /> {done.title}</p>
+          <Credentials text={done.message} />
           <div className="flex justify-end gap-2">
             {editing && <Button onClick={() => setDone(null)}>Kartaga qaytish</Button>}
             <Button variant="primary" onClick={close}>Tayyor</Button>
@@ -398,19 +506,26 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
               </Field>
               {!f.employee_id && (
                 <Field label="Ism" error={err('full_name')}>
-                  <input value={f.full_name} onChange={(e) => set({ full_name: e.target.value, login: f.login || '' })}
-                    onBlur={() => !f.login && set({ login: suggestLogin(f.full_name) })} className={inputCls(err('full_name'))} />
+                  <input value={f.full_name} className={inputCls(err('full_name'))}
+                    onChange={(e) => set({ full_name: e.target.value, login: ownLogin ? f.login : suggestLogin(e.target.value) })} />
                 </Field>
               )}
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <Field label="Login" error={err('login')} hint="Lotin harflari, raqam, nuqta. Masalan: aziz.karimov">
-                  <input value={f.login} autoCapitalize="none" spellCheck={false} onChange={(e) => set({ login: e.target.value })} className={inputCls(err('login'))} />
+                  <input value={f.login} autoCapitalize="none" spellCheck={false} onChange={(e) => { setOwnLogin(e.target.value !== ''); set({ login: e.target.value }); }} className={inputCls(err('login'))} />
                 </Field>
                 <Field label="Boshlang'ich parol" error={err('password')} hint="Birinchi kirishda o'zi almashtiradi">
                   <div className="flex gap-2">
-                    <input value={f.password} spellCheck={false} onChange={(e) => set({ password: e.target.value })} className={inputCls(err('password'))} />
-                    <Button type="button" className="mt-1.5 shrink-0" onClick={() => set({ password: makePassword() })} title="Boshqa parol">
-                      <KeyRound size={14} aria-hidden /><span className="sr-only">Boshqa parol</span>
+                    <div className="relative min-w-0 flex-1">
+                      <input type={showPw ? 'text' : 'password'} value={f.password} spellCheck={false} autoComplete="off"
+                        onChange={(e) => set({ password: e.target.value })} className={cx(inputCls(err('password')), 'pr-10 font-medium tracking-wide')} />
+                      <button type="button" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Parolni yashirish' : "Parolni ko'rsatish"}
+                        className="absolute right-1.5 top-[calc(50%+3px)] -translate-y-1/2 rounded-md p-1.5 text-soft hover:bg-panel hover:text-ink">
+                        {showPw ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+                      </button>
+                    </div>
+                    <Button type="button" className="mt-1.5 shrink-0" onClick={() => set({ password: makePassword() })} title="Boshqa parol yaratish">
+                      <KeyRound size={14} aria-hidden /><span className="sr-only">Boshqa parol yaratish</span>
                     </Button>
                   </div>
                 </Field>

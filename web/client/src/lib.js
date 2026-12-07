@@ -179,3 +179,32 @@ export function useRoute() {
 export const go = (path) => {
   window.location.hash = `#/${path}`;
 };
+
+/**
+ * Login oynasi: ish (action) belgilanganda u qilinadigan sahifa ham kerak. Birortasi belgilanmagan bo'lsa,
+ * bera oladiganlaridan birinchisini qo'shadi. -> { value, added: sahifa id | null }
+ */
+export function withNeededPages(value, action, allowed = () => true) {
+  const needs = action.needs || [];
+  const can = needs.filter(allowed);
+  if (!needs.length || needs.some((p) => value.pages.includes(p)) || !can.length) return { value, added: null };
+  return { value: { ...value, pages: [...value.pages, can[0]] }, added: can[0] };
+}
+/** Ish belgilangan, lekin sahifasi yopiq — tugma hech qayerda ko'rinmaydi. */
+export const pagesMissing = (value, action) => Boolean(action.needs?.length) && value.actions.includes(action.id)
+  && !action.needs.some((p) => value.pages.includes(p));
+
+/** Telegramda yuborishga tayyor matn: yangi login yoki tiklangan parol. */
+export function loginMessage({ name, login, password, origin, pages, reset }) {
+  return [
+    `Assalomu alaykum, ${name}!`,
+    reset ? 'Melores panelidagi parolingiz yangilandi.' : 'Sizga Melores boshqaruv paneliga kirish ochildi.',
+    '',
+    `Panel: ${origin}`,
+    `Login: ${login}`,
+    `Parol: ${password}`,
+    '',
+    ...(pages ? [`Ko'rasiz: ${pages}`, ''] : []),
+    "Kirganingizda o'zingizga yangi parol qo'yasiz — bu parol keyin ishlamaydi.",
+  ].join('\n');
+}

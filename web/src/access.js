@@ -8,27 +8,31 @@ const { promisify } = require('util');
 
 const scrypt = promisify(crypto.scrypt);
 
-// Panel sahifalari — id'lar client/src/main.jsx'dagi menyu bilan bir xil
+// Panel sahifalari — id'lar client/src/main.jsx'dagi menyu bilan bir xil; hint — login oynasida bir qatorli izoh
 const PAGES = [
-  { id: 'overview', label: 'Umumiy holat' },
-  { id: 'orders', label: 'Zakaz bosqichlari' },
-  { id: 'departments', label: "Bo'limlar" },
-  { id: 'packing', label: 'Upakovka' },
-  { id: 'claims', label: "Montaj da'volari" },
-  { id: 'employees', label: 'Xodimlar' },
-  { id: 'tasks', label: 'Vazifalar' },
-  { id: 'checklist', label: 'Checklist' },
+  { id: 'overview', label: 'Umumiy holat', hint: 'Bosh ekran: zakazlar qayerda, kim kechikyapti' },
+  { id: 'orders', label: 'Zakaz bosqichlari', hint: 'Har bir zakaz bosqichma-bosqich: reja va aslida' },
+  { id: 'departments', label: "Bo'limlar", hint: "Har bir bo'limda kim ishlaydi, qancha ish ochiq" },
+  { id: 'packing', label: 'Upakovka', hint: 'Korpus upakovkasi: nechta detal skanerlandi, nechtasi qoldi' },
+  { id: 'claims', label: "Montaj da'volari", hint: "Montajchilar yozgan da'volar va kim aybdor" },
+  { id: 'employees', label: 'Xodimlar', hint: 'Har bir xodimning bali, ishlari va kechikishlari' },
+  { id: 'tasks', label: 'Vazifalar', hint: 'Vazifa botidagi topshiriqlar va ularning jarimalari' },
+  { id: 'checklist', label: 'Checklist', hint: 'Kunlik savollarga javoblar va jarimalar' },
 ];
+// needs — bu ish qaysi sahifada qilinadi (biri yetadi); belgilanganda o'sha sahifa ham avtomatik belgilanadi
 const ACTIONS = [
-  { id: 'employee.add', label: "Yangi xodim qo'sha oladi" },
-  { id: 'employee.edit', label: "Xodimni o'zgartira va ishdan bo'shata oladi" },
-  { id: 'penalty.cancel', label: 'Jarimani bekor qila oladi' },
-  { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi" },
+  { id: 'employee.add', label: "Yangi xodim qo'sha oladi", hint: "Xodimlar sahifasida «Xodim qo'shish» tugmasi chiqadi", needs: ['employees'] },
+  { id: 'employee.edit', label: "Xodimni o'zgartira va ishdan bo'shata oladi", hint: "Telefon, bo'lim, Trello'ni o'zgartiradi, ishdan bo'shatadi", needs: ['employees'] },
+  { id: 'penalty.cancel', label: 'Jarimani bekor qila oladi', hint: 'Vazifa va checklist jarimasini bekor qiladi', needs: ['tasks', 'checklist', 'employees'] },
+  { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi", hint: "«Panelga kirish» va «Kim nima qildi» sahifalari ochiladi", needs: [] },
 ];
 const ALL_PAGES = PAGES.map((p) => p.id);
+// Tez tanlash. users.manage hech qaysi shablonda yo'q — uni faqat ataylab, qo'lda beriladi.
 const TEMPLATES = {
-  viewer: { label: "Faqat ko'radi", pages: ALL_PAGES, actions: [] },
-  editor: { label: "Ko'radi va o'zgartiradi", pages: ALL_PAGES, actions: ['employee.add', 'employee.edit', 'penalty.cancel'] },
+  viewer: { label: 'Kuzatuvchi', hint: "Hamma sahifani ko'radi, hech narsani o'zgartirmaydi", pages: ALL_PAGES, actions: [] },
+  accountant: { label: 'Buxgalter', hint: 'Xodimlar bali, vazifa va checklist jarimalari', pages: ['employees', 'tasks', 'checklist'], actions: [] },
+  head: { label: "Bo'lim boshlig'i", hint: "Hamma sahifa, xodim qo'shadi va o'zgartiradi, jarimani bekor qiladi",
+    pages: ALL_PAGES, actions: ['employee.add', 'employee.edit', 'penalty.cancel'] },
 };
 const FULL_ROLES = ['admin', 'supervisor']; // admin va rahbar
 

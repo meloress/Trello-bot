@@ -24,7 +24,17 @@ const {
     assert(t.actions.every((a) => ACTIONS.some((x) => x.id === a)));
   }
   assert.deepStrictEqual(TEMPLATES.viewer.actions, []);
-  assert(!TEMPLATES.editor.actions.includes('users.manage'));
+  for (const [k, t] of Object.entries(TEMPLATES)) {
+    assert(t.label && t.hint, k);
+    assert(!t.actions.includes('users.manage'), k); // login ochish huquqi faqat qo'lda
+    for (const a of t.actions) { // shablondagi har bir ish o'z sahifasi bilan keladi
+      const { needs } = ACTIONS.find((x) => x.id === a);
+      assert(!needs.length || needs.some((p) => t.pages.includes(p)), `${k}: ${a}`);
+    }
+  }
+  assert.deepStrictEqual(Object.keys(TEMPLATES), ['viewer', 'accountant', 'head']);
+  for (const x of [...PAGES, ...ACTIONS]) assert(x.hint, x.id);
+  for (const a of ACTIONS) assert(a.needs.every((p) => PAGES.some((x) => x.id === p)), a.id);
 
   // Yo'l -> ruxsat
   assert.deepStrictEqual(rightFor('GET', '/api/a/overview'), ['overview']);
