@@ -3,8 +3,10 @@
  * (bot/miniapp/internal.py) orqali admin Mini App'ining o'sha handlerlari ishlaydi, shunda
  * brigada bog'lanishlari (`sync_brigade_links`) botning o'zida hisoblanadi.
  *
- * Bot manzili: BOT_INTERNAL_URL, bo'lmasa Railway'ning RAILWAY_SERVICE_TRELLO_BOT_URL. Lokalda ikkalasi
- * ham yo'q — amallar 503 (lokal QA prod botga yozib qo'ymasin). Kalit: HMAC(WEB_SESSION_SECRET).
+ * Vazifa va Checklist botlarida ham shu yo'l (`/api/internal/*` — o'z `webapp.py`sida): jarimani bekor qilish.
+ *
+ * Manzil va kalit — BOTS jadvalida. Lokalda RAILWAY_SERVICE_*_URL yo'q — amallar 503 (lokal QA prod botga
+ * yozib qo'ymasin).
  */
 const crypto = require('crypto');
 const express = require('express');
@@ -16,16 +18,25 @@ const { validate, conflicts, editFields, DEPARTMENTS_SQL } = require('./employee
 const router = express.Router();
 router.use(requireAuth);
 
-function botUrl() {
-  if (process.env.BOT_INTERNAL_URL) return process.env.BOT_INTERNAL_URL.replace(/\/$/, '');
-  if (process.env.RAILWAY_SERVICE_TRELLO_BOT_URL) return `https://${process.env.RAILWAY_SERVICE_TRELLO_BOT_URL}`;
+// Har bot: manzil (BOT_INTERNAL_URL kabi qo'lda yoki Railway'ning RAILWAY_SERVICE_*_URL'i) va kalit siri.
+// Trello bot — WEB_SESSION_SECRET; Vazifa/Checklist botlarida u yo'q, ularda DATABASE_URL (hamma servisda bir xil).
+const BOTS = {
+  trello: { url: 'BOT_INTERNAL_URL', railway: 'RAILWAY_SERVICE_TRELLO_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Trello bot' },
+  vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'DATABASE_URL', name: 'Vazifa bot' },
+  checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'DATABASE_URL', name: 'Checklist bot' },
+};
+
+function botUrl(b) {
+  if (process.env[b.url]) return process.env[b.url].replace(/\/$/, '');
+  if (process.env[b.railway]) return `https://${process.env[b.railway]}`;
   return null;
 }
 
-async function bot(method, path, body) {
-  const base = botUrl();
-  if (!base) return { status: 503, data: { error: 'Bot bilan aloqa sozlanmagan (BOT_INTERNAL_URL)' } };
-  const key = crypto.createHmac('sha256', process.env.WEB_SESSION_SECRET).update('melores-internal-api').digest('hex');
+async function callBot(target, method, path, body) {
+  const b = BOTS[target];
+  const base = botUrl(b);
+  if (!base) return { status: 503, data: { error: `${b.name} bilan aloqa sozlanmagan (${b.url})` } };
+  const key = crypto.createHmac('sha256', process.env[b.secret] || '').update('melores-internal-api').digest('hex');
   try {
     const res = await fetch(`${base}/api/internal${path}`, {
       method,
@@ -35,10 +46,11 @@ async function bot(method, path, body) {
     });
     return { status: res.status, data: await res.json().catch(() => ({})) };
   } catch (err) {
-    console.error('bot internal xatosi:', err.message);
-    return { status: 502, data: { error: "Trello bot javob bermadi. Birozdan keyin qayta urinib ko'ring." } };
+    console.error(`${target} internal xatosi:`, err.message);
+    return { status: 502, data: { error: `${b.name} javob bermadi. Birozdan keyin qayta urinib ko'ring.` } };
   }
 }
+const bot = (method, path, body) => callBot('trello', method, path, body);
 
 const CURRENT_SQL = `
   SELECT e.id, e.full_name, e.phone_number, e.role, e.department_id, d.name AS department, d.module,
@@ -101,5 +113,19 @@ router.post('/employees/:id/active', async (req, res) => {
   const r = await bot('POST', `/employees/${id(req)}/active`, { active: req.body.active });
   res.status(r.status).json(r.status >= 300 ? { error: r.data.error || `Bot xatosi (${r.status})` } : r.data);
 });
+
+// Jarimani bekor qilish — botning o'z Mini App handleri (kpi_logs o'chadi, oylik kuni qayta hisoblanadi, xodimga xabar).
+const CANCEL_ERRORS = { nothing_to_cancel: "Bu jarima allaqachon bekor qilingan yoki bekor qiladigan narsa yo'q", not_found: 'Jarima topilmadi' };
+function cancelRoute(target, path) {
+  return async (req, res) => {
+    const pid = Number(req.params.id);
+    if (!Number.isInteger(pid) || pid <= 0) return res.status(400).json({ error: "Noto'g'ri id" });
+    const r = await callBot(target, 'POST', path(pid));
+    if (r.status >= 300) return res.status(r.status).json({ error: CANCEL_ERRORS[r.data.error] || r.data.error || `Bot xatosi (${r.status})` });
+    res.json({ ok: true });
+  };
+}
+router.post('/vazifa/penalties/:id/cancel', cancelRoute('vazifa', (pid) => `/penalties/${pid}/cancel`));
+router.post('/checklist/days/:id/cancel', cancelRoute('checklist', (pid) => `/days/${pid}/cancel-penalty`));
 
 module.exports = router;

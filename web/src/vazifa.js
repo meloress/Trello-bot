@@ -43,7 +43,7 @@ function liveTask(t, now, reviewHours) {
 /**
  * tasks: [{ id, title, status, deadline, created_at, closed_at, creator_id, creator, department,
  *           in_period, review_since, assignees: [{ employee_id, name, refused_at, removed_at }],
- *           penalties: [{ employee_id, name, ball, amount, hours, cancelled }] }]
+ *           penalties: [{ id, employee_id, name, ball, amount, hours, cancelled }] }]
  * Kechikish soati bekor qilingan jarimada ham sanaladi (bot ham shunday); ball/summa — faqat bekor qilinmagan.
  * range: { from, to } (Toshkent kunlari). Qaytaradi: tasks (jonli maydonlar bilan) + yig'indilar.
  */

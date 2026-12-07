@@ -330,8 +330,8 @@ export default function EmployeeDetail({ period, param }) {
         />
       </Card>}
 
-      <AnswersDialog person={answers} period={period} onClose={() => setAnswers(null)} />
-      <TaskDialog task={task} onClose={() => setTask(null)} />
+      <AnswersDialog person={answers} period={period} onClose={() => setAnswers(null)} onChanged={reload} />
+      <TaskDialog task={task} onClose={() => setTask(null)} onChanged={reload} />
     </div>
   );
 }

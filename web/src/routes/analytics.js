@@ -513,7 +513,7 @@ const VAZIFA_TASKS = `
                      'accepted_at', a.accepted_at, 'refused_at', a.refused_at, 'refuse_reason', a.refuse_reason,
                      'removed_at', a.removed_at) ORDER BY a.assigned_at)
                    FROM vazifa_assignees a JOIN employees e ON e.id = a.employee_id WHERE a.task_id = v.id), '[]') AS assignees,
-         coalesce((SELECT json_agg(json_build_object('employee_id', p.employee_id, 'name', e.full_name, 'ball', p.score::float8,
+         coalesce((SELECT json_agg(json_build_object('id', p.id, 'employee_id', p.employee_id, 'name', e.full_name, 'ball', p.score::float8,
                      'amount', p.amount, 'hours', p.hours, 'cancelled', p.cancelled_at IS NOT NULL))
                    FROM vazifa_penalties p JOIN employees e ON e.id = p.employee_id WHERE p.task_id = v.id), '[]') AS penalties
   FROM vazifa_tasks v JOIN employees c ON c.id = v.creator_id LEFT JOIN departments d ON d.id = v.department_id
@@ -560,7 +560,7 @@ router.get('/vazifa/:id', async (req, res) => {
 });
 
 const CL_DAYS = `
-  SELECT cd.employee_id, to_char(cd.day, 'YYYY-MM-DD') AS day, cd.delivered_at, cd.blocked_at, cd.closed_at,
+  SELECT cd.id, cd.employee_id, to_char(cd.day, 'YYYY-MM-DD') AS day, cd.delivered_at, cd.blocked_at, cd.closed_at,
          cd.asked, cd.answered, cd.penalty::float8 AS penalty, cd.cancelled_at IS NOT NULL AS cancelled
   FROM checklist_days cd WHERE cd.day BETWEEN $1::date AND $2::date`;
 

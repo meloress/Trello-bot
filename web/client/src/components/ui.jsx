@@ -4,7 +4,7 @@ export const cx = (...a) => a.filter(Boolean).join(' ');
 
 export function Card({ title, hint, actions, children, className, pad = true }) {
   return (
-    <section className={cx('rounded-card border border-line bg-panel', className)}>
+    <section className={cx('min-w-0 rounded-card border border-line bg-panel', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
           <div>

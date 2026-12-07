@@ -23,7 +23,7 @@ function dayState(d) {
 
 /**
  * data: { employees: [{ id, full_name, role, trello_employee_id, has_telegram, started, is_active }],
- *         days: [{ employee_id, day, delivered_at, blocked_at, closed_at, asked, answered, penalty, cancelled }],
+ *         days: [{ id, employee_id, day, delivered_at, blocked_at, closed_at, asked, answered, penalty, cancelled }],
  *         questions: [{ id, employee_id, text, day, until_day, points, is_active }],
  *         answers: [{ employee_id, question_id, day, answered_at }] }
  * range: { from, to } (YYYY-MM-DD).
@@ -53,7 +53,7 @@ function summarizeChecklist({ employees, days, questions = [], answers = [] }, r
     }
     const p = people.get(d.employee_id);
     const state = dayState(d);
-    p.cells[d.day] = { state, asked: d.asked, answered: d.answered, closed_at: d.closed_at };
+    p.cells[d.day] = { state, asked: d.asked, answered: d.answered, closed_at: d.closed_at, day_id: d.id, penalty: d.penalty, cancelled: !!d.cancelled };
     if (state === 'undelivered') { p.undelivered_days += 1; continue; }
     if (state === 'open') continue;
     p.days += 1;

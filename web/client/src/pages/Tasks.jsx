@@ -4,6 +4,7 @@ import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAx
 import { VAZIFA_STATUS, api, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
+import CancelPenalty from '../components/CancelPenalty';
 import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
 
@@ -143,7 +144,7 @@ function Flow({ daily, range }) {
 }
 
 /** Bitta vazifa: ijrochilar, jarima va to'liq tarix (kim, qachon, nima qildi). */
-export function TaskDialog({ task, onClose }) {
+export function TaskDialog({ task, onClose, onChanged }) {
   const ref = useRef(null);
   const [events, setEvents] = useState(null);
   useEffect(() => {
@@ -201,6 +202,25 @@ export function TaskDialog({ task, onClose }) {
             )}
           </div>
         </dl>
+        {task.penalties.some((p) => p.ball < 0 || p.amount > 0) && (
+          <>
+            <h3 className="mb-2 mt-5 text-[14px] font-semibold">Jarimalar</h3>
+            <ul className="divide-y divide-line rounded-lg border border-line">
+              {task.penalties.filter((p) => p.ball < 0 || p.amount > 0).map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-[13px]">
+                  <Avatar name={p.name} size={22} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cx('font-medium', p.cancelled && 'text-faint line-through')}>{p.name}</span>
+                    <span className={cx('ml-2', p.cancelled ? 'text-faint line-through' : 'text-bad')}>{fmtBall(p.ball)}{p.amount ? ` · ${fmtSum(p.amount)}` : ''}</span>
+                    {p.hours > 0 && <span className="ml-2 text-[12px] text-faint">{fmtHours(p.hours)} kech</span>}
+                  </span>
+                  {p.cancelled ? <span className="text-[12.5px] text-faint">bekor qilingan</span>
+                    : <CancelPenalty url={`/api/manage/vazifa/penalties/${p.id}/cancel`} what={`${p.name}ning jarimasi`} onDone={onChanged} />}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3 className="mb-2 mt-5 text-[14px] font-semibold">Tarix</h3>
         {events === null ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : events.length ? (
           <ol className="relative space-y-3 border-l border-line pl-4">
@@ -209,7 +229,7 @@ export function TaskDialog({ task, onClose }) {
                 <span className={cx('absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-panel',
                   e.kind === 'overdue' || e.kind === 'refused' ? 'bg-bad' : e.kind === 'done' ? 'bg-good' : 'bg-faint')} aria-hidden />
                 <p className="text-[13.5px] text-ink">{EVENT[e.kind] || e.kind}{detail(e) ? <span className="text-soft"> · {detail(e)}</span> : ''}</p>
-                <p className="text-[12px] text-faint">{fmtDt(e.at)} · {e.actor || 'tizim'}</p>
+                <p className="text-[12px] text-faint">{fmtDt(e.at)} · {e.actor || e.data?.by || 'tizim'}</p>
               </li>
             ))}
           </ol>
@@ -346,7 +366,7 @@ export default function Tasks({ period }) {
         Hisob Vazifa botining o'zinikidek: yopilgan vazifa "kech" — bot unga kechikish soati yozgan bo'lsa (faqat ishlayotgan vaqt sanaladi,
         tekshiruvda yotgan vaqt emas). "Muddati o'tgan" — hali bajarilayotgan va muddati o'tgan vazifa. Jarima — bekor qilinmaganlari.
       </p>
-      <TaskDialog task={picked} onClose={() => setPicked(null)} />
+      <TaskDialog task={picked} onClose={() => setPicked(null)} onChanged={reload} />
     </div>
   );
 }

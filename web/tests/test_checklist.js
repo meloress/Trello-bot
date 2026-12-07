@@ -15,7 +15,7 @@ const employees = [
 ];
 const days = [
   D(1, '2026-12-01', 2, 2),
-  D(1, '2026-12-02', 2, 1),
+  D(1, '2026-12-02', 2, 1, { id: 77 }),
   D(1, '2026-12-03', 2, 0, { cancelled: true }),         // jarima bekor qilingan
   D(2, '2026-12-01', 2, 0, { delivered_at: null, blocked_at: at('2026-12-01', '19:00') }), // bloklagan — hisobga kiradi
   D(2, '2026-12-02', 2, 2),
@@ -44,7 +44,8 @@ assert.deepStrictEqual(
 const ali = s.people.find((p) => p.name === 'Ali');
 assert.deepStrictEqual([ali.days, ali.pct, ali.full_days, ali.missed_days, ali.zero_days, ali.penalty, ali.cancelled, ali.late_answers, ali.employee_id],
   [3, 50, 1, 2, 1, 0.2, 1, 1, 101]);
-assert.deepStrictEqual(ali.cells['2026-12-02'], { state: 'partial', asked: 2, answered: 1, closed_at: at('2026-12-02', '21:00') });
+// day_id/penalty/cancelled — panelda shu kunning jarimasini bekor qilish tugmasi uchun
+assert.deepStrictEqual(ali.cells['2026-12-02'], { state: 'partial', asked: 2, answered: 1, closed_at: at('2026-12-02', '21:00'), day_id: 77, penalty: 0.2, cancelled: false });
 const vali = s.people.find((p) => p.name === 'Vali');
 assert.deepStrictEqual([vali.days, vali.blocked_days, vali.pct, vali.cells['2026-12-01'].state, vali.cells['2026-12-03'].state], [2, 1, 50, 'blocked', 'open']);
 const gani = s.people.find((p) => p.name === 'Gani');

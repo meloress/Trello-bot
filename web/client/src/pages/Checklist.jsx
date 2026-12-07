@@ -3,6 +3,7 @@ import { BellOff, Link2Off, X } from 'lucide-react';
 import { ROLE, api, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
+import CancelPenalty from '../components/CancelPenalty';
 import { PctLine, fillDays } from '../components/charts';
 import { Avatar } from './Employees';
 
@@ -116,7 +117,7 @@ function Readiness({ notStarted, notLinked }) {
 }
 
 /** Bitta xodimning javoblari kunlar bo'yicha (matni bilan). */
-export function AnswersDialog({ person, period, onClose }) {
+export function AnswersDialog({ person, period, onClose, onChanged }) {
   const ref = useRef(null);
   const [answers, setAnswers] = useState(null);
   useEffect(() => {
@@ -154,6 +155,13 @@ export function AnswersDialog({ person, period, onClose }) {
                 {fmtDt(`${d}T12:00:00+05:00`, { time: false })}, {weekday(d)}
                 {c && <Status tone={c.state === 'full' ? 'good' : c.state === 'partial' || c.state === 'none' || c.state === 'blocked' ? 'bad' : null}>{c.answered} / {c.asked} · {CELL[c.state].label.toLowerCase()}</Status>}
               </h3>
+              {c?.penalty > 0 && (
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className={c.cancelled ? 'text-faint line-through' : 'font-medium text-bad'}>Jarima {fmtBall(-c.penalty)}</span>
+                  {c.cancelled ? <span className="text-[12.5px] text-faint">bekor qilingan</span>
+                    : <CancelPenalty url={`/api/manage/checklist/days/${c.day_id}/cancel`} what={`${fmtDay(d)} kungi jarima`} onDone={onChanged} />}
+                </p>
+              )}
               {list.length ? (
                 <ul className="space-y-2 border-l border-line pl-3">
                   {list.map((a) => (
@@ -273,7 +281,7 @@ export default function Checklist({ period }) {
         Hisob Checklist botining o'zinikidek: faqat savol yetib borgan (yoki botni bloklagan) yopilgan kunlar sanaladi — botni hech ochmagan xodimga savol
         yetmaydi va bu uning aybi emas. Shanba checklisti yakshanba kechqurun keladi, lekin shanba sanasiga yoziladi. Jarima — bekor qilinmaganlari.
       </p>
-      <AnswersDialog person={picked} period={period} onClose={() => setPicked(null)} />
+      <AnswersDialog person={picked} period={period} onClose={() => setPicked(null)} onChanged={reload} />
     </div>
   );
 }
