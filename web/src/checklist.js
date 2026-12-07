@@ -22,7 +22,7 @@ function dayState(d) {
 }
 
 /**
- * data: { employees: [{ id, full_name, role, trello_employee_id, has_telegram, started, is_active }],
+ * data: { employees: [{ id, full_name, role, has_telegram, started, is_active }]  (id = employees.id),
  *         days: [{ id, employee_id, day, delivered_at, blocked_at, closed_at, asked, answered, penalty, cancelled }],
  *         questions: [{ id, employee_id, text, day, until_day, points, is_active }],
  *         answers: [{ employee_id, question_id, day, answered_at }] }
@@ -45,7 +45,7 @@ function summarizeChecklist({ employees, days, questions = [], answers = [] }, r
     if (!people.has(d.employee_id)) {
       const e = emp.get(d.employee_id) || {};
       people.set(d.employee_id, {
-        id: d.employee_id, name: e.full_name || '?', role: e.role || null, employee_id: e.trello_employee_id ?? null,
+        id: d.employee_id, name: e.full_name || '?', role: e.role || null, employee_id: e.id ?? null,
         started: !!e.started, has_telegram: !!e.has_telegram,
         days: 0, asked: 0, answered: 0, full_days: 0, zero_days: 0, missed_days: 0, penalty: 0, cancelled: 0,
         blocked_days: 0, undelivered_days: 0, late_answers: late.get(d.employee_id) || 0, cells: {},
@@ -94,7 +94,7 @@ function summarizeChecklist({ employees, days, questions = [], answers = [] }, r
       points: q.points, active: q.is_active && !q.until_day, sent: ds.length, answered: got, pct: pct(got, ds.length) };
   }).filter((q) => q.sent || q.active).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.sent - a.sent);
 
-  // Savoli bor, lekin javob yo'li yopiq: botni ochmagan (savol yetib bormaydi) yoki Trello'ga bog'lanmagan.
+  // Savoli bor, lekin javob yo'li yopiq: botni ochmagan (savol yetib bormaydi).
   const withQuestions = new Set(questions.filter((q) => q.is_active && !q.until_day).map((q) => q.employee_id));
   const ready = [...withQuestions].map((id) => emp.get(id)).filter(Boolean);
 
@@ -122,7 +122,6 @@ function summarizeChecklist({ employees, days, questions = [], answers = [] }, r
     last,
     questions: qs,
     not_started: ready.filter((e) => !e.started).map((e) => ({ id: e.id, name: e.full_name })),
-    not_linked: ready.filter((e) => e.trello_employee_id === null || e.trello_employee_id === undefined).map((e) => ({ id: e.id, name: e.full_name })),
   };
 }
 

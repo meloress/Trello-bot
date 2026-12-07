@@ -7,7 +7,7 @@
  *    zakaz bosqichi (trello_hold_service "hold"i). "Baholangan" bosqich = muddati bor va 10 daqiqadan
  *    uzoq (HOLD_GRACE) — bot ham faqat shularni ball bilan baholaydi.
  *  - Ball — `kpi_logs`, manbasi `reason` prefiksidan (SOURCE_SQL).
- *  - Checklist — `checklist_days` (`checklist_employees.trello_employee_id` -> employees.id).
+ *  - Checklist — `checklist_days.employee_id` = employees.id (2026-12-07 dan bitta xodimlar ro'yxati).
  *  - Vazifa bot — `vazifa_tasks` / `vazifa_assignees`.
  * Boshqa botlarning jadvallari yo'q bo'lsa `safe()` null qaytaradi.
  *
@@ -134,10 +134,10 @@ const EMPLOYEE_ROWS = `
 const CL_COUNTED = 'cd.closed_at IS NOT NULL AND (cd.delivered_at IS NOT NULL OR cd.blocked_at IS NOT NULL)';
 
 const CHECKLIST_BY_EMP = `
-  SELECT ce.trello_employee_id AS employee_id, sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered
-  FROM checklist_days cd JOIN checklist_employees ce ON ce.id = cd.employee_id
-  WHERE cd.day BETWEEN $1::date AND $2::date AND ce.trello_employee_id IS NOT NULL AND ${CL_COUNTED}
-  GROUP BY ce.trello_employee_id`;
+  SELECT cd.employee_id, sum(cd.asked)::int AS asked, sum(cd.answered)::int AS answered
+  FROM checklist_days cd
+  WHERE cd.day BETWEEN $1::date AND $2::date AND ${CL_COUNTED}
+  GROUP BY cd.employee_id`;
 
 async function employeeRows(range) {
   const [rows, cl] = await Promise.all([
@@ -399,18 +399,18 @@ router.get(
         [...range, id]
       ).then((x) => x.rows),
       safe(VAZIFA_TASKS, range),
-      // Checklist botining o'z xodim jadvali — shu xodimga bog'langan qator(lar)
-      safe(`SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id, ce.telegram_id IS NOT NULL AS has_telegram, ce.is_active,
-                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = ce.id) AS started
-            FROM checklist_employees ce WHERE ce.trello_employee_id = $1`, [id]),
-      safe(`${CL_DAYS} AND cd.employee_id IN (SELECT id FROM checklist_employees WHERE trello_employee_id = $3)`, [...range, id]),
+      // Checklist: shu xodimning o'zi (checklist_* jadvallari employees.id'ga bog'langan)
+      safe(`SELECT e.id, e.full_name, e.role, e.telegram_id IS NOT NULL AS has_telegram, e.is_active,
+                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = e.id) AS started
+            FROM employees e WHERE e.id = $1`, [id]),
+      safe(`${CL_DAYS} AND cd.employee_id = $3`, [...range, id]),
       safe(`SELECT q.id, q.employee_id, q.text, to_char(q.day, 'YYYY-MM-DD') AS day, to_char(q.until_day, 'YYYY-MM-DD') AS until_day,
                    q.points::float8 AS points, q.is_active
-            FROM checklist_questions q JOIN checklist_employees ce ON ce.id = q.employee_id
-            WHERE ce.trello_employee_id = $3 AND q.day <= $2::date AND (q.until_day IS NULL OR q.until_day >= $1::date)`, [...range, id]),
+            FROM checklist_questions q
+            WHERE q.employee_id = $3 AND q.day <= $2::date AND (q.until_day IS NULL OR q.until_day >= $1::date)`, [...range, id]),
       safe(`SELECT a.employee_id, a.question_id, to_char(a.day, 'YYYY-MM-DD') AS day, a.answered_at
-            FROM checklist_answers a JOIN checklist_employees ce ON ce.id = a.employee_id
-            WHERE ce.trello_employee_id = $3 AND a.day BETWEEN $1::date AND $2::date`, [...range, id]),
+            FROM checklist_answers a
+            WHERE a.employee_id = $3 AND a.day BETWEEN $1::date AND $2::date`, [...range, id]),
     ]);
     // Vazifa bot: shu xodim ijrochi (rad etmagan) bo'lgan vazifalar — botning o'z ta'riflari bilan
     let vazifa = null;
@@ -568,9 +568,9 @@ router.get(
   '/checklist',
   handler('checklist', async (req, range) => {
     const [employees, days, prevDays, questions, answers, settings] = await Promise.all([
-      safe(`SELECT ce.id, ce.full_name, ce.role, ce.trello_employee_id, ce.telegram_id IS NOT NULL AS has_telegram, ce.is_active,
-                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = ce.id) AS started
-            FROM checklist_employees ce`),
+      safe(`SELECT e.id, e.full_name, e.role, e.telegram_id IS NOT NULL AS has_telegram, e.is_active,
+                   EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = e.id) AS started
+            FROM employees e`),
       safe(CL_DAYS, range),
       safe(CL_DAYS, prevRange(range)),
       safe(`SELECT id, employee_id, text, to_char(day, 'YYYY-MM-DD') AS day, to_char(until_day, 'YYYY-MM-DD') AS until_day,
@@ -591,7 +591,7 @@ router.get(
   })
 );
 
-// Bitta xodimning davrdagi javoblari (matni bilan) — checklist_employees.id bo'yicha.
+// Bitta xodimning davrdagi javoblari (matni bilan) — employees.id bo'yicha.
 router.get('/checklist/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });

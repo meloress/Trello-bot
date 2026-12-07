@@ -19,7 +19,6 @@ const router = express.Router();
 router.use(requireAuth);
 
 const VALID_ROLES = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
-const FIELD_ROLES = ['worker', 'brigadier']; // ball oladiganlar — bo'limsiz bo'lsa Trello ishi hisoblanmaydi
 const PHONE_RE = /^\+?\d{7,15}$/;
 
 const normalizePhone = (raw) => {
@@ -41,7 +40,8 @@ function validate(body, departments) {
   if (!PHONE_RE.test(phone) || normalizePhone(phone).length < 9) return { error: "Telefon formati noto'g'ri (masalan: +998901234567)", field: 'phone_number' };
   if (!VALID_ROLES.includes(role)) return { error: 'Rolni tanlang', field: 'role' };
   if (departmentId !== null && !departments.some((d) => d.id === departmentId)) return { error: "Bo'lim topilmadi", field: 'department_id' };
-  if (FIELD_ROLES.includes(role) && departmentId === null) return { error: "Ishchi va brigadirga bo'lim kerak — ishi shu bo'lim bo'yicha hisoblanadi", field: 'department_id' };
+  // Ishchi bo'limsiz bo'lishi mumkin (ofis xodimi, haydovchi — Checklist/Vazifada ishlaydi, Trello ishi hisoblanmaydi).
+  if (role === 'brigadier' && departmentId === null) return { error: "Brigadirga bo'lim kerak — brigada bo'lim bo'yicha tuziladi", field: 'department_id' };
   return { value: { fullName, phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello } };
 }
 

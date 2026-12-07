@@ -695,32 +695,33 @@ async def get_daily_report(now: datetime | None = None):
             from kpi_logs where created_at >= :ms and created_at < :mu group by employee_id"""),
             {"cl": CHECKLIST_REASON, "ds": day_since, "du": day_until, "ms": m_since, "mu": min(m_until, day_until)})).all()}
         cl_rows = (await session.execute(text("""
-            select ce.id, ce.trello_employee_id, ce.full_name,
+            select e.id, e.full_name,
                    d.asked, d.answered, case when d.cancelled_at is null then d.penalty else 0 end,
                    d.delivered_at is not null,
                    (select coalesce(sum(x.penalty), 0) from checklist_days x
-                     where x.employee_id = ce.id and x.cancelled_at is null and x.day >= :mf and x.day <= :d)
-            from checklist_employees ce
-            left join checklist_days d on d.employee_id = ce.id and d.day = :d
-            where ce.is_active and exists (select 1 from checklist_days y where y.employee_id = ce.id and y.day >= :mf)"""),
+                     where x.employee_id = e.id and x.cancelled_at is null and x.day >= :mf and x.day <= :d)
+            from employees e
+            left join checklist_days d on d.employee_id = e.id and d.day = :d
+            where e.is_active and exists (select 1 from checklist_days y where y.employee_id = e.id and y.day >= :mf)"""),
             {"d": checklist_report_day(day), "mf": month_first})).all()
     done = {s.employee_id: s.completed_tasks for s in await _compute_stats(employees, day_since, day_until)}
-    linked = {r[1]: r for r in cl_rows if r[1] is not None}
+    cl_by_id = {r[0]: r for r in cl_rows}  # checklist_days.employee_id = employees.id (2026-12-07 dan)
 
     def _row(name, emp_id, cl):
         t_day, t_month, c_month, pens = kpi.get(emp_id, (0, 0, 0, 0))
         t_day, t_month, c_month = float(t_day), float(t_month), float(c_month)
         if cl is None:
             return DailyRow(name, done.get(emp_id, 0), t_day, t_month, None, 0, 0.0, False, c_month, pens)
-        _, _, _, asked, answered, pen, delivered, cl_month_pen = cl
-        # bog'langan xodim — oy bali kpi_logs'dan (bekor qilingani u yerdan o'chadi)
+        _, _, asked, answered, pen, delivered, cl_month_pen = cl
+        # hisobotdagi xodim — oy bali kpi_logs'dan (bekor qilingani u yerdan o'chadi);
+        # hisobotdan tashqaridagi (o'chiq modul) — faqat checklist jarimalari
         month = c_month if emp_id is not None else -float(cl_month_pen)
         return DailyRow(name, done.get(emp_id, 0), t_day, t_month, asked, answered or 0,
                         float(pen or 0), bool(delivered), month, pens)
 
     ids = {e[0] for e in employees}
-    rows = [_row(name, emp_id, linked.get(emp_id)) for emp_id, name, _ in employees]
-    rows += [_row(r[2], None, r) for r in cl_rows if r[1] is None or r[1] not in ids]
+    rows = [_row(name, emp_id, cl_by_id.get(emp_id)) for emp_id, name, _ in employees]
+    rows += [_row(r[1], None, r) for r in cl_rows if r[0] not in ids]
     return day, rows
 
 

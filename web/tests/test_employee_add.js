@@ -8,7 +8,8 @@ const ok = (o) => validate({ full_name: 'Karimov  Aziz', phone_number: '+998 90 
 assert.deepStrictEqual(ok().value, { fullName: 'Karimov Aziz', phone: '+998901234567', role: 'worker', departmentId: 5, brigadeId: null, trello: '' });
 assert.strictEqual(ok({ phone_number: '' }).field, 'phone_number');            // botda telefon majburiy — xodim shu raqam bilan kiradi
 assert.strictEqual(ok({ phone_number: '12345' }).field, 'phone_number');       // 9 raqamdan kam — ro'yxatdan o'tishda tanib bo'lmaydi
-assert.strictEqual(ok({ department_id: '' }).field, 'department_id');          // ishchi bo'limsiz — Trello ishi hisoblanmaydi
+assert.strictEqual(ok({ department_id: '' }).error, undefined);                // ishchi bo'limsiz mumkin (ofis, haydovchi)
+assert.strictEqual(ok({ role: 'brigadier', department_id: '' }).field, 'department_id'); // brigada bo'limsiz tuzilmaydi
 assert.strictEqual(ok({ department_id: 99 }).field, 'department_id');
 assert.strictEqual(ok({ role: 'seller', department_id: '' }).error, undefined); // sotuvchi bo'limsiz bo'lishi mumkin
 assert.strictEqual(ok({ role: 'boss' }).field, 'role');

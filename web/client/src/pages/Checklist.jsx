@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BellOff, Link2Off, X } from 'lucide-react';
+import { BellOff, X } from 'lucide-react';
 import { ROLE, api, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
@@ -92,8 +92,8 @@ function LastDay({ last, onOpen }) {
   );
 }
 
-function Readiness({ notStarted, notLinked }) {
-  if (!notStarted.length && !notLinked.length) return null;
+function Readiness({ notStarted }) {
+  if (!notStarted.length) return null;
   const chips = (xs) => <div className="mt-2 flex flex-wrap gap-1.5">{xs.map((x) => <span key={x.id} className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[12.5px] text-ink">{x.name}</span>)}</div>;
   return (
     <section className="rounded-card border border-warn/40 bg-warn/[0.06] px-5 py-4">
@@ -103,13 +103,6 @@ function Readiness({ notStarted, notLinked }) {
           <p className="flex items-center gap-1.5 text-[13px] text-soft"><BellOff size={14} className="shrink-0 text-warn" aria-hidden />
             Checklist botini ochmagan ({notStarted.length}): savol yetib bormaydi, jarima ham yozilmaydi</p>
           {chips(notStarted)}
-        </div>
-      )}
-      {notLinked.length > 0 && (
-        <div className="mt-3">
-          <p className="flex items-center gap-1.5 text-[13px] text-soft"><Link2Off size={14} className="shrink-0 text-warn" aria-hidden />
-            Asosiy bazadagi xodimga bog'lanmagan ({notLinked.length}): jarimasi faqat checklistda qoladi, umumiy ballga tushmaydi</p>
-          {chips(notLinked)}
         </div>
       )}
     </section>
@@ -199,7 +192,7 @@ export default function Checklist({ period }) {
       <PageHeader title="Checklist"
         sub={`Har kuni ${data.settings?.start_time || '19:00'}–${data.settings?.deadline_time || '21:00'} beriladigan savollar: kim javob beryapti, kim yo'q`} />
 
-      <Readiness notStarted={data.not_started} notLinked={data.not_linked} />
+      <Readiness notStarted={data.not_started} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
@@ -241,7 +234,6 @@ export default function Checklist({ period }) {
                   <Avatar name={r.name} size={28} />
                   <span>
                     <span className="flex items-center gap-1.5 font-medium text-ink">{r.name}
-                      {r.employee_id === null && <span title="Asosiy bazadagi xodimga bog'lanmagan — jarima umumiy ballga tushmaydi" className="text-warn"><Link2Off size={13} aria-hidden /></span>}
                     </span>
                     <span className="block text-[12px] text-faint">{ROLE[r.role] || r.role || ''}</span>
                   </span>

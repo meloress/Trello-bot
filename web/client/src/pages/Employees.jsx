@@ -486,9 +486,10 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
                 ))}
               </div>
             </Field>
-            <Field label={field ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}>
+            <Field label={form.role === 'brigadier' ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}
+              hint={form.role === 'worker' && !form.department_id ? "Bo'limsiz ishchi — Trello ishi hisoblanmaydi, Checklist va Vazifada ishlaydi" : undefined}>
               <select name="department_id" value={form.department_id} onChange={on('department_id')} className={input('department_id')} disabled={!deps}>
-                <option value="">{deps ? (field ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
+                <option value="">{deps ? (form.role === 'brigadier' ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
                 {deps2?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
               </select>
             </Field>

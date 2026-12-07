@@ -9,9 +9,9 @@ const D = (employee_id, day, asked, answered, o = {}) => ({
   penalty: (asked - answered) * 0.2, cancelled: false, ...o,
 });
 const employees = [
-  { id: 1, full_name: 'Ali', role: 'worker', trello_employee_id: 101, has_telegram: true, started: true },
-  { id: 2, full_name: 'Vali', role: 'worker', trello_employee_id: null, has_telegram: true, started: true },
-  { id: 3, full_name: 'Gani', role: 'seller', trello_employee_id: 103, has_telegram: false, started: false },
+  { id: 1, full_name: 'Ali', role: 'worker', has_telegram: true, started: true },
+  { id: 2, full_name: 'Vali', role: 'worker', has_telegram: true, started: true },
+  { id: 3, full_name: 'Gani', role: 'seller', has_telegram: false, started: false },
 ];
 const days = [
   D(1, '2026-12-01', 2, 2),
@@ -43,7 +43,7 @@ assert.deepStrictEqual(
   [2, 5, 10, 5, 50, 2, 2, 0.6, 1, 1, 1]);
 const ali = s.people.find((p) => p.name === 'Ali');
 assert.deepStrictEqual([ali.days, ali.pct, ali.full_days, ali.missed_days, ali.zero_days, ali.penalty, ali.cancelled, ali.late_answers, ali.employee_id],
-  [3, 50, 1, 2, 1, 0.2, 1, 1, 101]);
+  [3, 50, 1, 2, 1, 0.2, 1, 1, 1]); // employee_id = employees.id (xodim sahifasiga havola)
 // day_id/penalty/cancelled — panelda shu kunning jarimasini bekor qilish tugmasi uchun
 assert.deepStrictEqual(ali.cells['2026-12-02'], { state: 'partial', asked: 2, answered: 1, closed_at: at('2026-12-02', '21:00'), day_id: 77, penalty: 0.2, cancelled: false });
 const vali = s.people.find((p) => p.name === 'Vali');
@@ -57,5 +57,4 @@ assert.deepStrictEqual(s.last, { day: '2026-12-03', rows: [{ id: 1, name: 'Ali',
 const q = Object.fromEntries(s.questions.map((x) => [x.id, [x.sent, x.answered, x.pct, x.active]]));
 assert.deepStrictEqual(q, { 10: [3, 2, 66.7, true], 11: [2, 1, 50, false], 12: [0, 0, null, true], 13: [2, 1, 50, true] });
 assert.deepStrictEqual(s.not_started, [{ id: 3, name: 'Gani' }]);
-assert.deepStrictEqual(s.not_linked, [{ id: 2, name: 'Vali' }]);
 console.log('test_checklist: OK');
