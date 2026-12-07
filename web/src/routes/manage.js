@@ -121,7 +121,9 @@ function cancelRoute(target, path) {
     const pid = Number(req.params.id);
     if (!Number.isInteger(pid) || pid <= 0) return res.status(400).json({ error: "Noto'g'ri id" });
     const r = await callBot(target, 'POST', path(pid));
-    if (r.status >= 300) return res.status(r.status).json({ error: CANCEL_ERRORS[r.data.error] || r.data.error || `Bot xatosi (${r.status})` });
+    // Checklist bot 404'ni matn bilan qaytaradi (JSON emas) — shuning uchun status bo'yicha ham
+    const known = CANCEL_ERRORS[r.data.error] || (r.status === 404 ? CANCEL_ERRORS.not_found : null);
+    if (r.status >= 300) return res.status(r.status).json({ error: known || r.data.error || `Bot xatosi (${r.status})` });
     res.json({ ok: true });
   };
 }
