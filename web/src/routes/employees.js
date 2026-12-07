@@ -42,7 +42,10 @@ function validate(body, departments) {
   if (departmentId !== null && !departments.some((d) => d.id === departmentId)) return { error: "Bo'lim topilmadi", field: 'department_id' };
   // Ishchi bo'limsiz bo'lishi mumkin (ofis xodimi, haydovchi — Checklist/Vazifada ishlaydi, Trello ishi hisoblanmaydi).
   if (role === 'brigadier' && departmentId === null) return { error: "Brigadirga bo'lim kerak — brigada bo'lim bo'yicha tuziladi", field: 'department_id' };
-  return { value: { fullName, phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello } };
+  // O'zbek raqami bazada bitta ko'rinishda (+998XXXXXXXXX) — botlar oxirgi 9 raqam bo'yicha topadi, bu panel/hisobot uchun
+  const d = phone.replace(/\D/g, '');
+  const uz = d.length === 9 || (d.length === 12 && d.startsWith('998')) || (d.length === 10 && d.startsWith('8'));
+  return { value: { fullName, phone: uz ? `+998${d.slice(-9)}` : phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello } };
 }
 
 /**
