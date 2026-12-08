@@ -1,4 +1,5 @@
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Inbox, Loader2 } from 'lucide-react';
+import { forwardRef, useState } from 'react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, Loader2 } from 'lucide-react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -181,3 +182,23 @@ export function Bar({ pct, tone = 'brand' }) {
     </div>
   );
 }
+
+/**
+ * Parol maydoni: ko'z tugmasi (ko'rsatish/yashirish) va Caps Lock'ni bildiradi (onCaps). className — inputning o'zi
+ * uchun (o'ngda tugmaga joy qoldiriladi; tashqi oraliq — wrapClassName'da). Login, parolni almashtirish oynalarida bir xil.
+ */
+export const PasswordInput = forwardRef(function PasswordInput({ className, wrapClassName, onCaps, ...props }, ref) {
+  const [show, setShow] = useState(false);
+  const keys = (e) => onCaps?.(Boolean(e.getModifierState?.('CapsLock')));
+  return (
+    <div className={cx('relative', wrapClassName)}>
+      <input ref={ref} type={show ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" onKeyDown={keys} onKeyUp={keys}
+        onBlur={() => onCaps?.(false)} {...props} className={cx(className, 'pr-11')} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"}
+        aria-pressed={show} disabled={props.disabled}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-faint hover:text-ink disabled:opacity-50">
+        {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+      </button>
+    </div>
+  );
+});

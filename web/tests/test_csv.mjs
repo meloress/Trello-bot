@@ -1,6 +1,8 @@
 // node tests/test_csv.mjs — lib.js sof yordamchilari: CSV formula himoyasi, fmtAgo, login oynasi (kerakli sahifa, xabar matni).
 import assert from 'assert';
-import { auditLines, csvCell, dayLabel, deviceName, fmtAgo, loginMessage, pagesMissing, withNeededPages } from '../client/src/lib.js';
+import {
+  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtWait, loginMessage, newPasswordState, pagesMissing, withNeededPages,
+} from '../client/src/lib.js';
 
 assert.strictEqual(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
 assert.strictEqual(csvCell('+998901234567'), '+998901234567'); // telefon — sof son, tegilmaydi
@@ -74,4 +76,22 @@ assert.deepStrictEqual(L('user.create', { user_id: 2, pages: ['packing'], action
 assert.deepStrictEqual(L('user.create', { full: true }), ['Hamma narsa ochiq (admin yoki rahbar)']);
 assert.deepStrictEqual(L('penalty.cancel', { bot: 'vazifa', id: 4 }), ['Vazifa boti']);
 assert.deepStrictEqual(L('user.disable', { user_id: 2, is_active: false }), []);
+
+// Login bloki: qolgan vaqt soniyalab
+assert.strictEqual(fmtWait(45), '45 soniya');
+assert.strictEqual(fmtWait(60), '1 daqiqa 00 soniya');
+assert.strictEqual(fmtWait(14 * 60 + 5), '14 daqiqa 05 soniya');
+
+// Yangi parol: yozayotganda holat, tugma faqat hammasi to'g'ri bo'lsa
+const P = (old, next, again) => newPasswordState({ old, next, again });
+assert.deepStrictEqual(P('', '', ''), { next: '', missing: 8, again: '', ready: false });
+assert.strictEqual(P('a', 'abc', '').next, 'short');
+assert.strictEqual(P('a', 'abc', '').missing, 5);
+assert.strictEqual(P('eski-parol', 'eski-parol', 'eski-parol').next, 'same');
+assert.strictEqual(P('eski-parol', 'eski-parol', 'eski-parol').ready, false);
+assert.strictEqual(P('a', 'yangi-parol', 'yangi').again, 'typing'); // hali yozyapti — xato demaymiz
+assert.strictEqual(P('a', 'yangi-parol', 'yangX').again, 'mismatch');
+assert.strictEqual(P('a', 'yangi-parol', 'yangi-parol1').again, 'mismatch');
+assert.deepStrictEqual(P('a', 'yangi-parol', 'yangi-parol'), { next: 'ok', missing: 0, again: 'match', ready: true });
+assert.strictEqual(P('', 'yangi-parol', 'yangi-parol').ready, false); // hozirgi parol yozilmagan
 console.log('test_csv: OK');

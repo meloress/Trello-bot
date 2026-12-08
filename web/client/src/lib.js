@@ -225,6 +225,20 @@ export function dayLabel(iso, now = Date.now()) {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year}, ${WEEKDAYS[d.getUTCDay()]}`;
 }
 
+/** Login bloki tugashigacha: "14 daqiqa 05 soniya" / "45 soniya". */
+export const fmtWait = (s) => (s >= 60 ? `${Math.floor(s / 60)} daqiqa ${String(s % 60).padStart(2, '0')} soniya` : `${s} soniya`);
+
+const MIN_PASSWORD = 8; // server ham shuni tekshiradi (routes/users.js)
+/**
+ * Yangi parol formasi yozilayotganda: next '' | 'short' | 'same' | 'ok', again '' | 'typing' | 'mismatch' | 'match'.
+ * 'typing' — ikkinchisi hali birinchisining boshi, xato demaymiz. ready — tugma ochiladi.
+ */
+export function newPasswordState({ old, next, again }) {
+  const n = !next ? '' : next.length < MIN_PASSWORD ? 'short' : old && next === old ? 'same' : 'ok';
+  const a = !again ? '' : again === next ? 'match' : next.startsWith(again) ? 'typing' : 'mismatch';
+  return { next: n, missing: Math.max(0, MIN_PASSWORD - next.length), again: a, ready: Boolean(old) && n === 'ok' && a === 'match' };
+}
+
 /** User-Agent -> "Chrome · Windows" (bilinmasa null). Server login'da xom UA'ni saqlaydi. */
 export function deviceName(ua) {
   const s = String(ua || '');

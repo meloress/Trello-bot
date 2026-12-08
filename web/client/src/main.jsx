@@ -54,12 +54,40 @@ const NAV = GROUPS.flatMap((g) => g.items);
 const PROFILE = { id: 'profile', label: 'Profil', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
 const allowed = (n) => n === PROFILE || can(n.right || n.id); // server ham tekshiradi — bu faqat menyu
 
-function NoAccess() {
+/** Yopiq sahifa: qaysi sahifa, kimdan so'rash (users.manage borlar), hozir nimalar ochiq. */
+function NoAccess({ page, open }) {
+  const [admins, setAdmins] = useState(null);
+  useEffect(() => { api('/api/me/admins').then((r) => setAdmins(r.admins)).catch(() => setAdmins([])); }, []);
+  const who = admins?.length
+    ? <>Ochib berishni so'rang: <b className="font-medium text-ink">{admins.join(', ')}</b>. {admins.length > 1 ? 'Ular' : 'U'} «Panelga kirish» sahifasida ruxsat beradi.</>
+    : <>Kerak bo'lsa, adminga ayting — u «Panelga kirish» sahifasida ruxsat beradi.</>;
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-      <Lock size={26} className="text-faint" aria-hidden />
-      <p className="text-[15px] font-medium text-ink">Bu sahifani ko'rishga ruxsatingiz yo'q</p>
-      <p className="max-w-sm text-[13.5px] text-soft">Kerak bo'lsa, adminga ayting — u «Panelga kirish» sahifasida ruxsat beradi.</p>
+    <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sunken">
+        <Lock size={22} className="text-soft" aria-hidden />
+      </span>
+      <h1 className="mt-4 font-display text-[19px] font-semibold tracking-tight text-ink">«{page.label}» sahifasi sizga yopiq</h1>
+      <p className="mt-2 min-h-[42px] text-[14px] leading-relaxed text-soft">{admins && who}</p>
+      <div className="mt-6 w-full border-t border-line pt-5">
+        {open.length ? (
+          <>
+            <p className="text-[13px] text-soft">Sizga ochiq sahifalar:</p>
+            <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+              {open.map((n) => (
+                <a key={n.id} href={`#/${n.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-[13.5px] text-ink hover:border-brand hover:text-brand">
+                  <n.icon size={15} aria-hidden /> {n.label}
+                </a>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="text-[13px] text-soft">Sizga hozircha birorta sahifa ochilmagan.</p>
+        )}
+        <a href="#/profile" className="mt-4 inline-block text-[13px] text-soft underline underline-offset-2 hover:text-ink">
+          Menga nima ruxsat berilganini ko'rish
+        </a>
+      </div>
     </div>
   );
 }
@@ -200,7 +228,7 @@ function App() {
   };
   if (user.must_change_password) return <ChangePassword user={user} onDone={relogin} onLogout={signOut} />;
 
-  const Page = !permitted ? NoAccess : pageId === 'employees' && param ? EmployeeDetail : item.page;
+  const Page = !permitted ? null : pageId === 'employees' && param ? EmployeeDetail : item.page;
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
@@ -297,7 +325,8 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} onLoggedOut={() => setAuthed(false, null)} />
+        {Page ? <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} onLoggedOut={() => setAuthed(false, null)} />
+          : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
       </main>
     </div>
   );

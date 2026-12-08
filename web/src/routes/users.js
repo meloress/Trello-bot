@@ -6,7 +6,7 @@ const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
 const { setSession, publicUser, USER_SQL, COOKIE_NAME } = require('../auth');
-const { PAGES, ACTIONS, TEMPLATES, rightsOf, canManage, normLogin, hashPassword, verifyPassword } = require('../access');
+const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword } = require('../access');
 const { parseRange } = require('./analytics');
 
 const router = express.Router();
@@ -46,6 +46,12 @@ router.get('/me', wrap('me', async (req, res) => {
      FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id WHERE w.id = $1`, [req.user.id]
   );
   res.json({ ...me, last_login_at: r?.last_login_at || null, employee: r?.emp_id ? { id: r.emp_id, full_name: r.emp_name, role: r.emp_role } : null });
+}));
+
+/** Ruxsat bera oladiganlar (users.manage) — yopiq sahifada "shularga ayting". Faqat ismlar; zaxira admin odam emas. */
+router.get('/me/admins', wrap('me/admins', async (req, res) => {
+  const { rows } = await pool.query(`${USER_SQL} WHERE w.is_active AND e.is_active IS NOT FALSE ORDER BY w.full_name`);
+  res.json({ admins: rows.filter((r) => can(rightsOf(r), 'users.manage')).map((r) => r.full_name) });
 }));
 
 router.post('/me/password', wrap('me/password', async (req, res) => {

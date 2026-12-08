@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ClipboardCheck, Clock, Eye, EyeOff, ListTodo, Loader2, Workflow } from 'lucide-react';
-import { api } from '../lib';
-import { cx } from '../components/ui';
+import { AlertTriangle, ClipboardCheck, Clock, KeyRound, ListTodo, Loader2, Workflow } from 'lucide-react';
+import { api, fmtWait } from '../lib';
+import { PasswordInput, cx } from '../components/ui';
 
 const SOURCES = [
   { icon: Workflow, name: 'Trello', text: "zakaz bosqichlari: kim qaysi bosqichda, rejadan qancha orqada" },
   { icon: ClipboardCheck, name: 'Checklist', text: "kunlik savollarga kim vaqtida javob beryapti" },
   { icon: ListTodo, name: 'Vazifa', text: "topshiriqlar, kechikishlar va montaj da'volari" },
 ];
-const wait = (s) => (s >= 60 ? `${Math.ceil(s / 60)} daqiqadan` : `${s} soniyadan`);
 
 export default function Login({ onDone, expired }) {
   const input = useRef(null);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [caps, setCaps] = useState(false);
   const [error, setError] = useState(null); // { message, left }
   const [lockedUntil, setLockedUntil] = useState(0);
@@ -52,7 +51,6 @@ export default function Login({ onDone, expired }) {
       setBusy(false);
     }
   };
-  const keys = (e) => setCaps(Boolean(e.getModifierState?.('CapsLock')));
   const invalid = Boolean(error) && !locked;
 
   return (
@@ -116,42 +114,58 @@ export default function Login({ onDone, expired }) {
               onChange={(e) => { setLogin(e.target.value); if (!locked) setError(null); }}
               className="mt-1.5 w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-[15px] text-ink focus:border-brand focus:outline-none disabled:opacity-60"
             />
-            <label className="mt-4 block text-[13px] font-medium text-soft" htmlFor="pw">Parol</label>
-            <div className="relative mt-1.5">
-              <input
-                ref={input}
-                id="pw"
-                type={show ? 'text' : 'password'}
-                autoFocus={Boolean(login)}
-                autoComplete="current-password"
-                value={password}
-                disabled={Boolean(locked)}
-                onChange={(e) => { setPassword(e.target.value); if (!locked) setError(null); }}
-                onKeyDown={keys}
-                onKeyUp={keys}
-                aria-invalid={invalid}
-                aria-describedby="pw-msg"
-                className={cx('w-full rounded-lg border bg-panel py-2.5 pl-3 pr-11 text-[15px] text-ink focus:outline-none disabled:opacity-60',
-                  invalid ? 'border-bad focus:border-bad' : 'border-line focus:border-brand')}
-              />
-              <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-faint hover:text-ink">
-                {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+            <div className="mt-4 flex items-baseline justify-between gap-3">
+              <label className="block text-[13px] font-medium text-soft" htmlFor="pw">Parol</label>
+              <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
+                className="text-[12.5px] text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                Parolni unutdingizmi?
               </button>
             </div>
+            {forgot && (
+              <div id="forgot" className="mt-2 flex gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-relaxed text-soft">
+                <KeyRound size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
+                <p>
+                  Adminga ayting — u «Panelga kirish» sahifasida parolingizni tiklab, yangi vaqtinchalik parol beradi.
+                  Shu parol bilan kirasiz va o'zingizga yangisini qo'yasiz.
+                </p>
+              </div>
+            )}
+            <PasswordInput
+              ref={input}
+              id="pw"
+              wrapClassName="mt-1.5"
+              autoFocus={Boolean(login)}
+              autoComplete="current-password"
+              value={password}
+              disabled={Boolean(locked)}
+              onChange={(e) => { setPassword(e.target.value); if (!locked) setError(null); }}
+              onCaps={setCaps}
+              aria-invalid={invalid}
+              aria-describedby="pw-msg"
+              className={cx('w-full rounded-lg border bg-panel py-2.5 pl-3 text-[15px] text-ink focus:outline-none disabled:opacity-60',
+                invalid ? 'border-bad focus:border-bad' : 'border-line focus:border-brand')}
+            />
 
-            <div id="pw-msg" className="min-h-[22px] pt-1.5 text-[13px]" aria-live="polite">
+            <div id="pw-msg" className="min-h-[22px] space-y-1 pt-1.5 text-[13px]" aria-live="polite">
               {locked ? (
                 <p className="flex items-center gap-1.5 text-bad" role="alert">
-                  <AlertTriangle size={14} aria-hidden /> Juda ko'p noto'g'ri urinish. {wait(locked)} keyin qayta urinib ko'ring.
+                  <AlertTriangle size={14} className="shrink-0" aria-hidden />
+                  {/* sanoq har soniya o'zgaradi — ekran o'quvchi uni har soniya o'qimasin */}
+                  <span>
+                    Juda ko'p noto'g'ri urinish. <span aria-hidden>Yana <b className="font-semibold tabular-nums">{fmtWait(locked)}</b> kuting.</span>
+                    <span className="sr-only">Bir necha daqiqadan keyin qayta urinib ko'ring.</span>
+                  </span>
                 </p>
               ) : error ? (
                 <p className="text-bad" role="alert">
                   {error.message}{error.left > 0 && error.left <= 3 && `. Yana ${error.left} ta urinish qoldi`}
                 </p>
-              ) : caps ? (
-                <p className="text-warn">Caps Lock yoqilgan</p>
               ) : null}
+              {caps && !locked && (
+                <p className="flex items-center gap-1.5 text-warn">
+                  <AlertTriangle size={14} className="shrink-0" aria-hidden /> Caps Lock yoqilgan — harflar katta bo'lib yozilyapti
+                </p>
+              )}
             </div>
 
             <button
@@ -159,12 +173,12 @@ export default function Login({ onDone, expired }) {
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-brand py-2.5 text-[15px] font-medium text-brand-ink hover:bg-brand/90 disabled:opacity-50"
             >
               {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
-              {busy ? 'Tekshirilmoqda…' : 'Kirish'}
+              {busy ? 'Tekshirilmoqda…' : locked ? 'Biroz kuting' : 'Kirish'}
             </button>
           </form>
 
           <p className="mt-6 text-[12.5px] leading-relaxed text-faint">
-            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuterda ishlagach, chap menyudagi "Chiqish"ni bosing. Login yoki parolni unutsangiz — adminga ayting.
+            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuterda ishlagach, chap menyudagi "Chiqish"ni bosing.
           </p>
         </div>
       </main>

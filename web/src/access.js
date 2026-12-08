@@ -70,7 +70,7 @@ const ROUTES = [
   ['POST', /^\/api\/users(\/\d+(\/password)?)?$/, ['users.manage']],
   ['GET', /^\/api\/users\/\d+\/history$/, ['users.manage']],
   ['GET', /^\/api\/audit$/, ['users.manage']],
-  ['GET', /^\/api\/me$/, 'any'],
+  ['GET', /^\/api\/me(\/admins)?$/, 'any'], // admins — yopiq sahifada "kimga aytish" ro'yxati
   ['POST', /^\/api\/me\/(password|logout-all)$/, 'any'],
 ];
 
