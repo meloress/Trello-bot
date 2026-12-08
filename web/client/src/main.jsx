@@ -229,6 +229,7 @@ function App() {
   if (user.must_change_password) return <ChangePassword user={user} onDone={relogin} onLogout={signOut} />;
 
   const Page = !permitted ? null : pageId === 'employees' && param ? EmployeeDetail : item.page;
+  const noPeriod = item.noPeriod || !Page; // yopiq sahifada davr tanlash ma'nosiz
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
@@ -307,15 +308,15 @@ function App() {
           </button>
           <div className="min-w-0 flex-1 md:flex-none">
             <p className="truncate text-[14px] font-medium text-ink lg:hidden">{item.label}</p>
-            {!item.noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
+            {!noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
           </div>
           {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
-          {!item.noPeriod && (
+          {!noPeriod && (
             <div className="order-last w-full md:order-none md:ml-auto md:w-auto">
               <PeriodPicker period={period} setPeriod={setPeriod} />
             </div>
           )}
-          <div className={cx('flex items-center', item.noPeriod && 'ml-auto')}>
+          <div className={cx('flex items-center', noPeriod && 'ml-auto')}>
             <button onClick={refresh} title="Ma'lumotni yangilash" aria-label="Ma'lumotni yangilash"
               className="rounded-lg border border-line bg-panel p-1.5 text-soft hover:text-ink">
               <RefreshCw size={16} />
