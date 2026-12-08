@@ -8,6 +8,7 @@ import { Avatar, EmployeeForm } from './Employees';
 import { STAGE } from '../components/Orders';
 import { AnswersDialog, CELL } from './Checklist';
 import { TaskDialog, TaskState } from './Tasks';
+import { PanelAccess } from './Users';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
@@ -198,6 +199,7 @@ export default function EmployeeDetail({ period, param }) {
       {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}
 
       <Attention data={data} />
+      {can('users.manage') && <PanelAccess employee={e} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Metric label="Jami ball" value={fmtBall(e.total)}

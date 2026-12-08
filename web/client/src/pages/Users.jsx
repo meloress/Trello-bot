@@ -598,10 +598,43 @@ function MissingLogins({ employees, onOpen }) {
   );
 }
 
+/** Xodim sahifasidagi blok: logini bormi, holati, nimalarni ko'radi; yo'q bo'lsa — "Login ochish". Faqat users.manage'ga. */
+export function PanelAccess({ employee }) {
+  const { data, error } = useApi('/api/users');
+  if (error || !data) return null; // asosiy sahifaga xalal bermasin
+  const u = data.users.find((x) => x.employee_id === employee.id);
+  const st = u && userState(u);
+  const blocked = !u && FULL_ROLES.includes(employee.role) && !getMe().rights.full;
+  return (
+    <section className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card border border-line bg-panel px-5 py-4">
+      <h2 className="flex items-center gap-2 text-[14px] font-semibold text-ink"><KeyRound size={15} className="text-soft" aria-hidden />Panelga kirishi</h2>
+      {u ? (
+        <>
+          <Status tone={st.tone}>{st.label}</Status>
+          <span className="text-[13px] text-soft">Login: <b className="font-medium text-ink">{u.login}</b></span>
+          <span className="text-[13px] text-soft">
+            Oxirgi kirish: {u.last_login_at ? <span className="text-ink" title={fmtDt(u.last_login_at)}>{fmtAgo(u.last_login_at)}</span> : 'hali kirmagan'}
+          </span>
+          <span className="flex min-w-0 items-center gap-2 text-[13px] text-soft">Ko'radi: <PagesCell u={u} pages={data.pages} /></span>
+          <a href={`#/users/${u.id}`} className="ml-auto text-[13.5px] font-medium text-brand hover:underline">Login kartasi</a>
+        </>
+      ) : (
+        <>
+          <span className="text-[13px] text-soft">Logini yo'q — panelga kira olmaydi.</span>
+          {blocked
+            ? <span className="text-[12.5px] text-faint">Admin yoki rahbarga loginni faqat admin yoki rahbar ochadi.</span>
+            : <a href={`#/users/new-${employee.id}`} className="ml-auto inline-flex items-center gap-1.5 text-[13.5px] font-medium text-brand hover:underline"><UserPlus size={14} aria-hidden /> Login ochish</a>}
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Users({ param }) {
   const { data, error, loading, reload } = useApi('/api/users');
-  // #/users/12 — "Kim nima qildi"dagi havola shu loginning kartasini ochadi
-  const [open, setOpenState] = useState(Number(param) > 0 ? { id: Number(param) } : null); // null | { id } | { preset } (yangi)
+  // #/users/12 — "Kim nima qildi"dagi havola shu loginning kartasini ochadi; #/users/new-34 — Xodim sahifasidan, shu xodimga yangi login
+  const preset = /^new-(\d+)$/.exec(param || '')?.[1];
+  const [open, setOpenState] = useState(Number(param) > 0 ? { id: Number(param) } : preset ? { preset: Number(preset) } : null); // null | { id } | { preset } (yangi)
   const setOpen = (v) => { setOpenState(v); if (!v && param) go('users'); };
   const [filter, setFilter] = useState('all');
 
