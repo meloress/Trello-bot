@@ -544,6 +544,24 @@ async def _order_dict(session, order: PackingOrder, task: Task | None) -> dict:
     }
 
 
+async def fasad_progress(numbers: list[str]) -> dict[str, dict]:
+    """FASAD upakovka zakazlari holati raqam bo'yicha ("Fasadlar qayerda" ekrani uchun):
+    state = "nolist" (Trello'da keldi, ro'yxat yo'q) / "packing" / "packed"; done/total — dona."""
+    if not numbers:
+        return {}
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(PackingOrder.order_number, PackingOrder.packed_at, PackingOrder.list_uploaded_at,
+                   func.coalesce(func.sum(PackingPart.quantity), 0), func.coalesce(func.sum(PackingPart.scanned), 0))
+            .outerjoin(PackingPart, PackingPart.order_id == PackingOrder.id)
+            .where(PackingOrder.kind == "fasad", PackingOrder.order_number.in_(set(numbers)))
+            .group_by(PackingOrder.id))).all()
+    return {number: {
+        "state": "packed" if packed_at else ("packing" if listed else "nolist"),
+        "done": int(done), "total": int(total),
+    } for number, packed_at, listed, total, done in rows}
+
+
 async def order_kind(order_id: int) -> str | None:
     async with async_session() as session:
         return await session.scalar(select(PackingOrder.kind).where(PackingOrder.id == order_id))

@@ -114,7 +114,9 @@ async def on_non_contact_message(message: Message) -> None:
     )
 
 
-@router.message(StateFilter(None))
+# Faqat shaxsiy chat (2026-12-09): bot guruh admini bo'lsa (upakovka, kroy, zakaz topiclari) guruhdagi
+# har xabarga "Mini App'ni oching" deb javob yozardi.
+@router.message(StateFilter(None), F.chat.type == "private")
 async def on_any_other_message(message: Message) -> None:
     """Chat endi hech qanday /buyruq yoki tugmali menyuni qo'llab-quvvatlamaydi
     — faol FSM oqimi yo'q holatda kelgan HAR QANDAY xabar shu javobni oladi.

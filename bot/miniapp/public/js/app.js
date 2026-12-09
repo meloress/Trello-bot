@@ -2618,6 +2618,13 @@ function askConfirm(text) {
 }
 
 // --- Fasad qayerda (3-modul, 2026-12-02): Trello'dagi FASAD kartalari ro'yxat bo'yicha, faqat ko'rish ---
+// Fasad upakovkasi holati (packing_service.fasad_progress): ro'yxat kelmagan / N tadan M ta / qadoqlandi
+function fasadPackingText(p) {
+  if (p.state === "packed") return t("fasadPacked");
+  if (p.state === "nolist") return t("fasadPackNoList");
+  return t("fasadPacking", p.done, p.total);
+}
+
 async function screenFasad(groupName) {
   setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
   const data = await api("/admin/fasad");
@@ -2631,6 +2638,7 @@ async function screenFasad(groupName) {
         <div class="task-card ${c.overdue ? "st-overdue" : ""}">
           <p class="t-title">${esc(c.name)}</p>
           <p class="t-sub">${esc(t(c.days_plus ? "fasadDaysPlus" : "fasadDays", c.days))}</p>
+          ${c.packing ? `<p class="t-sub">${esc(fasadPackingText(c.packing))}</p>` : ""}
           ${c.due ? `<span class="t-status">${esc(t("fasadDue", c.due.split("-").reverse().slice(0, 2).join(".")))}${c.overdue ? " · " + esc(t("fasadLate")) : ""}</span>` : ""}
         </div>`).join("")}
     `);

@@ -66,3 +66,11 @@ def build(lists: list[dict], cards: list[dict], actions: list[dict], now: dateti
             rows.sort(key=lambda r: -r["days"])  # eng uzoq turgani tepada
             out.append({"name": lst["name"], "cards": rows})
     return out
+
+
+def attach_packing(groups: list[dict], packing: dict[str, dict]) -> list[dict]:
+    """Har fasad kartasiga shu raqamli FASAD upakovka zakazining holati (2026-12-09, TZ Modul 2: "upakovkaga
+    berilganda va qadoqlanganda status o'zgaradi"). `packing` — packing_service.fasad_progress() natijasi.
+    Upakovka zakazi yo'q karta — `packing` None. Keshdagi `groups` o'zgartirilmaydi (nusxa qaytadi)."""
+    return [{**g, "cards": [{**c, "packing": packing.get(c["number"]) if c.get("number") else None}
+                            for c in g["cards"]]} for g in groups]

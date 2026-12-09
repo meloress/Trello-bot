@@ -91,4 +91,32 @@ function summarizeClaims(claims, range, now = Date.now()) {
   };
 }
 
-module.exports = { summarizeClaims, KINDS };
+/**
+ * Ustanovka brigadirining bahosi — `vazifa_ratings` (Vazifa bot, 2026-12-09): brigada ro'yxatidan chiqqan zakaz
+ * uchun brigadirga savol; answer: null (javob yo'q) | 'ok' (100% zo'r) | 'defect' (kamchilik bor).
+ * Davr — ustanovka tugagan kun (finished_at, Toshkent). Pul (+500 so'm/kv.m) hali yo'q — faqat baho.
+ * rows: [{ id, order_number, card_name, brigadier_id, brigadier, finished_at, asked_at, answer, answered_at }]
+ */
+function summarizeRatings(rows, range) {
+  const inRange = (iso) => iso && tashkentDay(iso) >= range.from && tashkentDay(iso) <= range.to;
+  const list = rows.filter((r) => inRange(r.finished_at));
+  const count = (xs, a) => xs.filter((r) => r.answer === a).length;
+  const by = new Map();
+  for (const r of list) {
+    if (!by.has(r.brigadier_id)) by.set(r.brigadier_id, { id: r.brigadier_id, name: r.brigadier, orders: 0, ok: 0, defect: 0, waiting: 0 });
+    const x = by.get(r.brigadier_id);
+    x.orders += 1;
+    if (r.answer === 'ok') x.ok += 1;
+    else if (r.answer === 'defect') x.defect += 1;
+    else x.waiting += 1;
+  }
+  const answered = list.filter((r) => r.answer).length;
+  return {
+    list,
+    totals: { orders: list.length, ok: count(list, 'ok'), defect: count(list, 'defect'), waiting: list.length - answered,
+      not_sent: list.filter((r) => !r.asked_at).length, ok_pct: pct(count(list, 'ok'), answered) },
+    brigadiers: [...by.values()].sort((a, b) => b.orders - a.orders),
+  };
+}
+
+module.exports = { summarizeClaims, summarizeRatings, KINDS };

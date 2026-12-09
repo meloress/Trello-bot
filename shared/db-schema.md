@@ -520,6 +520,22 @@ bir nechta karta: bir raqamli FASAD+korpus yoki polniy uyning hamma zakazlari.
 | signature | TEXT NULL | oxirgi yuborilgan holat (o'zgarmasa qayta yuborilmaydi) |
 | finished_at | TIMESTAMPTZ NULL | zakaz skladga chiqdi/arxivlandi; topicning hamma kartasi tugasa topic yopiladi |
 
+### kroy_posts — Zakaz kroy guruhiga tashlangan payt (`c7e3a9f1d2b4`, 2026-12-09)
+
+Kodeks: "muddat buyurtma kroy guruhiga tashlangan paytdan yoqiladi". Bot `KROY_GROUP_CHAT_ID` guruhidagi
+xabarda ochiq `order_topics` raqamini BIRINCHI ko'rgan paytni yozadi (`handlers/common/kroy_group.py`);
+`order_template._plan` kroy rejasini shundan boshlaydi (karta oldin ko'chgan bo'lsa — o'sha payt).
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| order_number | VARCHAR(10) UNIQUE | zakaz raqami (birinchi xabar qoladi, ON CONFLICT DO NOTHING) |
+| posted_at | TIMESTAMPTZ | xabar vaqti (Telegram `message.date`) |
+| chat_id | BIGINT | kroy guruhi |
+| message_id | BIGINT | o'sha xabar |
+
+`vazifa_ratings` (Vazifa bot reposi, `create_all`; ustanovka brigadirining bahosi) — bu repo yaratmaydi,
+web panel faqat o'qiydi (`analytics.js` RATING_ROWS).
+
 ### packing_orders / packing_parts / packing_scans — Upakovka: korpus va fasad (`a8c4e2f7d913`, 2026-12-02; `kind` — `b4f2d9e6a1c8`, 2026-12-09)
 
 Bazis Excel ro'yxati -> Nanxing birkasidagi QR skanerlari (`services/packing_service.py`,

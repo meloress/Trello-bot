@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from services.fasad_status import build, is_fasad, production_list  # noqa: E402
+from services.fasad_status import attach_packing, build, is_fasad, production_list  # noqa: E402
 
 # Real doska nomlari (2026-12-02)
 assert is_fasad("FASAD 2644 Xojiakbar aka Literaturniy spalniy sanuzel ( Abdurahm ) 14.10 - 10.12")
@@ -61,5 +61,13 @@ assert kraska[0]["due"] is None and kraska[0]["overdue"] is False
 k2 = build(lists, cards, actions, NOW, window_full=False)[1]["cards"][0]
 assert (k2["days"], k2["days_plus"]) == (4, False)
 assert build(lists, [], actions, NOW, window_full=True) == []
+
+# upakovka holati raqam bo'yicha qo'shiladi; kesh (out) o'zgarmaydi; upakovkasi yo'q karta — None
+packing = {"2616": {"state": "packing", "done": 3, "total": 10}, "2666": {"state": "packed", "done": 4, "total": 4}}
+withp = attach_packing(out, packing)
+assert [c["packing"] for c in withp[0]["cards"]] == [packing["2616"], None]
+assert withp[1]["cards"][0]["packing"]["state"] == "packed"
+assert "packing" not in out[0]["cards"][0]
+assert attach_packing([{"name": "x", "cards": [{"number": None, "name": "FASAD"}]}], packing)[0]["cards"][0]["packing"] is None
 
 print("test_fasad_status: OK")

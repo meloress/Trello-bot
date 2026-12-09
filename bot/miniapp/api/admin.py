@@ -33,6 +33,7 @@ from services import (
     client_service,
     employee_service,
     notification_service,
+    packing_service,
     penalty_service,
     settings_service,
     stats_service,
@@ -119,6 +120,8 @@ async def fasad_status(request: web.Request) -> web.Response:
         _FASAD_CACHE.update(at=now, data=fasad_status_service.build(
             lists or [], cards or [], actions or [], now, window_full=len(actions or []) >= 1000))
     groups = _FASAD_CACHE["data"]
+    numbers = [c["number"] for g in groups for c in g["cards"] if c.get("number")]
+    groups = fasad_status_service.attach_packing(groups, await packing_service.fasad_progress(numbers))
     return web.json_response({"groups": groups, "total": sum(len(g["cards"]) for g in groups),
                               "updated_at": _FASAD_CACHE["at"].isoformat()})
 

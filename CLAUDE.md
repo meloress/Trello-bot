@@ -317,8 +317,28 @@ copyCard` actions — a card with no action in that window shows "N+ kun"; close
 excluded) + `GET /admin/fasad` (60 s in-process cache, read-only, 404 for mebel) + `screenFasad` nav-card on
 admin/supervisor homes. Tests: `tests/test_fasad_status.py`, `test_miniapp_authz.py` 8-qatlam. The claim
 flow itself is in `Desktop/vazifa bot` (`vazifa_claims`, `trello.py` reads "Dastafka qilingan" moves; it
-also reads `packing_*` read-only to show who scanned the order). Not built: brigadier rating (+500 so'm/kv.m
-is money → tariffs module), "kroy guruhi" deadline start, "chala zakaz 3 soatda vazifa" (rules not given).
+also reads `packing_*` read-only to show who scanned the order).
+**3-bo'lim closed (2026-12-09, user):**
+- *Fasad holati + upakovka*: `GET /admin/fasad` attaches each card's FASAD packing state by order number
+  (`packing_service.fasad_progress()` → `fasad_status.attach_packing()`, never mutates the 60 s cache): "ro'yxat
+  tashlanmagan" / "N tadan M tasi" / "qadoqlandi".
+- *Kroy guruhi* (kodeks "muddat kroy guruhiga tashlangan paytdan"; user chose: the **kroychi's plan**): env
+  `KROY_GROUP_CHAT_ID` (unset = off; a group titled "kroy" logs its id as a WARNING). `handlers/common/kroy_group.py`
+  (registered **before** packing, ends with `SkipHandler` so a list file there still reaches packing) records the
+  first time an **open** `order_topics` number appears in a message/caption/file name → `kroy_posts` (migration
+  `c7e3a9f1d2b4`; non-order numbers like sizes are dropped by that filter). `order_template._plan(kroy_posted=)`:
+  KROY plan start = the earlier of that post and the card's real Kontrol end — affects the topic image, its
+  display-only BALL and `order_topics.view` (web panel) from the next history fetch (09:00 sweep); the real
+  `kpi_logs` holds still use the card's due. Bot needs to be group admin. Tests: `tests/test_kroy_group.py`,
+  `test_order_topics.py` (sabotage-verified).
+- *Catch-all fix*: `start.on_any_other_message` is now **private-only** — before, any registered employee's
+  message in a group where the bot is admin (upakovka, kroy, order topics) got the "Mini App'ni oching" reply.
+- *Chala zakaz*: already handled in the Vazifa bot (sellers' tasks go to the "chala zakaz" group) — no 3-hour
+  rule to build (user).
+- *Brigadir bahosi*: Vazifa bot `vazifa_ratings` + `jobs.ask_ratings` (10 min): a card leaving a brigade list
+  ("Mirodilla ustanovka", "Olim brigada"; not stop, not another brigade) → that list's Ustanovka brigadier (name
+  token matching exactly one) gets "100% zo'r / Kamchilik bor", once. Shown on the web panel's Montaj da'volari
+  (`summarizeRatings`). Money (+500 so'm/kv.m) waits for tariffs.
 
 ### Nazorat Trello: 11 visible departments (2026-10-02)
 
@@ -576,6 +596,7 @@ Web panel: `cd web && npm install && npm run build && npm start` (`npm run build
 .venv/Scripts/python tests/test_daily_report.py        # 21:30 daily report: Trello + checklist columns, ≤40 chars wide for phones
 .venv/Scripts/python tests/test_packing.py              # korpus upakovka: QR/Excel parsing, chat routing (+ local-DB flow with TEST_DATABASE_URL)
 .venv/Scripts/python tests/test_fasad_status.py        # fasad holati: FASAD kartalari ro'yxat bo'yicha, kun, muddat
+.venv/Scripts/python tests/test_kroy_group.py          # kroy guruhi: raqam olish, faqat ochiq zakaz, guruhda catch-all jim
 .venv/Scripts/python tests/test_internal_api.py          # web panel -> bot boshqarish: kalit, mebel himoyasi, set_active
 
 # Run all (there is no runner — this loop is the whole "test suite"):

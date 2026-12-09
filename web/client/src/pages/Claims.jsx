@@ -28,6 +28,43 @@ function Late({ c }) {
   return <span className="text-[12.5px] text-soft">o'z vaqtida</span>;
 }
 
+function RatingState({ r }) {
+  if (r.answer === 'ok') return <Status tone="good">100% zo'r</Status>;
+  if (r.answer === 'defect') return <Status tone="bad">Kamchilik bor</Status>;
+  if (!r.asked_at) return <Status>Savol bormadi</Status>;
+  return <Status tone="warn">Javob yo'q</Status>;
+}
+
+/** Ustanovka brigadirining bahosi (Vazifa bot, 2026-12-09): brigada ro'yxatidan chiqqan zakaz bo'yicha savol. */
+function Ratings({ r }) {
+  const t = r.totals;
+  return (
+    <Card pad={false} title="Brigadir bahosi"
+      hint={t.orders ? `Ustanovka tugagan ${t.orders} ta zakaz: ${t.ok} tasi 100% zo'r, ${t.defect} tasida kamchilik, ${t.waiting} tasiga javob yo'q`
+        + (t.ok_pct !== null ? ` · javob berganlarning ${fmtPct(t.ok_pct)} zo'r` : '') : undefined}>
+      <DataTable
+        rows={r.list}
+        search={false}
+        exportName="brigadir_bahosi"
+        empty="Bu davrda ustanovkasi tugagan zakaz yo'q. Savol brigada ro'yxatidan (masalan «Mirodilla ustanovka») chiqqan zakazga, ismi shu ro'yxat nomida bo'lgan Ustanovka brigadiriga boradi."
+        rowTone={(x) => (x.answer === 'defect' ? 'bad' : null)}
+        columns={[
+          { key: 'order_number', label: 'Zakaz', wrap: true, render: (x) => <span><span className="font-medium text-ink">Zakaz {x.order_number}</span>
+            {x.card_name && <span className="block text-[12px] text-faint">{one(x.card_name).slice(0, 90)}</span>}</span> },
+          { key: 'brigadier', label: 'Brigadir' },
+          { key: 'finished_at', label: 'Ustanovka tugadi', render: (x) => fmtDt(x.finished_at), sort: (x) => x.finished_at },
+          { key: 'answer', label: 'Baho', render: (x) => <RatingState r={x} />,
+            csv: (x) => (x.answer === 'ok' ? "100% zo'r" : x.answer === 'defect' ? 'kamchilik bor' : x.asked_at ? "javob yo'q" : 'savol bormadi') },
+          { key: 'answered_at', label: 'Javob berdi', render: (x) => (x.answered_at ? fmtDt(x.answered_at) : '—'), sort: (x) => x.answered_at || '' },
+        ]}
+      />
+      <p className="border-t border-line px-5 py-3 text-[12.5px] text-faint">
+        Hozircha faqat baho yig'iladi. «100% zo'r» uchun kvadratiga +500 so'm tariflar qismida ulanadi.
+      </p>
+    </Card>
+  );
+}
+
 /** Bir o'lchovli taqsimot: turlar yoki aybdorlar (uzun yorliqli gorizontal ustunlar). */
 function Bars({ rows, color, empty, nameW = 170 }) {
   if (!rows.length || !rows.some((r) => r.value)) return <p className="py-10 text-center text-[13.5px] text-faint">{empty}</p>;
@@ -205,6 +242,8 @@ export default function Claims({ period }) {
           )}
         </Card>
       </div>
+
+      {data.ratings && <Ratings r={data.ratings} />}
 
       <Card pad={false}>
         <DataTable

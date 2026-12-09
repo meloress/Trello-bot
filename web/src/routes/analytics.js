@@ -19,7 +19,7 @@ const { summarizeOrders, personStages, personKey, stagePeople } = require('../or
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
 const { summarizePacking } = require('../packing');
-const { summarizeClaims } = require('../claims');
+const { summarizeClaims, summarizeRatings } = require('../claims');
 
 // kpi_logs.reason prefiksi — qaysi bot yozgani (Checklist/Vazifa botlari shunday yozadi).
 const SOURCE_SQL = `CASE WHEN reason LIKE 'Checklist:%' THEN 'checklist'
@@ -671,16 +671,25 @@ const CLAIM_ROWS = (r) => safe(
          WHERE c.status = 'new' OR (c.created_at >= ${SINCE} AND c.created_at < ${UNTIL})
          ORDER BY c.created_at DESC`, r);
 
+// Ustanovka brigadirining bahosi (Vazifa bot, 2026-12-09) — jadval yo'q bo'lsa null.
+const RATING_ROWS = (r) => safe(
+        `SELECT g.id, g.order_number, g.card_name, g.brigadier_id, e.full_name AS brigadier, g.finished_at, g.asked_at,
+                g.answer, g.answered_at
+         FROM vazifa_ratings g JOIN employees e ON e.id = g.brigadier_id
+         WHERE g.finished_at >= ${SINCE} AND g.finished_at < ${UNTIL}
+         ORDER BY g.finished_at DESC`, r);
+
 router.get(
   '/claims',
   handler('claims', async (req, range) => {
-    const [claims, prev] = await Promise.all([range, prevRange(range)].map(CLAIM_ROWS));
+    const [claims, prev, ratings] = await Promise.all([CLAIM_ROWS(range), CLAIM_ROWS(prevRange(range)), RATING_ROWS(range)]);
     if (claims === null) return { ready: false };
     const [pf, pt] = prevRange(range);
     return {
       ready: true,
       ...summarizeClaims(claims, { from: range[0], to: range[1] }),
       prev: summarizeClaims(prev, { from: pf, to: pt }).totals,
+      ratings: ratings === null ? null : summarizeRatings(ratings, { from: range[0], to: range[1] }),
     };
   })
 );

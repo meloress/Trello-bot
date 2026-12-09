@@ -6,6 +6,7 @@ from db.models.department import Department
 from db.models.department_fork_target import DepartmentForkTarget
 from db.models.employee import Employee
 from db.models.kpi_log import KpiLog
+from db.models.kroy_post import KroyPost
 from db.models.lead import Lead
 from db.models.order_topic import OrderTopic
 from db.models.packing import PackingOrder, PackingPart, PackingScan
@@ -25,6 +26,7 @@ __all__ = [
     "DepartmentForkTarget",
     "Employee",
     "KpiLog",
+    "KroyPost",
     "Lead",
     "OrderTopic",
     "PackingOrder",

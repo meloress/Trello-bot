@@ -27,10 +27,12 @@ from datetime import datetime, timedelta, timezone
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
+from sqlalchemy import select
 
 from config import settings
 from core.database import async_session
 from core.scheduler import scheduler
+from db.models.kroy_post import KroyPost
 from db.repositories import EmployeeRepository, OrderTopicRepository, PenaltyRuleRepository
 from jobs import nazorat_trello_watch_job
 from services import order_card_image, order_template, penalty_service
@@ -130,9 +132,15 @@ async def _penalty():
     return lambda hours: penalty_service.hourly_penalty(rules, hours)
 
 
-def _image(parts, now, staff, penalty=None):
+async def _kroy_posts() -> dict:
+    """Zakaz raqami -> kroy guruhiga birinchi tashlangan payt (`handlers/common/kroy_group.py`)."""
+    async with async_session() as session:
+        return dict((await session.execute(select(KroyPost.order_number, KroyPost.posted_at))).all())
+
+
+def _image(parts, now, staff, penalty=None, kroy_posted=None):
     """(rasm yoki None, imzo, tugadi_mi, model). Rasm chizilmasa — eski matn yuboriladi."""
-    model, signature, finished = order_template.order_view(parts, now, staff, penalty)
+    model, signature, finished = order_template.order_view(parts, now, staff, penalty, kroy_posted)
     try:
         return order_card_image.draw(model), signature, finished, model
     except Exception:
@@ -288,7 +296,7 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                     order_template.stage_kind(list_names.get(card.get("idList"))) in order_template.FINISH_KINDS
                     for _, card in live)):
                 if people is None:
-                    staff, penalty = await _staff(), await _penalty()
+                    staff, penalty, kroy = await _staff(), await _penalty(), await _kroy_posts()
                     # ism faqat ishchi/brigadirniki (sotuvchi ham kartada bo'ladi — u ko'rsatilmaydi)
                     people = {m: n for m, (n, role) in staff.items() if role in (Role.WORKER, Role.BRIGADIER)}
                 parts, texts = [], []
@@ -303,7 +311,7 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                     parts.append(order_template.analyze(card, moves, siblings, now,
                                                         [(at, people[m]) for at, m, _ in adds if m in people]))
                     texts.append(order_template.render(card, moves, siblings, now)[0])
-                png, signature, finished, model = _image(parts, now, list(people.values()), penalty)
+                png, signature, finished, model = _image(parts, now, list(people.values()), penalty, kroy.get(number))
                 # ertalab — hammaga; kun davomida — faqat yangi zakazning birinchi xabari va tugaganda
                 # (mavjud zakazga qo'shilgan FASAD kartasi alohida xabar chiqarmaydi)
                 if daily or all(row.signature is None for row, _ in live) or finished:

@@ -246,6 +246,21 @@ def _view():
                        t(8, 11, 12), staff, penalty)[0]
     k3 = dict((r[0], r) for r in m3["rows"])["Kroy"]
     assert k3[2] == "06.11 – 08.11" and k3[4] == ("o'z vaqtida", "green"), k3
+    # kodeks (2026-12-09): kroy rejasi zakaz kroy guruhiga tashlangan paytdan; karta undan oldin o'tgan bo'lsa — o'sha
+    slow = [(t(6, 11, 9), "KANTROLNIY AVAZ AKA 24 soat"), (t(9, 11, 10), "Abdulloh kroy chizish 48 soat"),
+            (t(12, 11, 10), "GIPLAB Abdulloh 24")]
+    kroy_row = lambda m: dict((r[0], r) for r in m["rows"])["Kroy"]
+    base = ot.order_view([ot.analyze(back, slow, [], t(12, 11, 12))], t(12, 11, 12), staff, penalty)[0]
+    assert kroy_row(base)[1] == "09.11 – 13.11" and kroy_row(base)[5] == 0, kroy_row(base)
+    assert base["data"]["kroy_posted"] is None
+    posted = ot.order_view([ot.analyze(back, slow, [], t(12, 11, 12))], t(12, 11, 12), staff, penalty, t(6, 11, 12))[0]
+    assert kroy_row(posted)[1] == "06.11 – 10.11" and kroy_row(posted)[4][1] == "red", kroy_row(posted)
+    assert kroy_row(posted)[5] < 0 and kroy_row(posted)[2] == "09.11 – 12.11", kroy_row(posted)  # real — Trello'dan
+    kd = next(x for x in posted["data"]["stages"] if x["key"] == "KROY")
+    assert kd["plan_s"] == t(6, 11, 12).isoformat() and posted["data"]["kroy_posted"] == t(6, 11, 12).isoformat()
+    late_post = ot.order_view([ot.analyze(back, slow, [], t(12, 11, 12))], t(12, 11, 12), staff, penalty, t(10, 11))[0]
+    assert kroy_row(late_post)[1] == "09.11 – 13.11", kroy_row(late_post)  # kech tashlash kroychiga vaqt qo'shmaydi
+
     # orqaga qaytish faqat bosqich tartibi bo'yicha: rollback toza funksiya
     assert ot.rollback([(t(1, 11), "KANTROLNIY AVAZ AKA"), (t(2, 11), "Abdulloh kroy chizish"),
                         (t(3, 11), "zakaz tushti stopda")]) == [(t(1, 11), "KANTROLNIY AVAZ AKA"), (t(3, 11), "zakaz tushti stopda")]
@@ -390,6 +405,11 @@ def _job():
              job.DAILY_RETRY_SECONDS, job._penalty)
     job.async_session, job.OrderTopicRepository, job._staff, job._observers = Session, Repo, staff, observers
     job._penalty = penalty_fn
+    saved_kroy = job._kroy_posts
+
+    async def kroy_posts():
+        return {}
+    job._kroy_posts = kroy_posts
     job.DAILY_RETRY_SECONDS = 0
     job.nazorat_trello_watch_job._resolve_board_id = board_id
     job.settings.order_group_chat_id, job.settings.order_topics_since = -100, now - timedelta(days=1)
@@ -486,6 +506,7 @@ def _job():
         (job.async_session, job.OrderTopicRepository, job.nazorat_trello_watch_job._resolve_board_id,
          job.settings.order_group_chat_id, job.settings.order_topics_since, job._staff, job._observers,
          job.DAILY_RETRY_SECONDS, job._penalty) = saved
+        job._kroy_posts = saved_kroy
 
 
 def _twin():

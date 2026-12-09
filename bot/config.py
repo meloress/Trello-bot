@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # (-100...). Bo'sh — kanaldan hech narsa olinmaydi: botni har kim o'z kanaliga
     # admin qilib, istalgan zakaz ro'yxatini almashtira olardi (2026-12-07 audit).
     packing_channel_ids: str = ""
+    # Kroy guruhi (kodeks: kroychi muddati zakaz shu guruhga tashlangan paytdan, 2026-12-09):
+    # guruh id'si (-100...). Bo'sh — o'chiq; "kroy" nomli guruh id'si logga yoziladi.
+    kroy_group_chat_id: int | None = None
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

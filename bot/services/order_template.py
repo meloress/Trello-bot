@@ -269,14 +269,16 @@ def _span(events, stage):
     return start, end
 
 
-def _plan(start, kon_s, kon_e, kroy_e, gip_e, seh_days, seh_stop, paused=None):
+def _plan(start, kon_s, kon_e, kroy_e, gip_e, seh_days, seh_stop, paused=None, kroy_posted=None):
     """Reja: har bosqich oldingisining REAL tugashidan (bo'lmasa — rejasidan) boshlanadi.
     Kontrol 1 kun — karta Kontrolga tushgan paytdan (karta ochilmasdan oldingi kunlar
-    Avaz akaga yozilmaydi), bo'lmasa zakaz sanasidan; Abdulloh (jiyan 2 + kroychi 2) — unga o'tgan kundan."""
+    Avaz akaga yozilmaydi), bo'lmasa zakaz sanasidan; Abdulloh (jiyan 2 + kroychi 2) — unga o'tgan kundan.
+    Kodeks (2026-12-09): zakaz kroy guruhiga tashlangan bo'lsa (`kroy_posted`) kroy rejasi shu paytdan —
+    Trello'da kartani kech ko'chirish kroychiga vaqt qo'shmaydi; karta undan OLDIN o'tgan bo'lsa — o'sha payt."""
     paused = paused or {}
     p_kon_s = kon_s or start
     p_kon_e = p_kon_s + timedelta(days=KONTROL_DAYS) + paused.get("KONTROL", timedelta())
-    p_kroy_s = kon_e or p_kon_e
+    p_kroy_s = min(x for x in (kroy_posted, kon_e) if x) if (kroy_posted or kon_e) else p_kon_e
     p_kroy_e = p_kroy_s + timedelta(days=KROY_DAYS) + paused.get("KROY", timedelta())
     p_gip_s = kroy_e or p_kroy_e
     p_gip_e = p_gip_s + timedelta(days=GIPLAB_DAYS) + paused.get("GIPLAB", timedelta())
@@ -441,13 +443,14 @@ def _words(text, min_len=1):
     return {w for w in re.findall(r"[a-z']+", (text or "").lower()) if len(w) >= min_len}
 
 
-def order_view(parts, now: datetime | None = None, staff=(), penalty=None):
+def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_posted=None):
     """Bitta zakaz (bir raqamli hamma kartalar: korpus + FASAD ...) uchun rasm
     ma'lumoti. parts — har karta uchun `analyze()` natijasi. Zakaz OXIRGI
     kartasi ustanovkadan chiqib yopilganda tugaydi ("yopilgan zakazlar";
     korpus kartasi — "bitkan korpuslar"). staff — bazadagi ishchi/brigadir
     ismlari (list nomidagi ismni tanish uchun). penalty(soat) — botning soatbay
     jarima hisobi (`penalty_service.hourly_penalty`); BALL ustuni shu bilan.
+    kroy_posted — zakaz kroy guruhiga birinchi tashlangan payt (`kroy_posts`), kroy rejasi shundan.
     Qaytaradi: (model, imzo, tugadi_mi) — model `order_card_image.draw()` uchun."""
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(TASHKENT_TZ)
@@ -470,7 +473,8 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None):
 
     plan = _plan(start, kon_s, kon_e, kroy_e, gip_e, max(SEH_DAYS[p["route"]] for p in parts),
                  max(p["seh_stop"] for p in parts),
-                 {"KONTROL": paused(kon_s, kon_e), "KROY": paused(kroy_s, kroy_e), "GIPLAB": paused(gip_s, gip_e)})
+                 {"KONTROL": paused(kon_s, kon_e), "KROY": paused(kroy_s, kroy_e), "GIPLAB": paused(gip_s, gip_e)},
+                 kroy_posted)
     open_parts = [p for p in parts if not p["ust_e"]]
     stopped_now = any(p["stopped_now"] for p in open_parts)
     joined = {}  # odam zakazga BIRINCHI marta qachon qo'shilgan (FASAD nusxasi uni qayta qo'shadi — bu hisob emas)
@@ -612,6 +616,7 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None):
             "late_days": late, "left_days": left, "current": current, "tone": tone, "stopped": stopped_now,
             "routes": sorted({p["route"] for p in parts}), "stop_hours": round(stop_total.total_seconds() / 3600, 1),
             "ball": rows[-1][5], "where": line2, "stages": stage_data, "at": _iso(now),
+            "kroy_posted": _iso(kroy_posted),
         },
     }
     return model, "||".join(sorted(p["signature"] for p in parts)), finished
