@@ -1,6 +1,6 @@
 """Kroy guruhi (kodeks, 2026-12-09): "muddat buyurtma kroy guruhiga tashlangan paytdan yoqiladi".
 
-Bot (guruh ADMINI — aks holda oddiy xabarlarni ko'rmaydi) env `KROY_GROUP_CHAT_ID` guruhidagi har
+Bot (guruh yoki KANAL ADMINI — aks holda xabarlarni ko'rmaydi) env `KROY_GROUP_CHAT_ID` guruh/kanalidagi har
 xabarning matni / izohi / fayl nomidan zakaz raqamini qidiradi va raqam BIRINCHI ko'ringan paytni
 `kroy_posts`ga yozadi. Kroychining rejasi (`order_template._plan`) shundan boshlanadi.
 
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="common_kroy_group")
 
 _NUM = re.compile(r"(?<![\d.,])(\d{3,6})(?![\d.,]?\d)")  # "2645", "AA2645_..."; "14.10", "2,5" emas
-_GROUPS = {"group", "supergroup"}
+_GROUPS = {"group", "supergroup", "channel"}  # kanal postlari channel_post bo'lib keladi
 
 
 def numbers_in(message: Message) -> list[str]:
@@ -62,6 +62,8 @@ async def record(numbers: list[str], posted_at, chat_id: int, message_id: int) -
     return list(added)
 
 
+@router.channel_post(F.chat.type.in_(_GROUPS), F.func(lambda m: settings.kroy_group_chat_id is not None
+                                                  and m.chat.id == settings.kroy_group_chat_id))
 @router.message(F.chat.type.in_(_GROUPS), F.func(lambda m: settings.kroy_group_chat_id is not None
                                                   and m.chat.id == settings.kroy_group_chat_id))
 async def on_kroy_message(message: Message) -> None:
@@ -74,6 +76,8 @@ async def on_kroy_message(message: Message) -> None:
     raise SkipHandler()
 
 
+@router.channel_post(F.chat.type.in_(_GROUPS), F.func(lambda m: settings.kroy_group_chat_id is None
+                                                  and "kroy" in (m.chat.title or "").lower()))
 @router.message(F.chat.type.in_(_GROUPS), F.func(lambda m: settings.kroy_group_chat_id is None
                                                   and "kroy" in (m.chat.title or "").lower()))
 async def on_unconfigured(message: Message) -> None:

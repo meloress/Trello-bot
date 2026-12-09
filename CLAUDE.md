@@ -323,7 +323,9 @@ also reads `packing_*` read-only to show who scanned the order).
   (`packing_service.fasad_progress()` → `fasad_status.attach_packing()`, never mutates the 60 s cache): "ro'yxat
   tashlanmagan" / "N tadan M tasi" / "qadoqlandi".
 - *Kroy guruhi* (kodeks "muddat kroy guruhiga tashlangan paytdan"; user chose: the **kroychi's plan**): env
-  `KROY_GROUP_CHAT_ID` (unset = off; a group titled "kroy" logs its id as a WARNING). `handlers/common/kroy_group.py`
+  `KROY_GROUP_CHAT_ID` — a group **or channel** (user: the kroychi gets files from a channel; channel posts
+  arrive as `channel_post`, so both handlers are registered on `message` and `channel_post`) (unset = off; a group/
+  channel titled "kroy" logs its id as a WARNING). `handlers/common/kroy_group.py`
   (registered **before** packing, ends with `SkipHandler` so a list file there still reaches packing) records the
   first time an **open** `order_topics` number appears in a message/caption/file name → `kroy_posts` (migration
   `c7e3a9f1d2b4`; non-order numbers like sizes are dropped by that filter). `order_template._plan(kroy_posted=)`:

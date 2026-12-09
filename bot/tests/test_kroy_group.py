@@ -106,6 +106,65 @@ private = msg(chat_id=5)
 private.chat.type = "private"
 assert not passes("on_kroy_message", private)
 
+# kanal ham bo'ladi (2026-12-09, user: "fayllarni guruhdan emas kanaldan oladi") — kanal postlari
+# `channel_post` bo'lib keladi, shuning uchun shu routerda alohida ro'yxatdan o'tgan bo'lishi shart
+post = {h.callback.__name__: h for h in kroy_group.router.channel_post.handlers}
+assert set(post) == {"on_kroy_message", "on_unconfigured"}, post
+chan = msg(title="Kroy kanali")
+chan.chat.type = "channel"
+
+
+def post_passes(name, m):
+    return all(asyncio.run(f.call(m)) for f in post[name].filters)
+
+
+kroy_group.settings.kroy_group_chat_id = -1001
+assert post_passes("on_kroy_message", chan) and not post_passes("on_unconfigured", chan)
+kroy_group.settings.kroy_group_chat_id = None
+assert post_passes("on_unconfigured", chan) and not post_passes("on_kroy_message", chan)
+
+# haqiqiy dispatcher: kroy kanali posti yoziladi VA o'sha kanal upakovka kanali ham bo'lsa fayl ro'yxatga ham boradi
+from aiogram import Bot, Dispatcher  # noqa: E402
+from aiogram.types import Update  # noqa: E402
+
+from handlers.common import packing_list  # noqa: E402
+
+seen = []
+
+
+class RecBot(Bot):
+    async def __call__(self, method, request_timeout=None):
+        return True
+
+
+async def fake_record(numbers, posted_at, chat_id, message_id):
+    seen.append(("kroy", tuple(numbers), chat_id))
+    return numbers
+
+
+async def fake_handle(message, bot, *, quiet_unknown):
+    seen.append(("packing", message.document.file_name))
+    return None
+
+
+saved = (kroy_group.record, packing_list.handle_list_file, packing_list.settings.packing_channel_ids)
+kroy_group.record, packing_list.handle_list_file = fake_record, fake_handle
+kroy_group.settings.kroy_group_chat_id = -100
+packing_list.settings.packing_channel_ids = "-100"
+try:
+    dp = Dispatcher()
+    dp.include_router(kroy_group.router)
+    dp.include_router(packing_list.router)
+    upd = Update.model_validate({"update_id": 1, "channel_post": {
+        "message_id": 9, "date": 0, "chat": {"id": -100, "type": "channel", "title": "Kroy"},
+        "caption": "2645 Anvar aka", "document": {"file_id": "f", "file_unique_id": "u",
+                                                  "file_name": "AA2645_Anvar.xlsx"}}})
+    asyncio.run(dp.feed_update(RecBot("42:TEST"), upd))
+    assert seen == [("kroy", ("2645",), -100), ("packing", "AA2645_Anvar.xlsx")], seen
+finally:
+    kroy_group.record, packing_list.handle_list_file, packing_list.settings.packing_channel_ids = saved
+    kroy_group.settings.kroy_group_chat_id = None
+
 # catch-all ("Mini App'ni oching") — faqat shaxsiy chatda; guruhda jim (2026-12-09)
 catch = next(h for h in start.router.message.handlers if h.callback.__name__ == "on_any_other_message")
 group_filters = [f for f in catch.filters if "StateFilter" not in repr(f.callback)]
