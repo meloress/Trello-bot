@@ -312,7 +312,14 @@ now (same `PACKING_CHANNEL_IDS` allowlist; the bot must be a group admin to see
 documents). Mini App: opening an order asks "QR bilan / Qo'lda" (skipped when no part has
 a QR → straight to manual); manual mode = tap a row, one tap = one piece, no confirm
 (`manual=true`, counted separately on the web panel), undone rows first, search also by
-size. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
+size. **Manual mode reworked (2026-12-09, user: "ishchiga oson, lekin aldab bo'lmasin"):** rows grouped by material
+(sticky header with per-group count), size in large type with the name below, live client-side search (`data-q`, no refetch),
+a tap updates only that row/counters (no re-render, the row under the finger never moves) and shows a 6 s «Belgilandi · Bekor»
+toast; **the manual mark that would finish an order is refused without a photo of the packed bundle** (`photo_needed`,
+server-enforced in `_add_scan`; Mini App shrinks to ~1280 px JPEG, `decode_photo` accepts JPEG ≤3 MB, root app
+`client_max_size` 4 MB) — the photo goes to supervisors/observers with the «Qadoqlandi» text, which now also says how many
+pieces were marked by hand and over how many minutes (too-fast marking is visible). QR-finished orders need no photo. A
+measurement spot-check was considered and dropped: the size is on screen, so it proves nothing. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
 404 otherwise); admin/rahbar/kuzatuvchi see both. Fasad packing is **off** until a
 "Fasad seh"-like department gets `trello_start_list` — note that also makes it a label/
 start-list department, so its members stop getting Trello member holds (`_label_dept_ids`).

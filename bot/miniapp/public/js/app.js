@@ -2606,6 +2606,55 @@ const PACKING_SCAN_ERRORS = {
   packed: "packingErrPacked",
 };
 
+/* Qo'lda yopiladigan zakazning paket rasmi (zakaz id -> JPEG data URL), oxirgi dona bilan yuboriladi. */
+const packingPhotos = {};
+
+/* Rasmni ~1280 px JPEG'ga kichraytiradi — Telegram'ga ham, serverga ham yengil. */
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = bad;
+      i.src = url;
+    });
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.75);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/* Belgilangandan keyin pastda 6 s: nima belgilandi + «Bekor» — xato bosish shu yerda tuzatiladi. */
+let packingToastTimer = null;
+function showPackingToast(text, scanId, onUndo) {
+  const old = root.querySelector(".pk-toast");
+  if (old) old.remove();
+  clearTimeout(packingToastTimer);
+  const el = document.createElement("div");
+  el.className = "pk-toast";
+  el.innerHTML = `<span class="grow">${esc(text)}</span>${scanId ? `<button class="btn">${esc(t("packingUndo"))}</button>` : ""}`;
+  root.appendChild(el);
+  const btn = el.querySelector("button");
+  if (btn) {
+    btn.onclick = async () => {
+      el.remove();
+      try {
+        await api(`/packing/scans/${scanId}`, { method: "DELETE" });
+      } catch (e) {
+        showError(e.message);
+      }
+      await onUndo();
+    };
+  }
+  packingToastTimer = setTimeout(() => el.remove(), 6000);
+}
+
 function packingDims(p) {
   const dims = [p.length, p.width, p.thickness].filter((v) => v !== null && v !== undefined);
   return dims.length ? dims.map((v) => String(v).replace(".", ",")).join("×") : "";
@@ -2719,23 +2768,54 @@ async function screenPackingOrder(orderId, query, mode) {
     return;
   }
   const manual = mode === "manual";
-  const q = (query || "").trim().toLowerCase();
-  const match = (p) => !q || p.code.toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)
-    || packingDims(p).includes(q.replace(".", ","));
-  let parts = o.parts.filter(match);
-  if (manual) parts = [...parts.filter((p) => p.scanned < p.quantity), ...parts.filter((p) => p.scanned >= p.quantity)];
   const late = !o.packed_at && o.deadline && new Date(o.deadline) < new Date();
-  const rowBody = (p) => `
+  const bigDims = (p) => packingDims(p).split("×").join(" × ");
+  const searchKey = (p) => [p.code, p.name, packingDims(p), p.material].filter(Boolean).join(" ").toLowerCase();
+  const countText = (p) => `${p.scanned >= p.quantity ? "✓ " : ""}${p.scanned}/${p.quantity}`;
+  // Qo'lda ishchi detalni o'lchami bo'yicha taniydi — o'lcham yirik, nomi ostida.
+  const rowBody = (p) => manual ? `
+        <div class="grow">
+          <p class="pk-big">${esc(bigDims(p) || p.name)}</p>
+          <p class="pk-sub">${esc(bigDims(p) ? p.name : p.code)}</p>
+        </div>
+        <span class="pk-count">${countText(p)}</span>` : `
         <div class="grow">
           <p class="pk-name"><span class="pk-code">${esc(p.code)}</span> ${esc(p.name)}</p>
-          <p class="pk-sub">${manual && packingDims(p) ? `<span class="pk-dims">${esc(packingDims(p))}</span>${p.material ? ` · ${esc(p.material)}` : ""}` : esc([packingDims(p), p.material].filter(Boolean).join(" · "))}</p>
+          <p class="pk-sub">${esc([packingDims(p), p.material].filter(Boolean).join(" · "))}</p>
         </div>
-        <span class="pk-count">${p.scanned >= p.quantity ? "✓ " : ""}${p.scanned}/${p.quantity}</span>`;
+        <span class="pk-count">${countText(p)}</span>`;
+  const row = (p) => manual && p.scanned < p.quantity
+    ? `<button class="pk-row pk-tap" data-id="${p.id}" data-q="${esc(searchKey(p))}">${rowBody(p)}</button>`
+    : `<div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}" data-q="${esc(searchKey(p))}">${rowBody(p)}</div>`;
+  // Qo'lda: material bo'yicha guruh (PDF'dagi kabi taxlam-taxlam), har guruhda tugamaganlar tepada.
+  const groups = [];
+  if (manual) {
+    const byMat = new Map();
+    o.parts.forEach((p) => {
+      if (!byMat.has(p.material || "")) byMat.set(p.material || "", []);
+      byMat.get(p.material || "").push(p);
+    });
+    byMat.forEach((ps, mat) => groups.push({ mat, ps }));
+  }
+  const groupCount = (ps) => `${ps.reduce((n, p) => n + p.scanned, 0)}/${ps.reduce((n, p) => n + p.quantity, 0)}`;
+  const listHtml = manual ? groups.map((g, gi) => `
+      <div class="pk-group" data-g="${gi}">
+        <p class="pk-group-head"><span class="grow">${esc(g.mat || t("packingNoMaterial"))}</span><span class="pk-count" data-gc>${groupCount(g.ps)}</span></p>
+        ${[...g.ps.filter((p) => p.scanned < p.quantity), ...g.ps.filter((p) => p.scanned >= p.quantity)].map(row).join("")}
+      </div>`).join("") : o.parts.map(row).join("");
+  // Qo'lda yopiladigan zakaz: oxirgi dona faqat qadoqlangan paket rasmi bilan (server ham talab qiladi).
+  const photo = packingPhotos[orderId];
+  const photoHtml = manual && o.total - o.done === 1 ? `
+    <div class="pk-photo">
+      <p>${esc(t(photo ? "packingPhotoReady" : "packingPhotoNeed"))}</p>
+      ${photo ? `<img src="${photo}" alt="" />` : ""}
+      <label class="btn ${photo ? "" : "primary"}">${esc(t(photo ? "packingPhotoRetake" : "packingPhotoBtn"))}<input id="pk-photo" type="file" accept="image/*" capture="environment" hidden /></label>
+    </div>` : "";
   setScreen(`
     <p class="page-title">${esc(title)}</p>
     <p class="page-sub">${esc([kindLbl, o.list_file_name].filter(Boolean).join(" · "))}</p>
     <div class="hero-row">
-      <div class="hero-tile ${o.packed_at ? "positive" : ""}"><span class="num">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
+      <div class="hero-tile ${o.packed_at ? "positive" : ""}"><span class="num" id="pk-done">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
       <div class="hero-tile ${late ? "critical" : ""}"><span class="num" style="font-size:15px">${esc(o.packed_at ? formatDt(o.packed_at) : formatDt(o.deadline))}</span><span class="lbl">${esc(t(o.packed_at ? "packingPackedLbl" : "deadline"))}</span></div>
     </div>
     ${o.has_list ? "" : `<p class="error-banner">${esc(t("packingNoListLong"))}</p>`}
@@ -2743,13 +2823,12 @@ async function screenPackingOrder(orderId, query, mode) {
       <button data-m="qr" aria-selected="${!manual}">📷 ${esc(t("packingModeQrShort"))}</button>
       <button data-m="manual" aria-selected="${manual}">✍️ ${esc(t("packingModeManualShort"))}</button>
     </div>` : ""}
-    ${manual ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
+    ${photoHtml}
+    ${manual && !photoHtml ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
     ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
     ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}
-    ${parts.map((p) => manual && p.scanned < p.quantity
-      ? `<button class="pk-row pk-tap" data-id="${p.id}">${rowBody(p)}</button>`
-      : `<div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}">${rowBody(p)}</div>`).join("")}
-    ${q && !parts.length ? `<p class="empty-state">${esc(t("packingNothingFound"))}</p>` : ""}
+    ${listHtml}
+    <p class="empty-state" id="pk-nothing" hidden>${esc(t("packingNothingFound"))}</p>
     ${o.scans.length ? `<p class="section-lbl">${esc(t("packingRecent"))}</p>` : ""}
     ${o.scans.slice(0, 20).map((s) => `
       <div class="pk-row">
@@ -2761,43 +2840,114 @@ async function screenPackingOrder(orderId, query, mode) {
       </div>
     `).join("")}
   `);
-  // Qayta chizishda ro'yxat tepaga sakramasin — uzun ro'yxatda qo'lda belgilab pastga tushib boriladi.
-  const rerender = async (nextQuery = query) => {
+  const search = root.querySelector("#pk-search");
+  // Qayta chizishda ro'yxat tepaga sakramasin, qidiruv ham saqlansin.
+  const rerender = async () => {
     const scroller = document.scrollingElement;
     const y = scroller.scrollTop;
-    await replaceTop(screenPackingOrder, orderId, nextQuery, mode);
+    await replaceTop(screenPackingOrder, orderId, search ? search.value : query, mode);
     scroller.scrollTop = y;
   };
-  const search = root.querySelector("#pk-search");
-  if (search) search.onchange = () => replaceTop(screenPackingOrder, orderId, search.value, mode);
+  // Qidiruv yozish bilan darhol ishlaydi (serverga bormaydi): kod, nom, material yoki o'lcham ("596").
+  const applyFilter = () => {
+    const q = (search ? search.value : "").trim().toLowerCase().replace(".", ",");
+    let any = false;
+    root.querySelectorAll(".pk-row[data-q]").forEach((el) => {
+      el.hidden = !!q && !el.dataset.q.includes(q);
+      if (!el.hidden) any = true;
+    });
+    root.querySelectorAll(".pk-group").forEach((g) => { g.hidden = !g.querySelector(".pk-row[data-q]:not([hidden])"); });
+    root.querySelector("#pk-nothing").hidden = any || !q;
+  };
+  if (search) {
+    search.oninput = applyFilter;
+    applyFilter();
+  }
   root.querySelectorAll(".segmented [data-m]").forEach((el) => {
     el.onclick = async () => {
       if (el.dataset.m === mode) return;
-      await replaceTop(screenPackingOrder, orderId, query, el.dataset.m);
+      await replaceTop(screenPackingOrder, orderId, search ? search.value : query, el.dataset.m);
       if (el.dataset.m === "qr") startPackingScanner(orderId);
     };
   });
-  root.querySelectorAll(".pk-tap").forEach((el) => {
-    el.onclick = async () => {
-      if (root.dataset.busy) return; // ketma-ket tez bosish — bittadan
-      root.dataset.busy = "1";
-      root.querySelectorAll(".pk-tap").forEach((b) => { b.disabled = true; });
-      const app = tg();
+  const photoInput = root.querySelector("#pk-photo");
+  if (photoInput) {
+    photoInput.onchange = async () => {
+      const file = photoInput.files && photoInput.files[0];
+      if (!file) return;
       try {
-        const res = await api(`/packing/orders/${orderId}/parts/${el.dataset.id}/mark`, { method: "POST", body: "{}" });
-        if (res.result !== "ok") {
-          if (app && app.HapticFeedback) app.HapticFeedback.notificationOccurred("error");
-          showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
-        } else {
-          if (app && app.HapticFeedback) app.HapticFeedback.notificationOccurred("success");
-          if (res.packed) showError(t("packingDoneAlert"));
-        }
+        packingPhotos[orderId] = await shrinkPhoto(file);
       } catch (e) {
-        showError(e.message);
-      } finally {
-        delete root.dataset.busy;
+        showError(t("packingPhotoFail"));
+        return;
       }
       await rerender();
+    };
+  }
+  const byId = Object.fromEntries(o.parts.map((p) => [String(p.id), p]));
+  let busy = false;
+  root.querySelectorAll(".pk-tap").forEach((el) => {
+    el.onclick = async () => {
+      if (busy) return; // ketma-ket tez bosish — bittadan
+      const p = byId[el.dataset.id];
+      const last = o.total - o.done === 1;
+      const app = tg();
+      const haptic = (kind) => app && app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
+      if (last && !packingPhotos[orderId]) {
+        haptic("warning");
+        showError(t("packingPhotoFirst"));
+        window.scrollTo(0, 0);
+        return;
+      }
+      busy = true;
+      el.classList.add("pk-busy");
+      try {
+        const res = await api(`/packing/orders/${orderId}/parts/${p.id}/mark`, {
+          method: "POST", body: JSON.stringify(last ? { photo: packingPhotos[orderId] } : {}),
+        });
+        if (res.result === "photo_needed") {
+          haptic("warning");
+          showError(t("packingPhotoFirst"));
+          await rerender();
+          return;
+        }
+        if (res.result !== "ok") {
+          haptic("error");
+          showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
+          await rerender();
+          return;
+        }
+        haptic("success");
+        if (res.packed) {
+          delete packingPhotos[orderId];
+          showError(t("packingDoneAlert"));
+          await rerender();
+          return;
+        }
+        // Ekran qayta yuklanmaydi — faqat shu qator va hisoblar yangilanadi, barmoq ostidagi qator joyida qoladi.
+        p.scanned = res.part.scanned;
+        o.done = res.progress.done;
+        el.querySelector(".pk-count").textContent = countText(p);
+        if (p.scanned >= p.quantity) {
+          el.disabled = true;
+          el.classList.remove("pk-tap");
+          el.classList.add("pk-done");
+        }
+        root.querySelector("#pk-done").textContent = `${o.done}/${o.total}`;
+        const g = el.closest(".pk-group");
+        if (g) g.querySelector("[data-gc]").textContent = groupCount(groups[Number(g.dataset.g)].ps);
+        if (o.total - o.done === 1) {
+          await rerender(); // rasm bloki chiqsin
+          return;
+        }
+        showPackingToast(t("packingMarked", [bigDims(p), p.name].filter(Boolean).join(" · ")), res.scan_id, rerender);
+      } catch (e) {
+        showError(e.message);
+        await rerender();
+      } finally {
+        busy = false;
+        el.classList.remove("pk-busy");
+      }
     };
   });
   root.querySelectorAll(".pk-undo").forEach((el) => {

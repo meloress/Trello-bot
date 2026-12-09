@@ -176,6 +176,15 @@ Karta:1/2     List razmeri:2800/2070     Detallar soni:7/14
         raise AssertionError("eni yo'q kodsiz jadval qabul qilindi")
     except ValueError:
         pass
+    # Paket rasmi: faqat JPEG, 3 MB gacha, data URL yoki sof base64
+    import base64
+    from miniapp.api.packing import decode_photo
+    jpeg = b"\xff\xd8\xff\xe0" + b"x" * 50
+    assert decode_photo("data:image/jpeg;base64," + base64.b64encode(jpeg).decode()) == jpeg
+    assert decode_photo(base64.b64encode(jpeg).decode()) == jpeg
+    assert decode_photo(base64.b64encode(b"\x89PNG\r\n" + b"x" * 50).decode()) is None
+    assert decode_photo("bu-rasm-emas!!") is None
+    assert decode_photo(base64.b64encode(b"\xff\xd8\xff" + b"x" * (3 * 1024 * 1024)).decode()) is None
     print("test_packing (sof): OK")
 
 
@@ -260,6 +269,12 @@ class FakeBot:
 
     async def send_message(self, chat_id, text, reply_markup=None, **kw):
         self.sent.append((chat_id, text))
+
+    async def send_photo(self, chat_id, photo, caption=None, **kw):
+        self.sent.append((chat_id, "RASM " + (caption or "")))
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
 
 async def flow_checks():
@@ -357,8 +372,13 @@ async def flow_checks():
     bot.sent.clear()
     for code in ["AA2239_07.006"] * 4:
         assert (await ps.scan(bot, oid, rinat.id, code)).result == "ok"
-    last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id)
+    # Qo'lda yopilayotgan zakaz — rasmsiz oxirgi dona qabul qilinmaydi, hech narsa yozilmaydi
+    blocked = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id)
+    assert blocked.result == "photo_needed" and blocked.progress == {"total": 6, "done": 5}, blocked
+    assert (await ps.order_detail(oid))["done"] == 5 and not bot.sent
+    last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, JPEG)
     assert last.result == "ok" and last.packed_now and last.progress == {"total": 6, "done": 6}, last
+    assert last.scan_id is not None
     async with async_session() as s:
         task = await s.get(Task, task_id)
         assert task.status == TaskStatus.COMPLETED, task.status
@@ -369,6 +389,10 @@ async def flow_checks():
         assert (await s.get(PackingOrder, oid)).packed_at is not None
     assert any(c == 1001 and "Qadoqlandi" in t for c, t in bot.sent), bot.sent
     assert any(c == 1003 and "Bosqich yakunlandi" in t for c, t in bot.sent), bot.sent
+    # Paket rasmi rahbarga (hold bo'lsa ham), izohida qo'lda belgilar soni
+    assert any(c == 1003 and t.startswith("RASM ✅ Qadoqlandi") and "Qo'lda belgilangan: 1 dona" in t
+               for c, t in bot.sent), bot.sent
+    assert not any(c == 1001 and t.startswith("RASM") for c, t in bot.sent), bot.sent
 
     # 7) Qadoqlangandan keyin: skaner, ro'yxat, kartaning qaytishi — hech narsa o'zgarmaydi
     assert (await ps.scan(bot, oid, rinat.id, "AA2239_07.006")).result == "packed"
@@ -428,7 +452,8 @@ async def flow_checks():
         assert (await s.get(PackingOrder, fid)).task_id == t3
     assert any("Fasad upakovkaga keldi" in t for _, t in bot.sent), bot.sent
     assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "ok"
-    done = await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)
+    assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "photo_needed"
+    done = await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id, JPEG)
     assert done.result == "ok" and done.packed_now
     assert (await ps.order_detail(fid))["manual_count"] == 2
     print("test_packing (oqim): OK")

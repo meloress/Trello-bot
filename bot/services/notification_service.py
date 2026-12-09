@@ -12,11 +12,12 @@ from datetime import datetime, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup
+from sqlalchemy import func, select
 
 from core.database import async_session
 from keyboards.miniapp_kb import build_miniapp_button
-from db.models.packing import PackingOrder
+from db.models.packing import PackingOrder, PackingPart, PackingScan
 from db.models.task import Task
 from db.repositories import (
     BrigadeRepository,
@@ -400,28 +401,49 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
             await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
 
 
-async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool) -> None:
+async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool,
+                              photo: bytes | None = None) -> None:
     """Zakaz qadoqlandi. Skaner qilganlarga — tasdiq; hold bo'lgan bo'lsa nazoratchi
-    `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham."""
+    `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham.
+    Qo'lda yopilgan zakazning paket rasmi (`photo`) nazoratchilarga har doim boradi;
+    qo'lda belgilar soni va qancha vaqtda qo'yilgani ham yoziladi (juda tez bo'lsa ko'rinadi)."""
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
         if order is None:
             return
         employee_repo = EmployeeRepository(session)
-        recipients = {}
+        workers = {}
         for employee_id in scanner_ids:
             employee = await employee_repo.get_by_id(employee_id)
             if employee is not None:
-                recipients[employee.id] = employee.telegram_id
-        if not had_hold:
-            await _add_supervisors(session, recipients, None)
+                workers[employee.id] = employee.telegram_id
+        bosses = {}
+        if not had_hold or photo:
+            await _add_supervisors(session, bosses, None)
+        manual_n, first, last = (await session.execute(
+            select(func.count(PackingScan.id), func.min(PackingScan.scanned_at), func.max(PackingScan.scanned_at))
+            .join(PackingPart, PackingPart.id == PackingScan.part_id)
+            .where(PackingPart.order_id == order_id, PackingScan.manual))).one()
     title = order.card_name or f"{'Fasad' if order.kind == 'fasad' else 'Zakaz'} {order.order_number}"
-    took = ""
+    text = f"✅ Qadoqlandi: «{title}» — hamma detal belgilandi"
     if order.arrived_at is not None and order.packed_at is not None:
         minutes = int((order.packed_at - order.arrived_at).total_seconds() // 60)
-        took = f"\n⏱ Upakovka vaqti: {minutes // 60} soat {minutes % 60} daqiqa"
-    for telegram_id in recipients.values():
-        await _send(bot, telegram_id, f"✅ Qadoqlandi: «{title}» — hamma detal belgilandi{took}")
+        text += f"\n⏱ Upakovka vaqti: {minutes // 60} soat {minutes % 60} daqiqa"
+    if manual_n:
+        minutes = max(1, round((last - first).total_seconds() / 60))
+        text += f"\n✍️ Qo'lda belgilangan: {manual_n} dona, {minutes} daqiqada"
+    for employee_id, telegram_id in workers.items():
+        if employee_id not in bosses:
+            await _send(bot, telegram_id, text)
+    for telegram_id in bosses.values():
+        if photo is None:
+            await _send(bot, telegram_id, text)
+            continue
+        try:
+            await bot.send_photo(telegram_id, BufferedInputFile(photo, "upakovka.jpg"), caption=text)
+        except TelegramAPIError:
+            logger.warning("upakovka rasmi ketmadi (telegram_id=%s)", telegram_id)
+            await _send(bot, telegram_id, text)
 
 
 async def notify_task_started(bot: Bot, task_id: int) -> None:

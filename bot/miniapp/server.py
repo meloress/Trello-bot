@@ -77,7 +77,8 @@ def create_app(bot: Bot) -> web.Application:
     packing_app.add_routes(packing.routes)
     api_app.add_subapp("/packing", packing_app)
 
-    app = web.Application(middlewares=[no_cache_middleware])
+    # 4 MB: upakovka paket rasmi (Mini App ~1280 px JPEG'ga kichraytiradi, base64 bilan ~0,5 MB).
+    app = web.Application(middlewares=[no_cache_middleware], client_max_size=4 * 1024 * 1024)
     # `add_subapp()` sub-app "state"ni ota-ilovadan avtomatik meros qilib
     # olmaydi — shu sabab "bot" faqat shu (ROOT) darajada saqlanadi, va
     # handlerlar ichida (istalgan chuqurlikdagi sub-app bo'lsa ham)

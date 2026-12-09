@@ -367,6 +367,18 @@ button.pk-row:disabled { opacity: .6; }
 .pk-tap .pk-count { color: var(--accent-strong); }
 .pk-dims { font-size: 14.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .pk-done .pk-count { color: var(--positive); }
+.pk-row[hidden], .pk-group[hidden] { display: none; }
+.pk-group { display: flex; flex-direction: column; gap: 8px; }
+.pk-group-head { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; margin: 6px 0 0; padding: 8px 2px; background: var(--bg); font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.pk-big { margin: 0; font-size: 19px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.pk-tap .pk-count { font-size: 16px; }
+.pk-busy { opacity: .6; }
+.pk-photo { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
+.pk-photo p { margin: 0; font-size: 14px; font-weight: 600; }
+.pk-photo img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
+.pk-photo label.btn { display: block; text-align: center; }
+.pk-toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pk-toast .btn { width: auto; padding: 8px 14px; }
 
 /* Fasad qayerda (3-modul): guruhdagi muddati o'tganlar soni */
 .nav-card small.neg { color: var(--critical); font-weight: 600; }

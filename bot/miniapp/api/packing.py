@@ -7,6 +7,9 @@ Bo'lim xodimi faqat o'z bo'limi turidagi zakazni ko'radi va belgilaydi
 (2026-12-09: "Fasad seh" xodimi — fasad, "Korpus upakovka" — korpus);
 admin/rahbar/kuzatuvchi — hammasini (`request["packing_kind"] = None`)."""
 
+import base64
+import binascii
+
 from aiohttp import web
 
 from core.database import async_session
@@ -53,7 +56,19 @@ async def packing_access_middleware(request: web.Request, handler):
 
 def _scan_json(res: packing_service.ScanResult) -> web.Response:
     return web.json_response({"result": res.result, "part": res.part, "order": res.order,
-                              "progress": res.progress, "packed": res.packed_now})
+                              "progress": res.progress, "packed": res.packed_now, "scan_id": res.scan_id})
+
+
+PHOTO_MAX_BYTES = 3 * 1024 * 1024
+
+
+def decode_photo(raw) -> bytes | None:
+    """Mini App kichraytirib yuborgan JPEG (data URL yoki sof base64) -> bayt; yaroqsiz bo'lsa None."""
+    try:
+        data = base64.b64decode(str(raw).split(",")[-1], validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return data if 0 < len(data) <= PHOTO_MAX_BYTES and data[:3] == b"\xff\xd8\xff" else None
 
 
 def _int(value) -> int | None:
@@ -117,7 +132,16 @@ async def mark(request: web.Request) -> web.Response:
     order_id, part_id = _int(request.match_info["order_id"]), _int(request.match_info["part_id"])
     if order_id is None or part_id is None or await _other_kind(request, order_id):
         return err("not_found", 404)
-    res = await packing_service.mark(request.config_dict["bot"], order_id, part_id, request["employee"].id)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    photo = None
+    if isinstance(body, dict) and body.get("photo"):
+        photo = decode_photo(body["photo"])
+        if photo is None:
+            return err("invalid_photo")
+    res = await packing_service.mark(request.config_dict["bot"], order_id, part_id, request["employee"].id, photo)
     if res.result == "not_found":
         return err("not_found", 404)
     return _scan_json(res)

@@ -359,6 +359,7 @@ class ScanResult:
     order: str | None = None
     progress: dict = field(default_factory=dict)
     packed_now: bool = False
+    scan_id: int | None = None
 
 
 def _now() -> datetime:
@@ -483,7 +484,7 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
 
 
 async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: bool,
-                    part_id: int | None = None, label=None) -> ScanResult:
+                    part_id: int | None = None, label=None, photo: bytes | None = None) -> ScanResult:
     async with async_session() as session:
         order = await _lock_order(session, order_id=order_id)
         if order is None:
@@ -506,18 +507,25 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
             return ScanResult("not_in_list", progress=await _progress(session, order.id))
         if part.scanned >= part.quantity:
             return ScanResult("all_scanned", part=_part_dict(part), progress=await _progress(session, order.id))
-        session.add(PackingScan(part_id=part.id, employee_id=employee_id, code=(code or "")[:60],
-                                manual=manual, scanned_at=_now()))
+        row = PackingScan(part_id=part.id, employee_id=employee_id, code=(code or "")[:60],
+                          manual=manual, scanned_at=_now())
+        session.add(row)
         part.scanned += 1
         await session.flush()
         progress = await _progress(session, order.id)
         packed_now = progress["done"] >= progress["total"]
+        if packed_now and manual and photo is None:
+            # Qo'lda yopilayotgan zakaz: oxirgi dona faqat qadoqlangan paket rasmi bilan (rahbarga boradi).
+            before = _part_dict(part) | {"scanned": part.scanned - 1}
+            await session.rollback()
+            return ScanResult("photo_needed", part=before,
+                              progress={"total": progress["total"], "done": progress["done"] - 1})
         if packed_now:
             order.packed_at = _now()
-        result = ScanResult("ok", part=_part_dict(part), progress=progress, packed_now=packed_now)
+        result = ScanResult("ok", part=_part_dict(part), progress=progress, packed_now=packed_now, scan_id=row.id)
         await session.commit()
     if packed_now:
-        await _finish(bot, order_id)
+        await _finish(bot, order_id, photo=photo)
     return result
 
 
@@ -528,10 +536,12 @@ async def scan(bot, order_id: int, employee_id: int, code: str) -> ScanResult:
     return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code=code, manual=False, label=label)
 
 
-async def mark(bot, order_id: int, part_id: int, employee_id: int) -> ScanResult:
+async def mark(bot, order_id: int, part_id: int, employee_id: int, photo: bytes | None = None) -> ScanResult:
     """Qo'lda belgilash (Mini App'da "Qo'lda" rejimi yoki kodsiz detal) — `manual` bilan
-    alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi."""
-    return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True, part_id=part_id)
+    alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi. Zakazni
+    yopadigan oxirgi dona `photo`siz qabul qilinmaydi ("photo_needed")."""
+    return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True,
+                           part_id=part_id, photo=photo)
 
 
 async def undo_scan(scan_id: int, employee) -> str:
@@ -553,7 +563,7 @@ async def undo_scan(scan_id: int, employee) -> str:
     return "ok"
 
 
-async def _finish(bot, order_id: int) -> None:
+async def _finish(bot, order_id: int, photo: bytes | None = None) -> None:
     """Zakaz qadoqlandi: hold ijrochilari skaner qilganlarga almashtiriladi va hold
     eski dvigatel bilan yopiladi (kechiksa ball). Hold yo'q bo'lsa — faqat xabar."""
     async with async_session() as session:
@@ -576,7 +586,8 @@ async def _finish(bot, order_id: int) -> None:
         department_id = task.current_department_id if task is not None else None
     if open_task:
         await holds.close_label_holds(bot, card_id, at=packed_at, department_id=department_id)
-    await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task)
+    await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task,
+                                                   photo=photo)
 
 
 async def list_orders(state: str = "open", kind: str | None = None) -> list[dict]:
