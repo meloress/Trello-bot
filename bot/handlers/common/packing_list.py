@@ -17,6 +17,7 @@ Shaxsiy chatdagi boshqa xabarlar `common_start_router` catch-all'iga o'tadi."""
 import logging
 
 from aiogram import Bot, F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.types import Message
 
 from config import settings
@@ -124,3 +125,15 @@ async def on_private_list(message: Message, bot: Bot) -> None:
         logger.exception("packing: shaxsiy fayl xatosi")
         text = "⚠️ Ro'yxatni o'qishda kutilmagan xato."
     await message.answer(text)
+
+
+@router.channel_post(F.document)
+@router.message(F.document)
+async def on_other_document(message: Message) -> None:
+    """Olinmagan hujjat (2026-12-09): nomi/turi/file_id logga — Bazis kanaliga nima kelayotganini ko'rish
+    uchun (bot eski kanal xabarlarini qayta ololmaydi). Hech kimga hech narsa yozmaydi; shaxsiy
+    chatda xabar catch-all'ga o'tadi (`SkipHandler`)."""
+    d = message.document
+    logger.info("hujjat olinmadi: chat %s (%s) fayl %r %s %s bayt file_id=%s", message.chat.id, message.chat.title,
+                d.file_name, d.mime_type, d.file_size, d.file_id)
+    raise SkipHandler()
