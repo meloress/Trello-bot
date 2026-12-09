@@ -92,6 +92,20 @@ const {
   assert.strictEqual(rightFor('DELETE', '/api/vazifa/tasks/12'), null);
   assert.strictEqual(rightFor('POST', '/api/vazifa/settings'), null);
   assert(can(rightsOf({ employee_role: 'admin' }), 'vazifa.manage'));
+  // Checklist bot (2026-12-09): savollar — checklist.manage; sozlama, rahbar, nazoratchi — settings.manage
+  for (const [m, path] of [['GET', '/api/checklist/questions'], ['POST', '/api/checklist/questions'],
+    ['PUT', '/api/checklist/questions/7'], ['DELETE', '/api/checklist/questions/7'], ['POST', '/api/checklist/questions/7/up']]) {
+    assert.deepStrictEqual(rightFor(m, path), ['checklist.manage'], `${m} ${path}`);
+  }
+  for (const [m, path] of [['GET', '/api/checklist/settings'], ['PUT', '/api/checklist/settings'],
+    ['PUT', '/api/checklist/leaders/4'], ['PUT', '/api/checklist/viewers/4']]) {
+    assert.deepStrictEqual(rightFor(m, path), ['settings.manage'], `${m} ${path}`);
+  }
+  assert.strictEqual(rightFor('DELETE', '/api/checklist/viewers/4'), null);
+  assert.strictEqual(rightFor('POST', '/api/checklist/questions/7/down'), null);
+  assert.strictEqual(rightFor('POST', '/api/checklist/settings'), null);
+  assert(can(rightsOf({ employee_role: 'supervisor' }), 'checklist.manage'));
+  assert(!can(rightsOf({ employee_role: null, pages: TEMPLATES.viewer.pages, actions: TEMPLATES.viewer.actions }), 'checklist.manage'));
   assert(!can(rightsOf({ employee_role: null, pages: TEMPLATES.viewer.pages, actions: TEMPLATES.viewer.actions }), 'vazifa.manage'));
 
   // O'z huquqidan ortiq bera olmaydi

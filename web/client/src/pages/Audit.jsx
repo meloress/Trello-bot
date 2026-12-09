@@ -21,12 +21,14 @@ export const ACTION = {
   'settings.edit': "Sozlamani o'zgartirdi",
   'vazifa.create': 'Vazifa berdi',
   'vazifa.control': 'Vazifani boshqardi',
+  'checklist.question': 'Checklist savolini yozdi',
 };
 const KINDS = [
   { id: 'changes', label: "O'zgarishlar", test: (a) => a !== 'login' },
   { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
   { id: 'penalty', label: 'Jarimalar', test: (a) => a === 'penalty.cancel' },
   { id: 'vazifa', label: 'Vazifalar', test: (a) => a.startsWith('vazifa.') },
+  { id: 'checklist', label: 'Checklist', test: (a) => a.startsWith('checklist.') },
   { id: 'settings', label: 'Sozlamalar', test: (a) => a.startsWith('settings.') },
   { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },

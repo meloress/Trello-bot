@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellOff, X } from 'lucide-react';
-import { ROLE, api, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, api, can, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
 import { PctLine, fillDays } from '../components/charts';
 import { Avatar } from './Employees';
+import { QuestionsCard } from './ChecklistManage';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const WEEKDAY = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
@@ -253,6 +254,8 @@ export default function Checklist({ period }) {
           ]}
         />
       </Card>
+
+      {can('checklist.manage') && <QuestionsCard onChanged={reload} />}
 
       <Card title="Savollar" hint="Qaysi savolga javob kam yoziladi — eng kami tepada. Muhimlik = javobsiz qolsa jarima" pad={false}>
         <DataTable

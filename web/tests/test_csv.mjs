@@ -95,6 +95,18 @@ assert.deepStrictEqual(L('settings.edit', { section: 'reminders', before: '10:00
   ['10:00 (oddiy) → 10:00 (oddiy), 19:00 (shoshilinch)']);
 assert.deepStrictEqual(L('settings.edit', { section: 'rules', before: null, after: 'Kroychi: 0–24 soat → -2' }), ["Qo'shildi: Kroychi: 0–24 soat → -2"]);
 assert.deepStrictEqual(L('settings.edit', { section: 'rules', before: 'Umumiy: 96–∞ soat → -5', after: null }), ["O'chirildi: Umumiy: 96–∞ soat → -5"]);
+// Checklist bot (2026-12-09): savollar, rahbar, nazoratchi, sozlamalar
+assert.deepStrictEqual(L('checklist.question', { op: 'add', to: 'Ali, Vali', points: 0.5, readers: 'Bahrom', start: '10.12' }),
+  ["Yangi savol → Ali, Vali", 'Javobsiz qolsa: −0,5 ball', "Javobni ko'radi: Bahrom", '10.12 dan har kuni']);
+assert.deepStrictEqual(L('checklist.question', { op: 'edit', to: 'Ali', changes: { text: ['Eski?', 'Yangi?'], points: [null, 1] } }),
+  ["O'zgardi (Ali)", 'Matn: «Eski?» → «Yangi?»', "Ball: umumiy stavka → −1"]);
+assert.deepStrictEqual(L('checklist.question', { op: 'delete', to: 'Ali' }), ["O'chirildi (Ali) — ertadan so'ralmaydi"]);
+assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'leader', on: true }), ['Checklist rahbari qilindi']);
+assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'leader', on: false }), ['Checklist rahbarligidan olindi']);
+assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'viewer', added: ['Ali'], removed: ['Vali', 'Soli'] }),
+  ["Kuzatadigan xodimlar: +Ali, −Vali, −Soli"]);
+assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'settings', changes: { start_time: ['19:00', '18:30'], points: [[0.2, 0.5], [0.2, 0.5, 1]] } }),
+  ['Savol yuborish vaqti: 19:00 → 18:30', 'Ball variantlari: 0.2, 0.5 → 0.2, 0.5, 1']);
 assert.deepStrictEqual(L('user.create', { full: true }), ['Hamma narsa ochiq (admin yoki rahbar)']);
 assert.deepStrictEqual(L('penalty.cancel', { bot: 'vazifa', id: 4 }), ['Vazifa boti']);
 assert.deepStrictEqual(L('user.disable', { user_id: 2, is_active: false }), []);

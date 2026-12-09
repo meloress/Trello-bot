@@ -285,7 +285,9 @@ export const DEPT_FIELD = {
 export const URGENCY = { info: 'Oddiy', warning: 'Ogohlantirish', urgent: 'Shoshilinch' };
 const VAZIFA_SETTING = { refuse_window_min: 'Rad etish vaqti (daqiqa)', warn_before_min: 'Muddatdan oldin ogohlantirish (daqiqa)',
   review_remind_hours: 'Tekshiruv eslatmasi (soat)', deadline_presets: 'Muddat tugmalari', stats_times: 'Statistika vaqtlari' };
-const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
+const CHECKLIST_SETTING = { penalty_per_question: 'Javobsiz savol uchun jarima', start_time: 'Savol yuborish vaqti',
+  deadline_time: 'Javob muddati', remind_every_min: "Eslatish oralig'i (daqiqa)", points: 'Ball variantlari' };
+const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...CHECKLIST_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
 const settingVal = (v) => (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) ? "yo'q"
   : v === true ? 'ha' : v === false ? "yo'q" : Array.isArray(v) ? v.join(', ') : String(v));
 const urgencyText = (s) => (s ? Object.entries(URGENCY).reduce((t, [k, v]) => t.replaceAll(`(${k})`, `(${v.toLowerCase()})`), String(s)) : s);
@@ -294,6 +296,7 @@ export const ACTION_SHORT = {
   'employee.add': "Xodim qo'shadi",
   'settings.manage': "Sozlamalarni o'zgartiradi",
   'vazifa.manage': 'Vazifa beradi',
+  'checklist.manage': 'Checklist savolini yozadi',
   'employee.edit': "Xodimni o'zgartiradi",
   'penalty.cancel': 'Jarimani bekor qiladi',
   'users.manage': 'Login ochadi',
@@ -369,7 +372,20 @@ export function auditLines({ action, details }, ctx) {
       if (d.action === 'reassign') return [`Boshqaga berildi: ${d.who || '?'} → ${d.to || '?'}`];
       return [];
     }
+    case 'checklist.question': {
+      const ball = (v) => (v === null || v === undefined ? 'umumiy stavka' : fmtBall(-v));
+      if (d.op === 'delete') return [`O'chirildi${d.to ? ` (${d.to})` : ''} — ertadan so'ralmaydi`];
+      if (d.op === 'edit') {
+        const c = d.changes || {};
+        return [`O'zgardi${d.to ? ` (${d.to})` : ''}`, c.text && `Matn: «${c.text[0]}» → «${c.text[1]}»`,
+          c.points && `Ball: ${ball(c.points[0])} → ${ball(c.points[1])}`].filter(Boolean);
+      }
+      return [`Yangi savol${d.to ? ` → ${d.to}` : ''}`, d.points !== undefined && `Javobsiz qolsa: ${ball(d.points)} ball`,
+        d.readers && `Javobni ko'radi: ${d.readers}`, d.start && `${d.start} dan har kuni`].filter(Boolean);
+    }
     case 'settings.edit': {
+      if (d.section === 'leader') return [d.on ? 'Checklist rahbari qilindi' : 'Checklist rahbarligidan olindi'];
+      if (d.section === 'viewer') return diff('Kuzatadigan xodimlar', d.removed || [], d.added || [], (x) => x);
       if (d.section === 'department.delete') return ["Bo'lim o'chirildi"];
       if (d.section === 'group.delete') return [`Guruh uzildi${d.department ? ` (${d.department})` : ''}`];
       if (d.changes) {
