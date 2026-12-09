@@ -49,7 +49,8 @@ logger = logging.getLogger(__name__)
 _LABEL = re.compile(r"(\d{3,6})_(\d{1,3})[.\-](\d{1,4})\s*$")
 _CODE = re.compile(r"^\s*(\d{1,3})\s*[-.]\s*(\d{1,4})\s*$")
 _ORDER = re.compile(r"(?<!\d)(\d{3,6})(?!\d)")
-_FASAD_WORD = re.compile(r"fasad|фасад", re.I)
+_FASAD_WORD = re.compile(r"fasad|фасад|shpon|шпон", re.I)  # shpon PDF — Fasad seh uchun (2026-12-09)
+_SHPON_WORD = re.compile(r"shpon|шпон", re.I)
 _TOTAL_ROW = re.compile(r"^\s*(итог|всего|jami)", re.I)
 KINDS = ("korpus", "fasad")
 
@@ -83,7 +84,7 @@ def code_text(block: int, position: int) -> str:
 
 
 def file_kind(file_name: str | None) -> str:
-    """"FASAD_2644.xlsx" / "2644 фасад.xlsx" -> fasad, qolgani korpus."""
+    """"FASAD_2644.xlsx" / "2644 фасад.xlsx" / "AA2661_..._Шпон.pdf" -> fasad, qolgani korpus."""
     return "fasad" if _FASAD_WORD.search(file_name or "") else "korpus"
 
 
@@ -254,6 +255,72 @@ def _read_xlsx(data: bytes) -> list[list[str]]:
             if values:
                 rows.append([values.get(i, "") for i in range(max(values) + 1)])
         return rows
+
+
+def is_shpon_pdf(file_name: str | None) -> bool:
+    """Bazis'ning shpon kesish kartasi (PDF, nomida "Шпон") — Fasad seh ro'yxati (2026-12-09, foydalanuvchi).
+    Boshqa PDF'lar (korpus, umumiy chizma) olinmaydi."""
+    name = file_name or ""
+    return name.lower().endswith(".pdf") and bool(_SHPON_WORD.search(name))
+
+
+# Bazis PDF'i NotoSans shriftini ToUnicode'siz kirill bilan joylaydi (matn "�" bo'lib chiqadi).
+# NotoSans'da А..я glif raqami = kod - 614 (0x1AA..0x1E9) — shu oraliqni ToUnicode'ga qo'shamiz.
+# ponytail: Ё/ё va o'zbek harflari (Ўғқҳ) bu oraliqda yo'q — nomida bo'lsa "�" bo'lib qoladi.
+_NOTO = re.compile(r"^NotoSans(-[A-Za-z]+)?$")
+_NOTO_CYRILLIC = b"1 beginbfrange\n<01aa><01e9><0410>\nendbfrange\n"
+_PDF_SECTION = re.compile(r"Листовой раскрой:\s*(.+)")
+_PDF_ROW = re.compile(r"Поз:\s*\d+\s+Деталь:\s*(.*?)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(?:Да|Нет)\b", re.S)
+
+
+def pdf_text(data: bytes) -> str:
+    from pypdf import PdfReader  # faqat PDF kelganda yuklanadi
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = []
+        for page in reader.pages:
+            fonts = (page.get("/Resources") or {}).get("/Font") or {}
+            for ref in fonts.values():
+                font = ref.get_object()
+                base = str(font.get("/BaseFont", "")).lstrip("/").split("+")[-1]
+                if _NOTO.match(base) and "/ToUnicode" in font:
+                    cmap = font["/ToUnicode"].get_object()
+                    raw = cmap.get_data()
+                    if _NOTO_CYRILLIC not in raw:
+                        cmap.set_data(raw.replace(b"endcmap", _NOTO_CYRILLIC + b"endcmap", 1))
+            pages.append(page.extract_text() or "")
+    except Exception as exc:  # pypdf buzilgan faylda turli xato beradi
+        raise UnsupportedFormat(f"PDF o'qilmadi: {exc}") from exc
+    return "\n".join(pages)
+
+
+def parse_pdf_text(text: str) -> tuple[list[dict], int]:
+    """Bazis "Листовой раскрой: <material>" bo'limlari -> "Поз: N Деталь: <nom> <uzunlik> <eni> <soni> Да".
+    Kesish kartalari (Karta 1/2 ...) "Поз:"siz — o'tkaziladi. Bir xil detallar (nom+o'lcham+material)
+    bitta qatorga qo'shiladi; `block = 0`, pozitsiya — tartib raqami (QR yo'q, qo'lda belgilanadi)."""
+    sections = [(m.start(), m.group(1).strip()[:120]) for m in _PDF_SECTION.finditer(text)]
+    parts: dict[tuple, dict] = {}
+    for m in _PDF_ROW.finditer(text):
+        material = next((name for at, name in reversed(sections) if at < m.start()), None)
+        name = " ".join(m.group(1).split())[:255]
+        length, width, quantity = _number(m.group(2)), _number(m.group(3)), int(m.group(4))
+        if not length or not width or quantity <= 0:
+            continue
+        key = (name.lower(), length, width, material)
+        if key in parts:
+            parts[key]["quantity"] += quantity
+            continue
+        parts[key] = {"block": 0, "position": len(parts) + 1, "name": name, "length": length, "width": width,
+                      "thickness": None, "material": material, "quantity": quantity}
+    return list(parts.values()), 0
+
+
+def parse_file(file_name: str, data: bytes) -> tuple[list[dict], int]:
+    """Ro'yxat fayli -> (detallar, o'tkazilgan qatorlar): shpon PDF yoki Excel/CSV."""
+    if is_shpon_pdf(file_name):
+        return parse_pdf_text(pdf_text(data))
+    return parse_rows(read_table(file_name, data))
 
 
 def read_table(file_name: str, data: bytes) -> list[list[str]]:

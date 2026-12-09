@@ -301,7 +301,13 @@ one number). File kind = `file_kind()` ("fasad"/"фасад" in the file name); 
 `department_kind()` (start-list department whose name contains "fasad", e.g. "Fasad seh").
 A file with no code column is read by size (`_parse_by_size`: quantity + length + width,
 identical rows merged): `block = 0`, shown as `№N`, no QR — **the real fasad file sample
-has not arrived yet**, columns are assumed Bazis-like. Lists also come from **groups**
+has not arrived yet**, columns are assumed Bazis-like. **Shpon PDF (2026-12-09, user: "shpon faylini olishi kerak, u fasad seh uchun"):** the Bazis
+operator posts 3 PDFs per order (`AA2661_…_Корпус.pdf`, `…_Шпон.pdf`, `…Кухния.pdf`); only a `.pdf` whose name has
+"шпон"/"shpon" is taken (`is_shpon_pdf`), as a **fasad** list. `pdf_text()` (pypdf, new dependency) — Bazis embeds
+NotoSans with Cyrillic missing from ToUnicode, so А..я (glyph id = code − 614) is added to the cmap in memory;
+`parse_pdf_text()` reads each "Листовой раскрой: <material>" section's "Поз: N Деталь: <name> <L> <W> <qty> Да|Нет"
+rows (cutting cards skipped), identical name+size+material merged, `block = 0` → manual marking only. A document the
+bot does not take is logged (`hujjat olinmadi: … file_id=…`) — that is how a posted file can be fetched for analysis. Lists also come from **groups**
 now (same `PACKING_CHANNEL_IDS` allowlist; the bot must be a group admin to see
 documents). Mini App: opening an order asks "QR bilan / Qo'lda" (skipped when no part has
 a QR → straight to manual); manual mode = tap a row, one tap = one piece, no confirm

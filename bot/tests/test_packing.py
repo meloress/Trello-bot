@@ -110,6 +110,49 @@ def pure_checks():
     # 2026-12-09: korpus/fasad turi va kodsiz (o'lcham bo'yicha) ro'yxat
     assert ps.file_kind("FASAD_2644_Ali_aka.xlsx") == "fasad" and ps.file_kind("2644 фасад.xlsx") == "fasad"
     assert ps.file_kind("AA2239_Бахриддин.xlsx") == "korpus" and ps.file_kind(None) == "korpus"
+    # shpon PDF (Bazis kesish kartasi) — Fasad seh ro'yxati; korpus/umumiy PDF olinmaydi
+    shpon = "AA2661_Ali_aka_Kuxnya_Шпон.pdf"
+    assert ps.is_shpon_pdf(shpon) and ps.file_kind(shpon) == "fasad" and ps.order_number(shpon) == "2661"
+    assert not ps.is_shpon_pdf("AA2661_Ali_aka_Kuxnya_Корпус.pdf") and not ps.is_shpon_pdf("AA2661_Kuxnya.pdf")
+    assert not ps.is_shpon_pdf("AA2661_shpon.xlsx")
+    # pdf_text() natijasi (haqiqiy AA2661 shakli, nomlar o'zgartirilgan): nom ikki qatorga bo'linishi,
+    # nomida son ("Бока 16 мм"), bir xil detal ikki marta, kesish kartasi qatorlari (Поз:'siz)
+    pdf = """4. (CS)  Листовой раскрой: (Tapoichn ok) ОК шагрин 1 tomonli
+1. Детали (Размер заготовки)
+Наименование Д-на Ш-на Кол Ткт ОВ ОН ОЛ ОП Описание
+Поз: 1  Деталь: Бока 16 мм 2700 598 1 Да
+Поз: 2  Деталь: ВМ Бокавина 1350 300 1 Да
+Поз: 2  Деталь: ВМ Бокавина 1350 300 1 Да
+Поз: 31  Деталь:
+Горизонтальная 2681 400 1 Да
+Поз: 35  Деталь:
+Фронтальная 2700 96 3 Да
+Проект: AA2661 Test Страница 13
+Karta:1/2     List razmeri:2800/2070     Detallar soni:7/14
+№ Дл Шр Кл Мт
+1 2720 618 1 T%
+5. (CS)  Листовой раскрой: 19мм 1 tomonlama (голый)
+Наименование Д-на Ш-на Кол Ткт ОВ ОН ОЛ ОП Описание
+Поз: 1  Деталь: Фасад 898 398 1 Да
+Поз: 1  Деталь: Фасад 898 398 1 Нет
+Поз: 1  Деталь: Фасад 2700 601 1 Да
+"""
+    pp, skipped = ps.parse_pdf_text(pdf)
+    got = [(p["position"], p["name"], p["length"], p["width"], p["quantity"], p["material"]) for p in pp]
+    assert got == [
+        (1, "Бока 16 мм", 2700, 598, 1, "(Tapoichn ok) ОК шагрин 1 tomonli"),
+        (2, "ВМ Бокавина", 1350, 300, 2, "(Tapoichn ok) ОК шагрин 1 tomonli"),
+        (3, "Горизонтальная", 2681, 400, 1, "(Tapoichn ok) ОК шагрин 1 tomonli"),
+        (4, "Фронтальная", 2700, 96, 3, "(Tapoichn ok) ОК шагрин 1 tomonli"),
+        (5, "Фасад", 898, 398, 2, "19мм 1 tomonlama (голый)"),
+        (6, "Фасад", 2700, 601, 1, "19мм 1 tomonlama (голый)"),
+    ], got
+    assert skipped == 0 and all(p["block"] == 0 for p in pp)
+    try:
+        ps.pdf_text(b"%PDF-1.4 buzuq")
+        raise AssertionError("buzuq PDF qabul qilindi")
+    except ps.UnsupportedFormat:
+        pass
     assert ps.department_kind(SimpleNamespace(name="Fasad seh")) == "fasad"
     assert ps.department_kind(SimpleNamespace(name="Korpus upakovka")) == "korpus"
     assert ps.code_text(0, 5) == "№5"

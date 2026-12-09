@@ -8,3 +8,4 @@ APScheduler==3.11.*
 requests==2.32.*
 python-dotenv==1.0.*
 Pillow==11.3.*
+pypdf==7.3.*

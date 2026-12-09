@@ -37,7 +37,7 @@ MAX_BYTES = 10 * 1024 * 1024
 
 def _is_list_file(message: Message) -> bool:
     name = (message.document.file_name or "").lower() if message.document else ""
-    return name.endswith(LIST_EXTENSIONS)
+    return name.endswith(LIST_EXTENSIONS) or packing_service.is_shpon_pdf(name)
 
 
 async def _is_uploader(message: Message) -> bool:
@@ -73,8 +73,7 @@ async def handle_list_file(message: Message, bot: Bot, *, quiet_unknown: bool) -
         return "⚠️ Fayl juda katta (10 MB dan ortiq)."
     try:
         data = (await bot.download(document)).getvalue()
-        rows = packing_service.read_table(document.file_name, data)
-        parts, skipped = packing_service.parse_rows(rows)
+        parts, skipped = packing_service.parse_file(document.file_name, data)
     except packing_service.UnsupportedFormat as exc:
         return f"⚠️ {number}: {exc}"
     except ValueError as exc:
