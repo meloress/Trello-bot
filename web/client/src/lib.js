@@ -27,6 +27,7 @@ export async function api(path, options = {}) {
 
 let me = null;
 export const setMe = (u) => { me = u; };
+export const currentUser = () => me;
 export const getMe = () => me;
 /** right = sahifa id'si ('orders') yoki amal ('employee.add', 'penalty.cancel', ...). */
 export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.includes(right) || me.rights.actions.includes(right)));
@@ -282,13 +283,17 @@ export const DEPT_FIELD = {
   silent_penalty: 'Ballni xodimga aytmaslik', is_hidden: 'Yashirin',
 };
 export const URGENCY = { info: 'Oddiy', warning: 'Ogohlantirish', urgent: 'Shoshilinch' };
-const SETTING_LABEL = { ...DEPT_FIELD, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
-const settingVal = (v) => (v === null || v === undefined || v === '' ? "yo'q" : v === true ? 'ha' : v === false ? "yo'q" : String(v));
+const VAZIFA_SETTING = { refuse_window_min: 'Rad etish vaqti (daqiqa)', warn_before_min: 'Muddatdan oldin ogohlantirish (daqiqa)',
+  review_remind_hours: 'Tekshiruv eslatmasi (soat)', deadline_presets: 'Muddat tugmalari', stats_times: 'Statistika vaqtlari' };
+const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
+const settingVal = (v) => (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) ? "yo'q"
+  : v === true ? 'ha' : v === false ? "yo'q" : Array.isArray(v) ? v.join(', ') : String(v));
 const urgencyText = (s) => (s ? Object.entries(URGENCY).reduce((t, [k, v]) => t.replaceAll(`(${k})`, `(${v.toLowerCase()})`), String(s)) : s);
 
 export const ACTION_SHORT = {
   'employee.add': "Xodim qo'shadi",
   'settings.manage': "Sozlamalarni o'zgartiradi",
+  'vazifa.manage': 'Vazifa beradi',
   'employee.edit': "Xodimni o'zgartiradi",
   'penalty.cancel': 'Jarimani bekor qiladi',
   'users.manage': 'Login ochadi',
@@ -346,8 +351,27 @@ export function auditLines({ action, details }, ctx) {
     }
     case 'penalty.cancel':
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
+    case 'vazifa.create': {
+      const ids = d.task_ids || [];
+      const out = [ids.length > 1 ? `${ids.length} ta vazifa (#${ids[0]}–#${ids[ids.length - 1]})` : ids.length ? `Vazifa #${ids[0]}` : 'Vazifa'];
+      if (d.to) out[0] += ` → ${d.to}`;
+      if (d.deadline) out.push(`Muddat: ${fmtDt(d.deadline)}`);
+      if (d.penalty_ball || d.penalty_sum) out.push(`Kechiksa: ${d.penalty_ball ? `${fmtBall(-d.penalty_ball)} ball` : ''}${d.penalty_ball && d.penalty_sum ? ', ' : ''}${d.penalty_sum ? `${d.penalty_sum} so'm` : ''} (sutkasiga)`);
+      if (d.file) out.push(`Fayl: ${d.file}`);
+      return out;
+    }
+    case 'vazifa.control': {
+      const who = d.who ? ` (${d.who})` : '';
+      if (d.action === 'approve') return [`Qabul qilindi, yopildi${who}`];
+      if (d.action === 'back') return [`Qaytarildi${who}: «${d.reason}»`];
+      if (d.action === 'cancel') return [`Bekor qilindi${who}: «${d.reason}»`];
+      if (d.action === 'deadline') return [`Yangi muddat: ${fmtDt(d.deadline)}${who}`];
+      if (d.action === 'reassign') return [`Boshqaga berildi: ${d.who || '?'} → ${d.to || '?'}`];
+      return [];
+    }
     case 'settings.edit': {
       if (d.section === 'department.delete') return ["Bo'lim o'chirildi"];
+      if (d.section === 'group.delete') return [`Guruh uzildi${d.department ? ` (${d.department})` : ''}`];
       if (d.changes) {
         return Object.entries(d.changes).map(([k, [a, b]]) => (d.section === 'department.add'
           ? `${SETTING_LABEL[k] || k}: ${settingVal(b)}` : `${SETTING_LABEL[k] || k}: ${settingVal(a)} → ${settingVal(b)}`));

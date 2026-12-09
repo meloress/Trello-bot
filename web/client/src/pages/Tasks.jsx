@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Camera, Clock, X, XCircle } from 'lucide-react';
+import { AlertTriangle, Camera, Clock, Plus, X, XCircle } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { VAZIFA_STATUS, api, ballTone, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
+import { VAZIFA_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
 import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
+import { NewTaskDialog, TaskControls } from './VazifaManage';
 
 const nf = new Intl.NumberFormat('uz-UZ');
 const fmtSum = (v) => (v ? `${nf.format(v).replace(/,/g, ' ')} so'm` : '—');
@@ -221,6 +222,7 @@ export function TaskDialog({ task, onClose, onChanged }) {
             </ul>
           </>
         )}
+        <TaskControls key={task.id} task={task} onDone={() => { onChanged?.(); ref.current.close(); }} />
         <h3 className="mb-2 mt-5 text-[14px] font-semibold">Tarix</h3>
         {events === null ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : events.length ? (
           <ol className="relative space-y-3 border-l border-line pl-4">
@@ -243,6 +245,7 @@ export default function Tasks({ period }) {
   const { data, error, loading, reload } = useApi(`/api/a/vazifa?${qs(period)}`);
   const [filter, setFilter] = useState('open');
   const [picked, setPicked] = useState(null);
+  const [creating, setCreating] = useState(false);
   const f = FILTERS.find((x) => x.id === filter);
   // "Ochiq" — davrdan qat'i nazar hammasi; qolganlari — davrda berilganlar + hozir ochiqlar
   const rows = useMemo(() => (data?.tasks || []).filter(f.test), [data, f]);
@@ -254,7 +257,8 @@ export default function Tasks({ period }) {
 
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
-      <PageHeader title="Vazifalar" sub="Vazifa botidagi topshiriqlar: kim berdi, kim bajaryapti, qanchasi o'z vaqtida yopildi" />
+      <PageHeader title="Vazifalar" sub="Vazifa botidagi topshiriqlar: kim berdi, kim bajaryapti, qanchasi o'z vaqtida yopildi"
+        actions={can('vazifa.manage') && <Button variant="primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden /> Yangi vazifa</Button>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Hozir ochiq" value={n.open} tone={n.overdue ? 'bad' : null}
@@ -367,6 +371,7 @@ export default function Tasks({ period }) {
         tekshiruvda yotgan vaqt emas). "Muddati o'tgan" — hali bajarilayotgan va muddati o'tgan vazifa. Jarima — bekor qilinmaganlari.
       </p>
       <TaskDialog task={picked} onClose={() => setPicked(null)} onChanged={reload} />
+      {creating && <NewTaskDialog onClose={() => setCreating(false)} onDone={reload} />}
     </div>
   );
 }

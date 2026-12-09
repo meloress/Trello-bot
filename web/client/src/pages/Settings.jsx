@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, EyeOff, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, EyeOff, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { BOT_SETTINGS, URGENCY, api, fmtBall, fmtHours, useApi } from '../lib';
 import { Button, Card, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } from '../components/ui';
 import { Field, Note } from './Employees';
+import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
+import { VazifaSettingsTab } from './VazifaManage';
 
 /**
  * Sozlamalar (2026-12-09): Trello bot Mini App'idagi "Sozlamalar" ekranining hammasi — bo'limlar, jarima jadvali,
@@ -13,54 +15,12 @@ import { Field, Note } from './Employees';
 const TABS = [
   { id: 'departments', label: "Bo'limlar" },
   { id: 'rules', label: 'Jarima jadvali' },
-  { id: 'bot', label: 'Bot sozlamalari' },
+  { id: 'bot', label: 'Trello bot' },
   { id: 'reminders', label: 'Eslatmalar' },
+  { id: 'vazifa', label: 'Vazifa bot' },
 ];
-const inputCls = (bad) => cx('mt-1.5 w-full rounded-lg border bg-sunken px-3 py-2 text-[14px] text-ink placeholder:text-faint focus:border-brand focus:outline-none',
-  bad ? 'border-bad' : 'border-line');
 const isInt = (s) => /^\d+$/.test(String(s).trim());
 const hoursText = (min, max) => (max === null || max === undefined ? `${min} soatdan ko'p` : `${min}–${max} soat`);
-
-/** Ochiladigan oyna: sarlavha, forma, pastda tugmalar. */
-function Dialog({ title, sub, onClose, children, footer, error }) {
-  const ref = useRef(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="set-title"
-      className="m-auto max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
-      <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
-        <div>
-          <h2 id="set-title" className="font-display text-[16px] font-semibold">{title}</h2>
-          {sub && <p className="mt-0.5 text-[12.5px] text-soft">{sub}</p>}
-        </div>
-        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
-      </header>
-      <div className="space-y-3.5 px-5 py-4">{children}</div>
-      <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3">
-        {error && <p className="w-full text-[13px] text-bad" role="alert">{error}</p>}
-        {footer(() => ref.current.close())}
-      </footer>
-    </dialog>
-  );
-}
-
-/** Ikki bosqichli o'chirish tugmasi. */
-function DeleteButton({ what, onDelete, disabled }) {
-  const [step, setStep] = useState('idle');
-  if (step === 'idle') {
-    return <Button type="button" onClick={() => setStep('confirm')} disabled={disabled} className="mr-auto text-bad"><Trash2 size={14} aria-hidden /> O'chirish</Button>;
-  }
-  return (
-    <span className="mr-auto inline-flex flex-wrap items-center gap-2">
-      <span className="text-[12.5px] font-medium text-bad">{what} o'chirilsinmi?</span>
-      <Button type="button" onClick={() => setStep('idle')} disabled={step === 'busy'}>Yo'q</Button>
-      <Button type="button" variant="danger" disabled={step === 'busy'}
-        onClick={async () => { setStep('busy'); if (!(await onDelete())) setStep('confirm'); }}>Ha, o'chirish</Button>
-    </span>
-  );
-}
-
-/* ---------------- Bo'limlar ---------------- */
 
 const EMPTY_DEPT = { name: '', default_sla_hours: '', trello_list_id: '', trello_label: '', trello_start_list: '', telegram_chat_id: '',
   factory_name: '', silent_penalty: false, is_hidden: false };
@@ -343,7 +303,7 @@ function BotTab({ settings, reload }) {
     }
   };
   return (
-    <Card title="Bot sozlamalari" hint="Mini App'dagi «Sozlamalar» bilan bir xil">
+    <Card title="Trello bot sozlamalari" hint="Mini App'dagi «Sozlamalar» bilan bir xil">
       <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
         {BOT_SETTINGS.map((x) => (x.type === 'bool' ? (
           <label key={x.k} className="flex items-start gap-2.5 text-[13.5px] md:col-span-2">
@@ -436,16 +396,19 @@ export default function Settings() {
   const { data, error, loading, reload } = useApi('/api/settings/trello');
   const [tab, setTab] = useState(() => (TABS.some((t) => t.id === sessionStorage.getItem('settingsTab')) ? sessionStorage.getItem('settingsTab') : 'departments'));
   const pick = (id) => { setTab(id); sessionStorage.setItem('settingsTab', id); };
-  if (error) return <ErrorBox error={error} onRetry={reload} />;
-  if (!data) return <Loading />;
+  let body;
+  if (tab === 'vazifa') body = <VazifaSettingsTab />; // o'z yuklanishi bor — Trello bot javob bermasa ham ochiladi
+  else if (error) body = <ErrorBox error={error} onRetry={reload} />;
+  else if (!data) body = <Loading />;
+  else if (tab === 'departments') body = <DepartmentsTab rows={data.departments} reload={reload} />;
+  else if (tab === 'rules') body = <RulesTab rules={data.rules} departments={data.departments} reload={reload} />;
+  else if (tab === 'bot') body = <BotTab settings={data.settings} reload={reload} />;
+  else body = <RemindersTab reminders={data.reminders} reload={reload} />;
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
-      <PageHeader title="Sozlamalar" sub="Trello bot: Mini App'dagi sozlamalarning hammasi. Qayerda o'zgartirsangiz ham, ikkalasida bir xil bo'ladi." />
+      <PageHeader title="Sozlamalar" sub="Botlarning Mini App'dagi sozlamalari. Qayerda o'zgartirsangiz ham, ikkalasida bir xil bo'ladi." />
       <Segmented label="Bo'lim" value={tab} onChange={pick} options={TABS} />
-      {tab === 'departments' && <DepartmentsTab rows={data.departments} reload={reload} />}
-      {tab === 'rules' && <RulesTab rules={data.rules} departments={data.departments} reload={reload} />}
-      {tab === 'bot' && <BotTab settings={data.settings} reload={reload} />}
-      {tab === 'reminders' && <RemindersTab reminders={data.reminders} reload={reload} />}
+      {body}
     </div>
   );
 }

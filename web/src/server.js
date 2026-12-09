@@ -8,6 +8,7 @@ const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
 const usersRouter = require('./routes/users');
 const settingsRouter = require('./routes/settings');
+const vazifaRouter = require('./routes/vazifa');
 
 if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
   console.error(
@@ -37,18 +38,23 @@ app.use((req, res, next) => {
   res.set(SECURITY_HEADERS);
   next();
 });
-app.use(express.json());
+// Paneldan vazifa fayli (10 MB, base64) — katta tana faqat shu yo'lda va faqat kirgandan keyin o'qiladi
+const BIG_JSON_PATH = '/api/vazifa/tasks';
+const smallJson = express.json();
+app.use((req, res, next) => (req.path === BIG_JSON_PATH ? next() : smallJson(req, res, next)));
 
 app.post('/api/login', login);
 app.post('/api/logout', logout);
 app.get('/api/session', requireAuth, (req, res) => res.json({ ok: true, user: publicUser(req.user) }));
 // Bundan keyingi har /api yo'li: kirgan bo'lishi va ruxsati bo'lishi shart (access.js xaritasi; yo'q yo'l — rad)
 app.use('/api', requireAuth, guard);
+app.post(BIG_JSON_PATH, express.json({ limit: '15mb' }));
 app.use('/api', usersRouter); // /api/me*, /api/users*, /api/audit
 app.use('/api/employees', employeesRouter);
 app.use('/api/a', analyticsRouter);
 app.use('/api/manage', manageRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/vazifa', vazifaRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 
 // React panel (web/client -> `npm run build` -> web/dist). SPA: noma'lum yo'l -> index.html.

@@ -80,6 +80,19 @@ const {
   assert.strictEqual(rightFor('POST', '/api/settings/trello/departments/81/chain'), null);
   assert(can(rightsOf({ employee_role: 'supervisor' }), 'settings.manage'));
   assert(!can(rightsOf({ employee_role: null, pages: TEMPLATES.viewer.pages, actions: TEMPLATES.viewer.actions }), 'settings.manage'));
+  // Vazifa bot (2026-12-09): berish/boshqarish — vazifa.manage, sozlama/guruh — settings.manage
+  for (const [m, path] of [['GET', '/api/vazifa/options'], ['POST', '/api/vazifa/tasks'],
+    ...['approve', 'back', 'cancel', 'deadline', 'reassign'].map((a) => ['POST', `/api/vazifa/tasks/12/${a}`])]) {
+    assert.deepStrictEqual(rightFor(m, path), ['vazifa.manage'], `${m} ${path}`);
+  }
+  for (const [m, path] of [['GET', '/api/vazifa/settings'], ['PUT', '/api/vazifa/settings'], ['DELETE', '/api/vazifa/groups/3']]) {
+    assert.deepStrictEqual(rightFor(m, path), ['settings.manage'], `${m} ${path}`);
+  }
+  assert.strictEqual(rightFor('POST', '/api/vazifa/tasks/12/delete'), null);
+  assert.strictEqual(rightFor('DELETE', '/api/vazifa/tasks/12'), null);
+  assert.strictEqual(rightFor('POST', '/api/vazifa/settings'), null);
+  assert(can(rightsOf({ employee_role: 'admin' }), 'vazifa.manage'));
+  assert(!can(rightsOf({ employee_role: null, pages: TEMPLATES.viewer.pages, actions: TEMPLATES.viewer.actions }), 'vazifa.manage'));
 
   // O'z huquqidan ortiq bera olmaydi
   const lim = { full: false, pages: ['orders'], actions: ['users.manage'] };

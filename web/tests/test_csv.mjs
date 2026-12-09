@@ -1,7 +1,7 @@
 // node tests/test_csv.mjs — lib.js sof yordamchilari: CSV formula himoyasi, fmtAgo, login oynasi (kerakli sahifa, xabar matni).
 import assert from 'assert';
 import {
-  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtWait, loginMessage, newPasswordState, pagesMissing, withNeededPages,
+  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtDt, fmtWait, loginMessage, newPasswordState, pagesMissing, withNeededPages,
 } from '../client/src/lib.js';
 
 assert.strictEqual(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
@@ -79,6 +79,16 @@ assert.deepStrictEqual(L('settings.edit', { bot: 'trello', section: 'department'
 assert.deepStrictEqual(L('settings.edit', { section: 'department.add', changes: { name: [null, 'Raspil'], silent_penalty: [null, true] } }),
   ['Nomi: Raspil', 'Ballni xodimga aytmaslik: ha']);
 assert.deepStrictEqual(L('settings.edit', { section: 'department.delete' }), ["Bo'lim o'chirildi"]);
+// Vazifa bot (2026-12-09): paneldan berish/boshqarish va sozlamalari
+assert.deepStrictEqual(L('vazifa.create', { task_ids: [41], to: 'Ali Valiyev', deadline: '2026-12-10T13:00:00Z', penalty_ball: 1, penalty_sum: 50000, file: 'chizma.png' }),
+  ['Vazifa #41 → Ali Valiyev', `Muddat: ${fmtDt('2026-12-10T13:00:00Z')}`, "Kechiksa: −1 ball, 50000 so'm (sutkasiga)", 'Fayl: chizma.png']);
+assert.deepStrictEqual(L('vazifa.create', { task_ids: [5, 6, 7], to: 'barchaga (3 kishi)' }), ['3 ta vazifa (#5–#7) → barchaga (3 kishi)']);
+assert.deepStrictEqual(L('vazifa.control', { action: 'cancel', reason: 'kerak emas', who: 'Ali' }), ["Bekor qilindi (Ali): «kerak emas»"]);
+assert.deepStrictEqual(L('vazifa.control', { action: 'reassign', who: 'Ali', to: 'Vali' }), ['Boshqaga berildi: Ali → Vali']);
+assert.deepStrictEqual(L('vazifa.control', { action: 'approve' }), ['Qabul qilindi, yopildi']);
+assert.deepStrictEqual(L('settings.edit', { bot: 'vazifa', section: 'settings', changes: { stats_times: [['09:00'], ['09:00', '18:00']], refuse_window_min: [180, 120] } }),
+  ['Statistika vaqtlari: 09:00 → 09:00, 18:00', 'Rad etish vaqti (daqiqa): 180 → 120']);
+assert.deepStrictEqual(L('settings.edit', { bot: 'vazifa', section: 'group.delete', department: 'Kroychi' }), ['Guruh uzildi (Kroychi)']);
 assert.deepStrictEqual(L('settings.edit', { section: 'settings', changes: { report_time: ['21:30', '20:00'], penalize_all_assignees: [true, false] } }),
   ['Kechki hisobot vaqti: 21:30 → 20:00', "Ishni bir necha kishi qilsa, ball hammasiga yoziladi: ha → yo'q"]);
 assert.deepStrictEqual(L('settings.edit', { section: 'reminders', before: '10:00 (info)', after: '10:00 (info), 19:00 (urgent)' }),
