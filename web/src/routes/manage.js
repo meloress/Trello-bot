@@ -146,3 +146,4 @@ router.post('/vazifa/penalties/:id/cancel', cancelRoute('vazifa', (pid) => `/pen
 router.post('/checklist/days/:id/cancel', cancelRoute('checklist', (pid) => `/days/${pid}/cancel-penalty`));
 
 module.exports = router;
+module.exports.callBot = callBot;

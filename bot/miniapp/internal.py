@@ -10,25 +10,29 @@ WEB_SESSION_SECRET ikkala Railway servisida bir xil; panelning cookie kaliti
 bilan bir xil bo'lib qolmasligi uchun HMAC bilan ajratilgan. O'rnatilmagan
 bo'lsa — hamma so'rov 403 (o'chiq).
 
-Faqat Nazorat Trello: muzlatilgan mebel ("Fasad seh") xodimi/bo'limiga
-tegmaydi (CLAUDE.md). Ruxsat berilgan yo'llar ro'yxati shu faylda — admin
-API'ning qolgani bu yerga ochilmagan.
+Faqat Nazorat Trello: muzlatilgan mebel ("Fasad seh") xodimi, bo'limi va
+bo'lim jarima qoidasiga tegmaydi (CLAUDE.md). Ruxsat berilgan yo'llar
+ro'yxati shu faylda — admin API'ning qolgani bu yerga ochilmagan.
+
+2026-12-09 (user: "admin va rahbar webda hamma narsani qila olsin"): bo'lim
+qo'shish/tahrirlash/o'chirish, bot sozlamalari, eslatmalar, jarima jadvali.
 """
 
 import hashlib
 import hmac
+import re
 from types import SimpleNamespace
 
 from aiohttp import web
 
 from config import settings
 from core.database import async_session
-from db.repositories import DepartmentRepository, EmployeeRepository
+from db.repositories import DepartmentRepository, EmployeeRepository, PenaltyRuleRepository
 from miniapp.api import admin
 from miniapp.util import err
 from services import employee_service
 from utils.enums import Role
-from utils.modules import MEBEL
+from utils.modules import MEBEL, NAZORAT_TRELLO
 
 KEY_HEADER = "X-Internal-Key"
 # request["employee"] o'rniga: admin handlerlari faqat .role va .department_id'ni o'qiydi
@@ -39,13 +43,20 @@ def internal_key(secret: str) -> str:
     return hmac.new(secret.encode(), b"melores-internal-api", hashlib.sha256).hexdigest()
 
 
-async def _is_mebel(employee_id: int, department_id: object = None) -> bool:
+async def _is_mebel(employee_id: int | None = None, department_ids=(), rule_id: int | None = None) -> bool:
+    """So'rov tegadigan bo'limlardan biri muzlatilgan mebel moduliga tegishlimi: xodimning hozirgi bo'limi,
+    yo'ldagi/tanadagi bo'lim, jarima qoidasining bo'limi. Noto'g'ri id — ValueError (middleware 400 qaytaradi)."""
+    ids = {int(d) for d in department_ids if d not in (None, "")}
     async with async_session() as session:
-        employee = await EmployeeRepository(session).get_by_id(employee_id)
-        ids = {employee.department_id if employee else None, department_id}
+        if employee_id is not None:
+            employee = await EmployeeRepository(session).get_by_id(employee_id)
+            ids.add(employee.department_id if employee else None)
+        if rule_id is not None:
+            rule = await PenaltyRuleRepository(session).get_by_id(rule_id)
+            ids.add(rule.department_id if rule else None)
         departments = DepartmentRepository(session)
         for dep_id in ids - {None}:
-            department = await departments.get_by_id(int(dep_id))
+            department = await departments.get_by_id(dep_id)
             if department is not None and department.module == MEBEL:
                 return True
     return False
@@ -58,11 +69,24 @@ async def internal_auth_middleware(request: web.Request, handler):
     if not secret or not hmac.compare_digest(given, internal_key(secret)):
         return err("forbidden", 403)
     request["employee"] = PANEL_ADMIN
-    employee_id = request.match_info.get("employee_id")
-    if employee_id is not None:
-        body = await request.json() if request.method == "POST" and request.can_read_body else {}
-        if await _is_mebel(int(employee_id), body.get("department_id")):
-            return err("Fasad seh xodimlari paneldan o'zgartirilmaydi", 403)
+    body = {}
+    if request.method in ("POST", "PUT") and request.can_read_body:
+        try:
+            body = await request.json()  # aiohttp tanani saqlaydi — handler uni qayta o'qiy oladi
+        except ValueError:
+            return err("bad_json")
+        if not isinstance(body, dict):
+            return err("bad_json")
+    info = request.match_info
+    employee_id, department_id, rule_id = info.get("employee_id"), info.get("department_id"), info.get("rule_id")
+    if employee_id or department_id or rule_id or body.get("department_id") is not None:
+        try:
+            mebel = await _is_mebel(int(employee_id) if employee_id else None, (department_id, body.get("department_id")),
+                                    int(rule_id) if rule_id else None)
+        except (TypeError, ValueError):
+            return err("department_id noto'g'ri")
+        if mebel:
+            return err("Fasad seh (muzlatilgan) xodim va bo'limlariga paneldan tegilmaydi", 403)
     return await handler(request)
 
 
@@ -81,9 +105,116 @@ async def set_active(request: web.Request) -> web.Response:
     return web.json_response({"id": employee_id, "is_active": active})
 
 
+# --- Bo'limlar (Nazorat Trello) --------------------------------------------------------------
+# Webdan faqat HOZIR ishlaydigan maydonlar. Eski zanjir sozlamalari (keyingi bo'lim, fork, starts_stopped,
+# navbat SLA, blok…) bot o'zi zakaz ochgan davrdan qolgan — zakazlar endi faqat Trello'dan, ular hech narsaga
+# ta'sir qilmaydi, shuning uchun panelga chiqarilmagan (Mini App'da hali bor).
+DEPT_TEXT = {"name": ("Bo'lim nomi", 100), "trello_list_id": ("Trello ro'yxat id", 50),
+             "trello_label": ("Trello yorlig'i", 50), "trello_start_list": ("Boshlanish ro'yxati", 80),
+             "telegram_chat_id": ("Telegram guruh id", 50), "factory_name": ("Zavod", 100)}
+DEPT_BOOL = {"silent_penalty": "Ballni xodimga aytmaslik", "is_hidden": "Yashirish"}
+MAX_SLA_HOURS = 24 * 365
+
+
+def department_fields(body: dict, *, creating: bool) -> tuple[dict, str | None]:
+    """Panel yuborgan maydonlarni tekshiradi -> (yoziladigan maydonlar, xato matni). Sof funksiya —
+    tests/test_internal_api.py. Kelmagan maydon o'zgarmaydi; bo'sh matn/son = NULL (sozlama olib tashlanadi)."""
+    out: dict = {}
+    for field, (label, cap) in DEPT_TEXT.items():
+        if field not in body:
+            continue
+        value = body[field]
+        if value is not None and not isinstance(value, str):
+            return {}, f"{label} matn bo'lishi kerak"
+        value = (value or "").strip() or None
+        if value and len(value) > cap:
+            return {}, f"{label} {cap} belgidan oshmasin"
+        out[field] = value
+    if "default_sla_hours" in body:
+        raw = body["default_sla_hours"]
+        if raw in (None, ""):
+            out["default_sla_hours"] = None
+        else:
+            if isinstance(raw, bool) or not isinstance(raw, (int, str)) or not re.fullmatch(r"\d+", str(raw).strip()):
+                return {}, "Reja (soat) butun son bo'lishi kerak"
+            hours = int(str(raw).strip())
+            if not 1 <= hours <= MAX_SLA_HOURS:
+                return {}, f"Reja 1 dan {MAX_SLA_HOURS} soatgacha bo'lishi kerak"
+            out["default_sla_hours"] = hours
+    for field, label in DEPT_BOOL.items():
+        if field in body:
+            if not isinstance(body[field], bool):
+                return {}, f"{label}: ha yoki yo'q bo'lishi kerak"
+            out[field] = body[field]
+    if (creating or "name" in out) and not out.get("name"):
+        return {}, "Bo'lim nomini yozing"
+    if out.get("telegram_chat_id") and not re.fullmatch(r"-?\d+", out["telegram_chat_id"]):
+        return {}, "Telegram guruh id faqat raqam bo'ladi (masalan -1001234567890)"
+    return out, None
+
+
+async def _clash(session, fields: dict, own_id: int | None) -> str | None:
+    """Nazorat Trello ichida bir xil nom, yorliq yoki boshlanish ro'yxati ikki bo'limda bo'lmasin —
+    aks holda bitta label/ro'yxat ikki bo'limga ish ochardi."""
+    for d in await DepartmentRepository(session).list_all():
+        if d.id == own_id or d.module != NAZORAT_TRELLO:
+            continue
+        for field, what in (("name", "nomli"), ("trello_label", "yorlig'li"), ("trello_start_list", "boshlanish ro'yxatli")):
+            mine, theirs = fields.get(field), getattr(d, field)
+            if mine and theirs and mine.strip().lower() == theirs.strip().lower():
+                return f"«{mine}» {what} bo'lim allaqachon bor: {d.name}"
+    return None
+
+
+def _department_json(d) -> dict:
+    return {"id": d.id, "name": d.name, **{f: getattr(d, f) for f in (*DEPT_TEXT, *DEPT_BOOL, "default_sla_hours")}}
+
+
+async def create_department(request: web.Request) -> web.Response:
+    fields, error = department_fields(await request.json(), creating=True)
+    if error:
+        return err(error)
+    async with async_session() as session:
+        clash = await _clash(session, fields, None)
+        if clash:
+            return err(clash, 409)
+        department = await DepartmentRepository(session).create(module=NAZORAT_TRELLO, **fields)
+        await session.commit()
+    return web.json_response(_department_json(department), status=201)
+
+
+async def update_department(request: web.Request) -> web.Response:
+    fields, error = department_fields(await request.json(), creating=False)
+    if error:
+        return err(error)
+    if not fields:
+        return err("Hech narsa o'zgarmagan")
+    async with async_session() as session:
+        repo = DepartmentRepository(session)
+        department = await repo.get_by_id(int(request.match_info["department_id"]))
+        if department is None or department.module != NAZORAT_TRELLO:
+            return err("Bo'lim topilmadi", 404)
+        clash = await _clash(session, fields, department.id)
+        if clash:
+            return err(clash, 409)
+        await repo.update(department, **fields)
+        await session.commit()
+    return web.json_response(_department_json(department))
+
+
 def create_internal_app() -> web.Application:
     app = web.Application(middlewares=[internal_auth_middleware])
     app.router.add_get("/employees/{employee_id:\\d+}", admin.employee_detail)
     app.router.add_post("/employees/{employee_id:\\d+}", admin.update_employee)
     app.router.add_post("/employees/{employee_id:\\d+}/active", set_active)
+    app.router.add_post("/departments", create_department)
+    app.router.add_post("/departments/{department_id:\\d+}", update_department)
+    app.router.add_delete("/departments/{department_id:\\d+}", admin.delete_department)  # faqat bo'sh bo'lim
+    app.router.add_post("/settings", admin.update_settings)  # bot keshi va job vaqtlari o'zida yangilanadi
+    app.router.add_post("/reminders", admin.add_reminder)
+    app.router.add_put("/reminders/{index:\\d+}", admin.edit_reminder)
+    app.router.add_delete("/reminders/{index:\\d+}", admin.delete_reminder)
+    app.router.add_post("/penalty-rules", admin.create_penalty_rule)
+    app.router.add_post("/penalty-rules/{rule_id:\\d+}", admin.update_penalty_rule)  # ochiq yuqori qator himoyasi o'zida
+    app.router.add_delete("/penalty-rules/{rule_id:\\d+}", admin.delete_penalty_rule)
     return app

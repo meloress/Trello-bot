@@ -23,6 +23,7 @@ function seesText(r, catalog) {
   if (r.full) return null;
   const list = catalog.pages.filter((p) => r.pages.includes(p.id)).map((p) => p.label);
   if (r.actions.includes('users.manage')) list.push('Panelga kirish', 'Kim nima qildi');
+  if (r.actions.includes('settings.manage')) list.push('Sozlamalar');
   return list.join(', ') || null;
 }
 
@@ -86,18 +87,22 @@ function RightRow({ yes, href, children }) {
     </li>
   );
 }
-// "Boshqaruv" sahifalari alohida ruxsat emas — users.manage bilan ochiladi (main.jsx GROUPS)
-const MANAGE_GROUP = { label: 'Boshqaruv', ids: ['users', 'audit'], names: { users: 'Panelga kirish', audit: 'Kim nima qildi' } };
+// "Boshqaruv" sahifalari alohida sahifa ruxsati emas — amal bilan ochiladi (main.jsx GROUPS)
+const MANAGE_GROUP = {
+  label: 'Boshqaruv', ids: ['users', 'settings', 'audit'], names: { users: 'Panelga kirish', settings: 'Sozlamalar', audit: 'Kim nima qildi' },
+  right: { users: 'users.manage', settings: 'settings.manage', audit: 'users.manage' },
+};
 
 /**
  * Ruxsatlar menyudagidek guruhlab: ochiq — belgi bilan, yopiq — xira.
  * self — o'z profili: "qila olaman", ochiq sahifa nomi havola, Boshqaruv guruhi ham (ochiq bo'lsa).
  */
 export function RightsSummary({ rights, catalog, self }) {
-  const manage = rights.actions.includes('users.manage');
+  const opens = (id) => rights.full || rights.actions.includes(MANAGE_GROUP.right[id]);
+  const manage = MANAGE_GROUP.ids.some(opens);
   const groups = self && manage ? [...PAGE_GROUPS, MANAGE_GROUP] : PAGE_GROUPS;
   const label = (g, id) => g.names?.[id] || catalog.pages.find((p) => p.id === id)?.label || id;
-  const has = (g, id) => (g === MANAGE_GROUP ? manage : rights.pages.includes(id));
+  const has = (g, id) => (g === MANAGE_GROUP ? opens(id) : rights.pages.includes(id));
   return (
     <div className={cx('grid gap-5', groups.length > 2 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
       {groups.map((g) => (

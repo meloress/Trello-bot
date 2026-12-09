@@ -18,11 +18,13 @@ export const ACTION = {
   'employee.fire': "Ishdan bo'shatdi",
   'employee.return': 'Ishga qaytardi',
   'penalty.cancel': 'Jarimani bekor qildi',
+  'settings.edit': "Sozlamani o'zgartirdi",
 };
 const KINDS = [
   { id: 'changes', label: "O'zgarishlar", test: (a) => a !== 'login' },
   { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
   { id: 'penalty', label: 'Jarimalar', test: (a) => a === 'penalty.cancel' },
+  { id: 'settings', label: 'Sozlamalar', test: (a) => a.startsWith('settings.') },
   { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
 ];

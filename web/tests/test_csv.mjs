@@ -73,6 +73,18 @@ assert.deepStrictEqual(L('user.edit', { user_id: 2, before: { pages: ['checklist
 assert.deepStrictEqual(L('user.edit', { pages: ['tasks'], actions: [] }), ["Endi ko'radi: Vazifalar"]); // eski yozuv
 assert.deepStrictEqual(L('user.edit', { user_id: 2, full_name: 'Yangi Ism' }), ['Ism: → Yangi Ism']);
 assert.deepStrictEqual(L('user.create', { user_id: 2, pages: ['packing'], actions: [] }), ["Ko'radi: Upakovka"]);
+// Sozlamalar (2026-12-09)
+assert.deepStrictEqual(L('settings.edit', { bot: 'trello', section: 'department', changes: { default_sla_hours: [48, 72], trello_label: [null, 'muborak'], is_hidden: [false, true] } }),
+  ['Reja (soat): 48 → 72', "Trello yorlig'i: yo'q → muborak", "Yashirin: yo'q → ha"]);
+assert.deepStrictEqual(L('settings.edit', { section: 'department.add', changes: { name: [null, 'Raspil'], silent_penalty: [null, true] } }),
+  ['Nomi: Raspil', 'Ballni xodimga aytmaslik: ha']);
+assert.deepStrictEqual(L('settings.edit', { section: 'department.delete' }), ["Bo'lim o'chirildi"]);
+assert.deepStrictEqual(L('settings.edit', { section: 'settings', changes: { report_time: ['21:30', '20:00'], penalize_all_assignees: [true, false] } }),
+  ['Kechki hisobot vaqti: 21:30 → 20:00', "Ishni bir necha kishi qilsa, ball hammasiga yoziladi: ha → yo'q"]);
+assert.deepStrictEqual(L('settings.edit', { section: 'reminders', before: '10:00 (info)', after: '10:00 (info), 19:00 (urgent)' }),
+  ['10:00 (oddiy) → 10:00 (oddiy), 19:00 (shoshilinch)']);
+assert.deepStrictEqual(L('settings.edit', { section: 'rules', before: null, after: 'Kroychi: 0–24 soat → -2' }), ["Qo'shildi: Kroychi: 0–24 soat → -2"]);
+assert.deepStrictEqual(L('settings.edit', { section: 'rules', before: 'Umumiy: 96–∞ soat → -5', after: null }), ["O'chirildi: Umumiy: 96–∞ soat → -5"]);
 assert.deepStrictEqual(L('user.create', { full: true }), ['Hamma narsa ochiq (admin yoki rahbar)']);
 assert.deepStrictEqual(L('penalty.cancel', { bot: 'vazifa', id: 4 }), ['Vazifa boti']);
 assert.deepStrictEqual(L('user.disable', { user_id: 2, is_active: false }), []);

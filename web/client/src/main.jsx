@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, Sun, Users, Workflow, ListTodo, X,
+  Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
@@ -19,6 +19,7 @@ import Packing from './pages/Packing';
 import Profile from './pages/Profile';
 import UsersPage from './pages/Users';
 import Audit from './pages/Audit';
+import Settings from './pages/Settings';
 import ChangePassword from './pages/ChangePassword';
 import { Avatar } from './pages/Employees';
 
@@ -46,6 +47,7 @@ const GROUPS = [
     label: 'Boshqaruv',
     items: [
       { id: 'users', label: 'Panelga kirish', icon: KeyRound, page: UsersPage, right: 'users.manage', noPeriod: true },
+      { id: 'settings', label: 'Sozlamalar', icon: SlidersHorizontal, page: Settings, right: 'settings.manage', noPeriod: true },
       { id: 'audit', label: 'Kim nima qildi', icon: History, page: Audit, right: 'users.manage' },
     ],
   },

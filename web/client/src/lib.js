@@ -249,15 +249,53 @@ export function deviceName(ua) {
   return [browser, os].filter(Boolean).join(' · ') || null;
 }
 
+/* ---------- Sozlamalar (Trello bot) — sahifa va "Kim nima qildi" uchun bitta nomlar ro'yxati ---------- */
+
+// type: int | num | time | bool. Tartib — sahifadagi tartib (eng ko'p kerak bo'ladiganlari tepada).
+export const BOT_SETTINGS = [
+  { k: 'deadline_warning_hours', label: 'Muddat yaqinlashganda ogohlantirish', unit: 'soat qolganda', type: 'int', min: 1,
+    hint: 'Ish muddatiga shuncha soat qolganda xodimga va rahbarga xabar boradi' },
+  { k: 'overdue_repeat_hours', label: 'Kechikkan ish haqida qayta eslatish', unit: 'soatda bir', type: 'int', min: 0,
+    hint: "Muddati o'tgan ish haqida har shuncha soatda yana xabar boradi. 0 — qayta eslatmaydi" },
+  { k: 'report_time', label: 'Kechki hisobot vaqti', type: 'time', hint: 'Rahbarlarga kunlik hisobot shu vaqtda boradi' },
+  { k: 'order_topics_time', label: 'Zakaz rasmlari vaqti', type: 'time', hint: 'Har bir zakazning holat rasmi guruhga har kuni shu vaqtda chiqadi' },
+  { k: 'default_penalty_multiplier', label: "Jarima ko'paytiruvchisi", type: 'num', min: 0.01, max: 10, step: 0.1,
+    hint: "Har bir kechikish jarimasi shu songa ko'paytiriladi. 1 — jadvaldagidek" },
+  { k: 'brigade_share_ratio', label: 'Brigadir ulushi', type: 'num', min: 0, max: 1, step: 0.01,
+    hint: 'Ishchiga yozilgan ball shu ulushda brigadiriga ham yoziladi. 0,33 — uchdan biri, 0 — yozilmaydi' },
+  { k: 'penalize_all_assignees', label: 'Ishni bir necha kishi qilsa, ball hammasiga yoziladi', type: 'bool',
+    hint: "O'chirilsa — faqat asosiy ijrochiga" },
+  { k: 'plus_ball_per_day', label: 'Erta bitirganga bonus', unit: 'ball', type: 'int', min: 1,
+    hint: "Muddatdan har to'liq kun oldin bitirgani uchun shuncha ball" },
+  { k: 'plus_ball_max_days', label: "Bonus ko'pi bilan necha kunga", unit: 'kun', type: 'int', min: 1,
+    hint: "Bundan ham oldin bitirsa, bonus oshmaydi" },
+  { k: 'balls_per_day_shift', label: 'Oylik kuni surilishi', unit: 'minus ballga 1 kun', type: 'int', min: 1,
+    hint: 'Oy davomida har shuncha minus ball uchun oylik bir kun kechroq beriladi (asosiy kun — 15-sana)' },
+  { k: 'daily_quota_points_per_worker', label: 'Kunlik norma (bir ishchiga)', type: 'int', min: 1,
+    hint: "Faqat Mini App statistikasida reja bilan solishtirish uchun" },
+  { k: 'lead_follow_up_threshold_days', label: 'Sotuvchiga lid eslatmasi', unit: 'kun javobsiz', type: 'int', min: 1,
+    hint: 'Lid shuncha kun javobsiz qolsa, sotuvchiga eslatiladi' },
+];
+export const DEPT_FIELD = {
+  name: 'Nomi', default_sla_hours: 'Reja (soat)', trello_list_id: "Trello ro'yxati", trello_label: "Trello yorlig'i",
+  trello_start_list: "Boshlanish ro'yxati", telegram_chat_id: 'Telegram guruh', factory_name: 'Zavod',
+  silent_penalty: 'Ballni xodimga aytmaslik', is_hidden: 'Yashirin',
+};
+export const URGENCY = { info: 'Oddiy', warning: 'Ogohlantirish', urgent: 'Shoshilinch' };
+const SETTING_LABEL = { ...DEPT_FIELD, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
+const settingVal = (v) => (v === null || v === undefined || v === '' ? "yo'q" : v === true ? 'ha' : v === false ? "yo'q" : String(v));
+const urgencyText = (s) => (s ? Object.entries(URGENCY).reduce((t, [k, v]) => t.replaceAll(`(${k})`, `(${v.toLowerCase()})`), String(s)) : s);
+
 export const ACTION_SHORT = {
   'employee.add': "Xodim qo'shadi",
+  'settings.manage': "Sozlamalarni o'zgartiradi",
   'employee.edit': "Xodimni o'zgartiradi",
   'penalty.cancel': 'Jarimani bekor qiladi',
   'users.manage': 'Login ochadi',
 };
 const FIELD = { full_name: 'Ism', phone_number: 'Telefon', role: 'Lavozim', department: "Bo'lim", department_id: "Bo'lim",
   brigade: 'Brigada', brigade_id: 'Brigada', trello_username: 'Trello' };
-const BOTS = { vazifa: 'Vazifa boti', checklist: 'Checklist boti' };
+const BOTS = { vazifa: 'Vazifa boti', checklist: 'Checklist boti', trello: 'Trello bot' };
 
 /**
  * Jurnal yozuvining tafsiloti odam tilida: ["Telefon: 90… → 91…", "Sahifa: +Upakovka, −Checklist", "Chrome · Windows · IP …"].
@@ -308,6 +346,17 @@ export function auditLines({ action, details }, ctx) {
     }
     case 'penalty.cancel':
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
+    case 'settings.edit': {
+      if (d.section === 'department.delete') return ["Bo'lim o'chirildi"];
+      if (d.changes) {
+        return Object.entries(d.changes).map(([k, [a, b]]) => (d.section === 'department.add'
+          ? `${SETTING_LABEL[k] || k}: ${settingVal(b)}` : `${SETTING_LABEL[k] || k}: ${settingVal(a)} → ${settingVal(b)}`));
+      }
+      if (d.before === undefined && d.after === undefined) return [];
+      if (d.before === null) return [`Qo'shildi: ${urgencyText(d.after)}`];
+      if (d.after === null) return [`O'chirildi: ${urgencyText(d.before)}`];
+      return [`${urgencyText(d.before)} → ${urgencyText(d.after)}`];
+    }
     default:
       return [];
   }

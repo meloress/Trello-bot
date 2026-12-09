@@ -67,6 +67,20 @@ const {
   assert.strictEqual(rightFor('GET', '/api/manage/boshqa'), null);
   assert.strictEqual(rightFor('GET', '/api/a/employees/../users'), null);
 
+  // Sozlamalar (2026-12-09): faqat settings.manage; admin va rahbarda bor, kuzatuvchi shablonida yo'q
+  for (const [m, path] of [['GET', '/api/settings/trello'], ['POST', '/api/settings/trello/departments'],
+    ['POST', '/api/settings/trello/departments/81'], ['DELETE', '/api/settings/trello/departments/81'],
+    ['POST', '/api/settings/trello/settings'], ['POST', '/api/settings/trello/reminders'],
+    ['PUT', '/api/settings/trello/reminders/0'], ['DELETE', '/api/settings/trello/reminders/1'],
+    ['POST', '/api/settings/trello/rules'], ['POST', '/api/settings/trello/rules/5'], ['DELETE', '/api/settings/trello/rules/5']]) {
+    assert.deepStrictEqual(rightFor(m, path), ['settings.manage'], `${m} ${path}`);
+  }
+  assert.strictEqual(rightFor('DELETE', '/api/settings/trello/settings'), null);
+  assert.strictEqual(rightFor('PUT', '/api/settings/trello/departments/81'), null);
+  assert.strictEqual(rightFor('POST', '/api/settings/trello/departments/81/chain'), null);
+  assert(can(rightsOf({ employee_role: 'supervisor' }), 'settings.manage'));
+  assert(!can(rightsOf({ employee_role: null, pages: TEMPLATES.viewer.pages, actions: TEMPLATES.viewer.actions }), 'settings.manage'));
+
   // O'z huquqidan ortiq bera olmaydi
   const lim = { full: false, pages: ['orders'], actions: ['users.manage'] };
   assert(canManage(lim, 7, null, { pages: ['orders', 'tasks'], actions: [] }));             // tasks unda yo'q

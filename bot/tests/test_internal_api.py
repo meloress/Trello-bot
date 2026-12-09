@@ -40,8 +40,38 @@ async def fake_reactivate(employee_id):
     calls.append(("reactivate", employee_id))
 
 
-async def fake_is_mebel(employee_id, department_id=None):
-    return employee_id == 13 or department_id == 99
+async def fake_is_mebel(employee_id=None, department_ids=(), rule_id=None):
+    deps = {int(d) for d in department_ids if d not in (None, "")}  # haqiqiysi kabi: noto'g'ri id -> ValueError
+    return employee_id == 13 or 99 in deps or 77 in deps or rule_id == 55
+
+
+def named(tag):
+    async def handler(request):
+        body = await request.json() if request.method != "DELETE" else None  # handlerlar kabi to.g.ridan-to.g.ri
+        calls.append((tag, dict(request.match_info), body, request["employee"].role))
+        return web.json_response({"ok": True})
+    return handler
+
+
+def check_department_fields() -> None:
+    f = internal.department_fields
+    assert f({}, creating=True)[1]  # nomsiz yaratilmaydi
+    assert f({"name": "   "}, creating=False)[1]  # nom bo'shatilmaydi
+    assert f({"default_sla_hours": 24}, creating=False) == ({"default_sla_hours": 24}, None)  # nomsiz tahrir — mumkin
+    ok, error = f({"name": "  Raspil  ", "trello_label": " muborak ", "trello_start_list": "", "default_sla_hours": "48",
+                   "silent_penalty": True, "is_hidden": False, "telegram_chat_id": " -1001 ",
+                   "module": "mebel", "next_department_id": 3}, creating=True)
+    assert error is None
+    assert ok == {"name": "Raspil", "trello_label": "muborak", "trello_start_list": None, "default_sla_hours": 48,
+                  "silent_penalty": True, "is_hidden": False, "telegram_chat_id": "-1001"}  # module/zanjir e'tiborsiz
+    assert f({"default_sla_hours": None}, creating=False) == ({"default_sla_hours": None}, None)  # reja olib tashlanadi
+    assert f({"default_sla_hours": ""}, creating=False) == ({"default_sla_hours": None}, None)
+    for bad in (0, -5, 1.5, "abc", True, 24 * 365 + 1):
+        assert f({"default_sla_hours": bad}, creating=False)[1], bad
+    assert f({"telegram_chat_id": "guruh"}, creating=False)[1]
+    assert f({"trello_label": "x" * 51}, creating=False)[1]
+    assert f({"name": 5}, creating=False)[1]
+    assert f({"silent_penalty": "ha"}, creating=False)[1]
 
 
 async def _run() -> None:
@@ -50,6 +80,11 @@ async def _run() -> None:
     internal.employee_service.deactivate_employee = fake_deactivate
     internal.employee_service.reactivate_employee = fake_reactivate
     internal._is_mebel = fake_is_mebel
+    internal.create_department = named("dept.create")
+    internal.update_department = named("dept.update")
+    for name in ("delete_department", "update_settings", "add_reminder", "edit_reminder", "delete_reminder",
+                 "create_penalty_rule", "update_penalty_rule", "delete_penalty_rule"):
+        setattr(internal.admin, name, named(name))
     internal.settings.web_session_secret = SECRET
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
@@ -87,6 +122,40 @@ async def _run() -> None:
             assert calls == [("reactivate", 5)]
 
             assert await status("POST", "/tasks/5/deadline", good, {}) == 404  # ro'yxatda yo'q yo'l
+            calls.clear()
+
+            # Bo'limlar, sozlamalar, eslatmalar, jarima jadvali (2026-12-09)
+            assert await status("POST", "/departments", {}, {"name": "X"}) == 403  # kalitsiz
+            assert await status("POST", "/departments", good, {"name": "X"}) == 200
+            assert await status("POST", "/departments/5", good, {"name": "Y"}) == 200
+            assert await status("DELETE", "/departments/5", good) == 200
+            assert await status("POST", "/settings", good, {"report_time": "20:00"}) == 200
+            assert await status("POST", "/reminders", good, {"time": "09:00", "urgency": "info"}) == 200
+            assert await status("PUT", "/reminders/0", good, {"time": "10:00", "urgency": "info"}) == 200
+            assert await status("DELETE", "/reminders/0", good) == 200
+            assert await status("POST", "/penalty-rules", good, {"min_hours_late": 0, "score": -1}) == 200
+            assert await status("POST", "/penalty-rules/7", good, {"min_hours_late": 0, "score": -1}) == 200
+            assert await status("DELETE", "/penalty-rules/7", good) == 200
+            assert [c[0] for c in calls] == ["dept.create", "dept.update", "delete_department", "update_settings",
+                                             "add_reminder", "edit_reminder", "delete_reminder", "create_penalty_rule",
+                                             "update_penalty_rule", "delete_penalty_rule"]
+            assert all(c[3] == Role.ADMIN for c in calls)
+            assert calls[1][1] == {"department_id": "5"} and calls[1][2] == {"name": "Y"}  # body qayta o'qiladi
+            calls.clear()
+
+            # Muzlatilgan Fasad seh (mebel): bo'limi, uning jarima qoidasi va unga qoida qo'shish — 403
+            assert await status("POST", "/departments/77", good, {"name": "Y"}) == 403
+            assert await status("DELETE", "/departments/77", good) == 403
+            assert await status("POST", "/penalty-rules/55", good, {"min_hours_late": 0, "score": -1}) == 403
+            assert await status("DELETE", "/penalty-rules/55", good) == 403
+            assert await status("POST", "/penalty-rules", good, {"department_id": 99, "min_hours_late": 0, "score": -1}) == 403
+            assert await status("POST", "/penalty-rules/7", good, {"department_id": 77, "min_hours_late": 0, "score": -1}) == 403
+            assert await status("POST", "/penalty-rules", good, {"department_id": "abc", "score": -1}) == 400
+            async with s.post(url + "/departments/5", headers={**good, "Content-Type": "application/json"}, data="{bad") as r:
+                assert r.status == 400  # buzuq JSON
+            async with s.post(url + "/departments/5", headers=good, json=[1, 2]) as r:
+                assert r.status == 400  # obyekt emas
+            assert calls == []
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq
@@ -96,4 +165,5 @@ async def _run() -> None:
 
 
 if __name__ == "__main__":
+    check_department_fields()
     asyncio.run(_run())

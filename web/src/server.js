@@ -7,6 +7,7 @@ const employeesRouter = require('./routes/employees');
 const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
 const usersRouter = require('./routes/users');
+const settingsRouter = require('./routes/settings');
 
 if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
   console.error(
@@ -47,6 +48,7 @@ app.use('/api', usersRouter); // /api/me*, /api/users*, /api/audit
 app.use('/api/employees', employeesRouter);
 app.use('/api/a', analyticsRouter);
 app.use('/api/manage', manageRouter);
+app.use('/api/settings', settingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 
 // React panel (web/client -> `npm run build` -> web/dist). SPA: noma'lum yo'l -> index.html.

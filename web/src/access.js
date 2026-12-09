@@ -24,6 +24,7 @@ const ACTIONS = [
   { id: 'employee.add', label: "Yangi xodim qo'sha oladi", hint: "Xodimlar sahifasida «Xodim qo'shish» tugmasi chiqadi", needs: ['employees'] },
   { id: 'employee.edit', label: "Xodimni o'zgartira va ishdan bo'shata oladi", hint: "Telefon, bo'lim, Trello'ni o'zgartiradi, ishdan bo'shatadi", needs: ['employees'] },
   { id: 'penalty.cancel', label: 'Jarimani bekor qila oladi', hint: 'Vazifa va checklist jarimasini bekor qiladi', needs: ['tasks', 'checklist', 'employees'] },
+  { id: 'settings.manage', label: "Bo'lim va bot sozlamalarini o'zgartira oladi", hint: "«Sozlamalar» sahifasi: bo'lim qo'shadi, reja soatini, jarima jadvalini, eslatma vaqtlarini o'zgartiradi", needs: [] },
   { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi", hint: "«Panelga kirish» va «Kim nima qildi» sahifalari ochiladi", needs: [] },
 ];
 const ALL_PAGES = PAGES.map((p) => p.id);
@@ -66,6 +67,11 @@ const ROUTES = [
   ['GET', /^\/api\/manage\/employees\/\d+$/, ['employee.edit']],
   ['POST', /^\/api\/manage\/employees\/\d+(\/active)?$/, ['employee.edit']],
   ['POST', /^\/api\/manage\/(vazifa\/penalties|checklist\/days)\/\d+\/cancel$/, ['penalty.cancel']],
+  ['GET', /^\/api\/settings\/trello$/, ['settings.manage']],
+  ['POST', /^\/api\/settings\/trello\/(settings|reminders|rules|departments)$/, ['settings.manage']],
+  ['POST', /^\/api\/settings\/trello\/(rules|departments)\/\d+$/, ['settings.manage']],
+  ['PUT', /^\/api\/settings\/trello\/reminders\/\d+$/, ['settings.manage']],
+  ['DELETE', /^\/api\/settings\/trello\/(reminders|rules|departments)\/\d+$/, ['settings.manage']],
   ['GET', /^\/api\/users$/, ['users.manage']],
   ['POST', /^\/api\/users(\/\d+(\/password)?)?$/, ['users.manage']],
   ['GET', /^\/api\/users\/\d+\/history$/, ['users.manage']],
