@@ -325,7 +325,8 @@ also reads `packing_*` read-only to show who scanned the order).
 - *Kroy guruhi* (kodeks "muddat kroy guruhiga tashlangan paytdan"; user chose: the **kroychi's plan**): env
   `KROY_GROUP_CHAT_ID` — a group **or channel** (user: the kroychi gets files from a channel; channel posts
   arrive as `channel_post`, so both handlers are registered on `message` and `channel_post`) (unset = off; a group/
-  channel titled "kroy" logs its id as a WARNING). `handlers/common/kroy_group.py`
+  channel titled "kroy" logs its id as a WARNING). **Live 2026-12-09:** `KROY_GROUP_CHAT_ID` = `PACKING_CHANNEL_IDS` = `-1002309216072`
+  ("Melores office 2025", private channel, bot is admin) — so the kroychi plan starts when the Bazis file lands there. `handlers/common/kroy_group.py`
   (registered **before** packing, ends with `SkipHandler` so a list file there still reaches packing) records the
   first time an **open** `order_topics` number appears in a message/caption/file name → `kroy_posts` (migration
   `c7e3a9f1d2b4`; non-order numbers like sizes are dropped by that filter). `order_template._plan(kroy_posted=)`:
