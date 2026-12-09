@@ -17,7 +17,7 @@ const views = [
   // hozirgi bosqich rejadan chiqqan (kroy rejasi 03.12), topshirishga hali vaqt bor
   base({ number: '2', current: 'KROY', deadline: T(30), stages: [stage('KONTROL', T(1), T(2), T(3), -1), stage('KROY', T(2), null, T(3), null)] }),
   // stopda, rejada
-  base({ number: '3', current: 'GIPLAB', deadline: T(12), stopped: true, stages: [stage('GIPLAB', T(5), null, T(8), null)] }),
+  base({ number: '3', current: 'RASPIL', deadline: T(12), stopped: true, stages: [stage('RASPIL', T(5), null, T(8), null)] }),
   // kontrolda, muddat yozilmagan
   base({ number: '4', current: 'KONTROL', deadline: null, stages: [stage('KONTROL', T(6), null, T(7), null)] }),
   // davrda topshirildi: 2 kun kech
@@ -33,6 +33,9 @@ assert.deepStrictEqual(s.overdue.map((o) => [o.number, o.left]), [['1', -2]]);
 // 3-zakaz 12.12 — 6 kun qoldi: 7 kunlik oynaga kiradi; 2-zakaz 30.12 — kirmaydi
 assert.deepStrictEqual(s.due_soon.map((o) => [o.number, o.left]), [['3', 6]]);
 assert.deepStrictEqual(s.behind.map((o) => [o.number, o.stage_late]), [['2', 3]]);
+// bosqichlar (2026-12-09): GIPLAB kroy ichida, o'rnida Raspil
+assert.deepStrictEqual(s.pipeline.map((p) => p.key), ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST']);
+assert.strictEqual(s.pipeline.find((p) => p.key === 'RASPIL').now, 1);
 const kon = s.pipeline.find((p) => p.key === 'KONTROL');
 // davrda Kontrolni tugatganlar: 1 (0 kun), 2 (-1), 5 (+1) -> 2/3 o'z vaqtida
 assert.deepStrictEqual([kon.now, kon.done, kon.on_time_pct, kon.avg_late_days], [1, 3, 66.7, 1]);

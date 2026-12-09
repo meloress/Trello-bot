@@ -28,7 +28,9 @@ def _kinds():
     # Avaz aka (kontrol) kroy REJASIGA kiradi, lekin kroy reali faqat Abdullohning listidan
     assert k("KANTROLNIY AVAZ AKA 24 soat") == "KONTROL"
     assert k("Abdulloh jiyan chizish 24 soat") == k("Abdulloh kroy chizish 24 soat") == "KROY"
-    assert k("GIPLAB Abdulloh 24") == k("Fayl yeg'ish  va zapchast 24") == "GIPLAB"
+    # GIPLAB endi kroy ichida (2026-12-09); uning o'rnida raspil — "material kegan ishlab chiqarish"
+    assert k("GIPLAB Abdulloh 24") == k("Fayl yeg'ish  va zapchast 24") == "KROY"
+    assert k("material kegan ishlab chiqarish 72") == "RASPIL" and k("korpus raspilda tayyor 100% tayyor") is None
     assert k("Shpon va shkurka sehta yasalvotti 15 sutka") == "SEH_SHPON"
     assert k("LAMINOX FAYL TASHALDI 24") == "SEH_LAMINOX" and k("Laminox 100% tayyor") == "SKLAD_LAMINOX"
     assert k("Malyarka sklad Qurish va O'rash 24 soat") == "SKLAD_SHPON"
@@ -106,8 +108,9 @@ def _render():
     lines = text.split("\n")
     assert "BUYURTMANI     38- KUNI" in lines[2], lines[2]
     assert "KROY BO'LIMI 05.10-09.10" in text, text                 # Abdullohga o'tgan kundan 2+2 kun
-    assert "Real                      05.10__06.10" in text, text    # kroy tarixi korpus kartasidan; Avaz akadagi 29.09 emas
-    assert "GIPLAB 06.10-07.10" in text and "06.10__12.10" in text   # reja kroyning REAL tugashidan, chiqish = birinchi boshqa list
+    # kroy tarixi korpus kartasidan (Avaz akadagi 29.09 emas); GIPLAB/"Fayl yeg'ish" ham kroy — chiqish = birinchi boshqa list
+    assert "Real                      05.10__12.10" in text, text
+    assert "RASPIL 12.10-15.10" in text, text                        # reja kroyning REAL tugashidan, 3 kun
     assert "sehga KETTI 12.10" in text
     assert "SEHDAN CHIQDI 29.10" in text, text                       # 12.10 + 15 kun + 2 kun stop
     assert "STOPDA TURGAN: 2 kun 0 soat" in text and "hozir" not in text
@@ -182,18 +185,20 @@ def _view():
     # korpus skladda (16.10) — lekin zakaz yopilmagan, u ham "hozir" qatorida
     assert model["banner"][1] == "Hozir (16.10 dan): Laminox 100% tayyor · kraska seh", model["banner"][1]
     rows = {r[0]: r for r in model["rows"]}
-    assert [r[0] for r in model["rows"]] == ["Kontrol", "Kroy", "GIPLAB", "Seh", "Ustanovka", "Topshirish"]
+    assert [r[0] for r in model["rows"]] == ["Kontrol", "Kroy", "Raspil", "Seh", "Ustanovka", "Topshirish"]
     # Kontrol: 1 kun karta Kontrolga tushgan paytdan (29.09 10:00 -> 30.09), real 29.09-05.10; 120 soat kech
     assert rows["Kontrol"][1:] == ("29.09 – 30.09", "29.09 – 05.10", None, ("+5 kun", "red"), -5.0), rows["Kontrol"]
-    # Kroy: reja Abdullohga o'tgan kundan (05.10) 2+2 kun — Avaz akadagi kun kroyga yozilmaydi
-    assert rows["Kroy"][1:] == ("05.10 – 09.10", "05.10 – 06.10", "Muruvatullayev Abdulloh", ("o'z vaqtida", "green"), 0), rows["Kroy"]
-    assert rows["GIPLAB"][1:] == ("06.10 – 07.10", "06.10 – 12.10", "Muruvatullayev Abdulloh", ("+5 kun", "red"), -5.04), rows["GIPLAB"]
-    # seh rejasi: GIPLAB real tugashi 12.10 + 15 kun (shpon — uzunrog'i) + 2 kun stop; hozirgi bosqich — bugungacha ball
-    assert rows["Seh"][1:] == ("12.10 – 29.10", "12.10 – davom etmoqda", None, ("+7 kun", "red"), -6.96), rows["Seh"]
+    # Kroy: reja Abdullohga o'tgan kundan (05.10) 2+2 kun — Avaz akadagi kun kroyga yozilmaydi; GIPLAB ham kroy,
+    # srok kroyniki (GIPLAB kuni qo'shilmaydi): 09.10 10:00 -> 12.10 11:00 = 73 soat kech
+    assert rows["Kroy"][1:] == ("05.10 – 09.10", "05.10 – 12.10", "Muruvatullayev Abdulloh", ("+3 kun", "red"), -3.04), rows["Kroy"]
+    # raspil: korpus "material kegan"ga tushmagan — reja bor, real yo'q, ball yo'q, kim — yo'q (raspilchi Trello'da emas)
+    assert rows["Raspil"][1:] == ("12.10 – 15.10", "—", None, None, 0), rows["Raspil"]
+    # seh rejasi: FASAD raspil rejasi tugashidan OLDIN sehga kirgan (12.10 14:00) — o'sha paytdan 15 kun + 2 kun stop
+    assert rows["Seh"][1:] == ("12.10 – 29.10", "12.10 – davom etmoqda", None, ("+7 kun", "red"), -6.92), rows["Seh"]
     # ustanovka: sklad (reja) -> topshirish muddati; javobgar doim ikkalasi
     # hali ustanovkaga yetmagan — javobgarlar ismi chiqmaydi
     assert rows["Ustanovka"][1:] == ("29.10 – 30.10", "—", None, None, 0), rows["Ustanovka"]
-    assert rows["Topshirish"][1:] == ("30.10", "—", None, ("+6 kun", "red"), -17.0), rows["Topshirish"]  # jami
+    assert rows["Topshirish"][1:] == ("30.10", "—", None, ("+6 kun", "red"), -14.96), rows["Topshirish"]  # jami
     assert [s[1] for s in model["steps"]] == ["done", "done", "done", "run", "todo", "todo", "todo"], model["steps"]
     assert model["stop"] == "STOPDA TURGAN: jami 2 kun 0 soat" and model["footer"] == ot.PENALTY_LINE
     assert model["subtitle"] == "Sotuvchi: Husniddin   ·   Zakaz: 28.09   ·   Bugun: 05.11.2026   ·   38-kun"
@@ -201,18 +206,20 @@ def _view():
     # web panel uchun tuzilgan ma'lumot — rasm bilan bir xil hisob
     d = model["data"]
     assert (d["number"], d["tone"], d["current"], d["finished"], d["left_days"], d["late_days"]) ==         ("2610", "red", "SEH", False, -6, None), d
-    assert d["seller"] == "Husniddin" and d["routes"] == ["LAMINOX", "SHPON"] and d["ball"] == -17.0, d
+    assert d["seller"] == "Husniddin" and d["routes"] == ["LAMINOX", "SHPON"] and d["ball"] == -14.96, d
     assert d["deadline"][5:10] == "10-30" and d["start"][5:10] == "09-28", (d["start"], d["deadline"])
     st = {x["key"]: x for x in d["stages"]}
-    assert [x["key"] for x in d["stages"]] == ["KONTROL", "KROY", "GIPLAB", "SEH", "UST"]
-    assert (st["KONTROL"]["late_days"], st["KROY"]["late_days"], st["GIPLAB"]["late_days"]) == (5, -3, 5), st
+    assert [x["key"] for x in d["stages"]] == ["KONTROL", "KROY", "RASPIL", "SEH", "UST"]
+    assert (st["KONTROL"]["late_days"], st["KROY"]["late_days"], st["RASPIL"]["late_days"]) == (5, 3, None), st
+    assert st["RASPIL"]["done"] is True and st["RASPIL"]["who"] is None, st["RASPIL"]
     assert st["SEH"]["late_days"] == 7 and st["SEH"]["done"] is False and st["SEH"]["real_e"] is None, st["SEH"]
     assert st["UST"]["late_days"] is None and st["KROY"]["who"] == "Muruvatullayev Abdulloh", st
     import json
     json.dumps(d)  # JSONB'ga yoziladi — faqat oddiy turlar
     assert order_card_image.draw(model)[1:4] == b"PNG"
-    # ikki xodim bir xil ismli — list nomidagi so'z o'zi
-    two = view(f_ev, t(5, 11), staff + ["Karimov Abdulloh"])[0]["rows"][2][3]
+    # ikki xodim bir xil ismli (kartaga hech kim qo'shilmagan) — list nomidagi so'z o'zi
+    two = ot.order_view([ot.analyze(korpus, k_ev, [f_ev], t(5, 11)), ot.analyze(fasad, f_ev, [k_ev], t(5, 11))],
+                        t(5, 11), staff + ["Karimov Abdulloh"], penalty)[0]["rows"][1][3]
     assert two == "Abdulloh", two
     # o'tgan bosqich kechikkani banner'ni qizil qilmaydi — hozirgi bosqich rejada bo'lsa VAQTIDA
     early = view(f_ev[:3], t(20, 10))[0]
@@ -241,14 +248,28 @@ def _view():
     assert [s[1] for s in m2["steps"]][:3] == ["done", "stop", "todo"], m2["steps"]
     k2 = dict((r[0], r) for r in m2["rows"])["Kroy"]
     assert k2[1:3] == ("06.11 – 12.11", "06.11 – davom etmoqda"), k2   # 10.11 + 2 kun 1 soat pauza
-    # ... stopdan keyin GIPLAB'ga o'tsa — kroy GIPLAB'ga o'tganda tugaydi, pauza tufayli o'z vaqtida
-    m3 = ot.order_view([ot.analyze(back, paused + [(t(8, 11), "GIPLAB Abdulloh 24")], [], t(8, 11, 12))],
+    # ... stopdan keyin GIPLAB'ga o'tsa — bu hali kroy (2026-12-09); raspilga o'tganda tugaydi, pauza tufayli o'z vaqtida
+    gip = ot.order_view([ot.analyze(back, paused + [(t(8, 11), "GIPLAB Abdulloh 24")], [], t(8, 11, 12))],
+                        t(8, 11, 12), staff, penalty)[0]
+    assert dict((r[0], r) for r in gip["rows"])["Kroy"][2] == "06.11 – davom etmoqda" and gip["data"]["current"] == "KROY"
+    m3 = ot.order_view([ot.analyze(back, paused + [(t(8, 11), "GIPLAB Abdulloh 24"),
+                                                   (t(8, 11, 11), "material kegan ishlab chiqarish 72")], [], t(8, 11, 12))],
                        t(8, 11, 12), staff, penalty)[0]
-    k3 = dict((r[0], r) for r in m3["rows"])["Kroy"]
-    assert k3[2] == "06.11 – 08.11" and k3[4] == ("o'z vaqtida", "green"), k3
+    r3 = dict((r[0], r) for r in m3["rows"])
+    assert r3["Kroy"][2] == "06.11 – 08.11" and r3["Kroy"][4] == ("o'z vaqtida", "green"), r3["Kroy"]
+    # raspil: kroy real tugashidan 3 kun, hozirgi bosqich
+    assert r3["Raspil"][1:3] == ("08.11 – 11.11", "08.11 – davom etmoqda") and m3["data"]["current"] == "RASPIL", r3["Raspil"]
+    assert [s[0] for s in m3["steps"]] == ["Kontrol", "Kroy", "Raspil", "Seh", "Sklad", "Ustanovka", "Topshirish"]
+    # raspil tugadi (korpus raspilda tayyor) — seh rejasi raspil REAL tugashidan
+    m4 = ot.order_view([ot.analyze(back, paused + [(t(8, 11, 11), "material kegan ishlab chiqarish 72"),
+                                                   (t(13, 11), "korpus raspilda tayyor 100% tayyor")], [], t(13, 11, 12))],
+                       t(13, 11, 12), staff, penalty)[0]
+    r4 = dict((r[0], r) for r in m4["rows"])
+    assert r4["Raspil"][2:5] == ("08.11 – 13.11", None, ("+2 kun", "red")), r4["Raspil"]
+    assert r4["Seh"][1].startswith("13.11 – "), r4["Seh"]
     # kodeks (2026-12-09): kroy rejasi zakaz kroy guruhiga tashlangan paytdan; karta undan oldin o'tgan bo'lsa — o'sha
     slow = [(t(6, 11, 9), "KANTROLNIY AVAZ AKA 24 soat"), (t(9, 11, 10), "Abdulloh kroy chizish 48 soat"),
-            (t(12, 11, 10), "GIPLAB Abdulloh 24")]
+            (t(12, 11, 10), "material kegan ishlab chiqarish 72")]
     kroy_row = lambda m: dict((r[0], r) for r in m["rows"])["Kroy"]
     base = ot.order_view([ot.analyze(back, slow, [], t(12, 11, 12))], t(12, 11, 12), staff, penalty)[0]
     assert kroy_row(base)[1] == "09.11 – 13.11" and kroy_row(base)[5] == 0, kroy_row(base)

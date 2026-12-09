@@ -6,7 +6,9 @@ tarixidan quriladi; bu modul toza funksiyalar — Trello/Telegram'ga murojaat
 Foydalanuvchi qoidalari:
   - reja: KROY = Kontrol 1 + Abdulloh jiyan 2 + Abdulloh kroychi 2 kun (karta
     nomidagi zakaz sanasidan); kroy REALI esa faqat Abdullohning listiga
-    ("jiyan chizish"/"kroy chizish") o'tgan kundan — Avaz akadagi kun emas; GIPLAB 1 kun, SEH: shpon 15 kun ("Shpon va
+    ("jiyan chizish"/"kroy chizish") o'tgan kundan — Avaz akadagi kun emas; GIPLAB/"Fayl yeg'ish" listlari ham
+    KROY (2026-12-09, foydalanuvchi: kroy va giplab bitta, srok kroyniki); RASPIL 3 kun ("material kegan
+    ishlab chiqarish 72" listi, rejasi kroy tugagan paytdan — taminot kutishi ham shunga kiradi); SEH: shpon 15 kun ("Shpon va
     shkurka sehta" -> "Malyarka sklad"), laminox 7 kun ("LAMINOX FAYL
     TASHKENT" -> "Laminox 100% tayyor"), eman ham 7 kun ("Eman yoki muborak fayl
     tashaldi" -> "eman 100% tayyor"); har bosqich rejasi oldingisining REAL
@@ -26,7 +28,8 @@ from utils.formatters import TASHKENT_TZ
 
 HOUSE_MIN_ORDERS = 3
 # Kontrol (Avaz aka) 1 kun; Abdulloh: jiyan 2 + kroychi 2 — karta unga o'tgan kundan (foydalanuvchi, 2026-11-06)
-KONTROL_DAYS, KROY_DAYS, GIPLAB_DAYS = 1, 2 + 2, 1
+# GIPLAB alohida bosqich emas — kroy ichida; uning o'rnida RASPIL (2026-12-09, foydalanuvchi)
+KONTROL_DAYS, KROY_DAYS, RASPIL_DAYS = 1, 2 + 2, 3
 SEH_DAYS = {"SHPON": 15, "LAMINOX": 7, "EMAN": 7}  # eman = laminox (foydalanuvchi, 2026-11-05)
 _NUMBER = re.compile(r"\b(\d{3,5})\b")
 _HEADER = re.compile(r"\b(\d{3,5})\s+(.+?)\s*\(\s*([^)]*?)\s*\)")
@@ -55,10 +58,10 @@ def stage_kind(list_name: str) -> str | None:
         return "STOP"
     if "kantrolniy" in n:
         return "KONTROL"  # kroy REJASIGA kiradi (1 kun), lekin kroy reali emas (foydalanuvchi qarori)
-    if "jiyan chizish" in n or "kroy chizish" in n:
+    if "jiyan chizish" in n or "kroy chizish" in n or "giplab" in n or "fayl yeg" in n:
         return "KROY"
-    if "giplab" in n or "fayl yeg" in n:
-        return "GIPLAB"
+    if "material kegan" in n:
+        return "RASPIL"
     if "malyarka sklad" in n:
         return "SKLAD_SHPON"
     if "laminox 100%" in n:
@@ -84,7 +87,7 @@ def stage_kind(list_name: str) -> str | None:
 _PAUSE = ("STOP", "INTAKE")
 # bosqichlar tartibi: karta OLDINGI bosqichga qaytsa, keyingisiga adashib o'tgani hisobga olinmaydi
 # (2669: Kontrol -> 2 daqiqa Abdulloh kroy -> "zakaz tushti stopda")
-_RANK = {"INTAKE": 0, "KONTROL": 0, "KROY": 1, "GIPLAB": 2, "SEH_SHPON": 3, "SEH_LAMINOX": 3, "SEH_EMAN": 3,
+_RANK = {"INTAKE": 0, "KONTROL": 0, "KROY": 1, "RASPIL": 2, "SEH_SHPON": 3, "SEH_LAMINOX": 3, "SEH_EMAN": 3,
          "SKLAD_SHPON": 4, "SKLAD_LAMINOX": 4, "SKLAD_EMAN": 4, "FINISH": 5, "UST": 5, "CLOSED": 6}
 
 
@@ -269,7 +272,7 @@ def _span(events, stage):
     return start, end
 
 
-def _plan(start, kon_s, kon_e, kroy_e, gip_e, seh_days, seh_stop, paused=None, kroy_posted=None):
+def _plan(start, kon_s, kon_e, kroy_e, ras_e, seh_days, seh_stop, paused=None, kroy_posted=None, seh_s=None):
     """Reja: har bosqich oldingisining REAL tugashidan (bo'lmasa — rejasidan) boshlanadi.
     Kontrol 1 kun — karta Kontrolga tushgan paytdan (karta ochilmasdan oldingi kunlar
     Avaz akaga yozilmaydi), bo'lmasa zakaz sanasidan; Abdulloh (jiyan 2 + kroychi 2) — unga o'tgan kundan.
@@ -280,10 +283,12 @@ def _plan(start, kon_s, kon_e, kroy_e, gip_e, seh_days, seh_stop, paused=None, k
     p_kon_e = p_kon_s + timedelta(days=KONTROL_DAYS) + paused.get("KONTROL", timedelta())
     p_kroy_s = min(x for x in (kroy_posted, kon_e) if x) if (kroy_posted or kon_e) else p_kon_e
     p_kroy_e = p_kroy_s + timedelta(days=KROY_DAYS) + paused.get("KROY", timedelta())
-    p_gip_s = kroy_e or p_kroy_e
-    p_gip_e = p_gip_s + timedelta(days=GIPLAB_DAYS) + paused.get("GIPLAB", timedelta())
-    p_seh_s = gip_e or p_gip_e
-    return {"kon_s": p_kon_s, "kon_e": p_kon_e, "kroy_s": p_kroy_s, "kroy_e": p_kroy_e, "gip_s": p_gip_s, "gip_e": p_gip_e,
+    p_ras_s = kroy_e or p_kroy_e
+    p_ras_e = p_ras_s + timedelta(days=RASPIL_DAYS) + paused.get("RASPIL", timedelta())
+    # raspil — korpus kartasining ishi; FASAD karta shu paytda sehda bo'lishi mumkin (parallel) —
+    # seh raspildan OLDIN boshlangan bo'lsa, seh rejasi o'sha paytdan (raspil sehga vaqt qo'shmaydi)
+    p_seh_s = min(x for x in (ras_e or p_ras_e, seh_s) if x)
+    return {"kon_s": p_kon_s, "kon_e": p_kon_e, "kroy_s": p_kroy_s, "kroy_e": p_kroy_e, "ras_s": p_ras_s, "ras_e": p_ras_e,
             "seh_s": p_seh_s, "seh_e": p_seh_s + timedelta(days=seh_days) + seh_stop}
 
 
@@ -305,13 +310,13 @@ def analyze(card: dict, events, sibling_events=(), now: datetime | None = None, 
         first.setdefault(stage_kind(lst), at)
 
     spans = {}
-    for stage in ("KONTROL", "KROY", "GIPLAB"):
+    for stage in ("KONTROL", "KROY", "RASPIL"):
         own = _span(events, stage)
         others = [s for s in (_span(sorted(ev), stage) for ev in sibling_events) if s[0]]
         s0 = min([x for x in [own[0]] + [s[0] for s in others] if x], default=None)
         e0 = own[1] if own[0] else next((s[1] for s in others if s[1]), None)
         spans[stage] = (s0, e0)
-    (kon_s, kon_e), (kroy_s, kroy_e), (gip_s, gip_e) = spans["KONTROL"], spans["KROY"], spans["GIPLAB"]
+    (kon_s, kon_e), (kroy_s, kroy_e), (ras_s, ras_e) = spans["KONTROL"], spans["KROY"], spans["RASPIL"]
 
     route = next((k[4:] for at, lst in events if (k := stage_kind(lst) or "").startswith("SEH_")), None)
     if route is None:
@@ -329,7 +334,7 @@ def analyze(card: dict, events, sibling_events=(), now: datetime | None = None, 
     ust_s = next((at for at, k in later if k in ("UST", "CLOSED")), None)
 
     # stop: zakaz ishga tushgandan keyin (boshlang'ich "zakaz tushti stopda" kutishi stop emas)
-    begun = min([x for x in (kon_s, kroy_s, gip_s, seh_s) if x], default=None)
+    begun = min([x for x in (kon_s, kroy_s, ras_s, seh_s) if x], default=None)
     stop, seh_stop, since, stops, pauses = timedelta(), timedelta(), None, 0, []
     for at, lst in events + [(now, "")]:
         if since is not None:
@@ -341,16 +346,16 @@ def analyze(card: dict, events, sibling_events=(), now: datetime | None = None, 
         if lst and stage_kind(lst) in _PAUSE and begun and at >= begun and not (out and at >= out):
             since, stops = at, stops + 1
     stopped_now = bool(events) and stage_kind(events[-1][1]) in _PAUSE and stops > 0
-    signature = "|".join([card["name"], route, *(_d(x) for x in (kon_s, kroy_s, kroy_e, gip_s, gip_e, seh_s, out,
+    signature = "|".join([card["name"], route, *(_d(x) for x in (kon_s, kroy_s, kroy_e, ras_s, ras_e, seh_s, out,
                                                                  ust_s, ust_e)), str(stops), str(stopped_now)])
-    lists = {}  # bosqich -> birinchi list nomi ("GIPLAB Abdulloh 24") — kim ishlaganini list nomidan bilish uchun
+    lists = {}  # bosqich -> birinchi list nomi ("Abdulloh kroy chizish 48 soat") — kim ishlaganini list nomidan bilish uchun
     for ev in [events, *sibling_events]:
         for _, lst in ev:
-            if (k := stage_kind(lst) or "") in ("KONTROL", "KROY", "GIPLAB") or k.startswith("SEH_"):
+            if (k := stage_kind(lst) or "") in ("KONTROL", "KROY", "RASPIL") or k.startswith("SEH_"):
                 lists.setdefault(k[:3] if k.startswith("SEH_") else k, lst)
     return {"name": card["name"], "created": created, "start": start, "deadline": deadline, "route": route,
             "lists": lists, "kon_s": kon_s, "kon_e": kon_e,
-            "kroy_s": kroy_s, "kroy_e": kroy_e, "gip_s": gip_s, "gip_e": gip_e, "seh_s": seh_s, "out": out,
+            "kroy_s": kroy_s, "kroy_e": kroy_e, "ras_s": ras_s, "ras_e": ras_e, "seh_s": seh_s, "out": out,
             "ust_s": ust_s, "ust_e": ust_e,
             "stop": stop, "stops": stops, "stopped_now": stopped_now, "seh_stop": seh_stop, "pauses": pauses,
             "last": events[-1] if events else None, "people": sorted(people), "signature": signature}
@@ -366,9 +371,9 @@ def render(card: dict, events, sibling_events=(), now: datetime | None = None):
     qolganda zaxira sifatida yuboriladi."""
     now = now or datetime.now(timezone.utc)
     a = analyze(card, events, sibling_events, now)
-    start, deadline, kroy_s, kroy_e, gip_s, gip_e, seh_s, out = (
-        a[k] for k in ("start", "deadline", "kroy_s", "kroy_e", "gip_s", "gip_e", "seh_s", "out"))
-    p = _plan(start, a["kon_s"], a["kon_e"], kroy_e, gip_e, SEH_DAYS[a["route"]], a["seh_stop"])
+    start, deadline, kroy_s, kroy_e, ras_s, ras_e, seh_s, out = (
+        a[k] for k in ("start", "deadline", "kroy_s", "kroy_e", "ras_s", "ras_e", "seh_s", "out"))
+    p = _plan(start, a["kon_s"], a["kon_e"], kroy_e, ras_e, SEH_DAYS[a["route"]], a["seh_stop"], seh_s=seh_s)
     stop_txt = _hours(a["stop"]) + (" (hozir stopda)" if a["stopped_now"] else "") if a["stops"] else ""
     today = now.astimezone(TASHKENT_TZ)
     text = "\n".join([
@@ -378,8 +383,8 @@ def render(card: dict, events, sibling_events=(), now: datetime | None = None):
         "PLAN",
         f"KROY BO'LIMI {_d(p['kroy_s'])}-{_d(p['kroy_e'])}",
         f"Real                      {_d(kroy_s)}__{_d(kroy_e)}",
-        f"GIPLAB {_d(p['gip_s'])}-{_d(p['gip_e'])}",
-        f"Real                      {_d(gip_s)}__{_d(gip_e)}",
+        f"RASPIL {_d(p['ras_s'])}-{_d(p['ras_e'])}",
+        f"Real                      {_d(ras_s)}__{_d(ras_e)}",
         f"SEHGA O'TDI  {_d(p['seh_s'])}",
         f"real                        sehga KETTI {_d(seh_s)}",
         f"SEHDAN CHIQDI {_d(p['seh_e'])}",
@@ -458,7 +463,7 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_
     start, deadline = min(p["start"] for p in parts), main["deadline"]
     kon_s, kon_e = _merge(parts, "kon_s", "kon_e")
     kroy_s, kroy_e = _merge(parts, "kroy_s", "kroy_e")
-    gip_s, gip_e = _merge(parts, "gip_s", "gip_e")
+    ras_s, ras_e = _merge(parts, "ras_s", "ras_e")
     seh_s = min((p["seh_s"] for p in parts if p["seh_s"]), default=None)
     out = max(p["out"] for p in parts) if all(p["out"] for p in parts) else None
     ust_s = min((p["ust_s"] for p in parts if p["ust_s"]), default=None)
@@ -471,10 +476,10 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_
         return max(sum((min(b, e) - max(a, s) for a, b in p["pauses"] if min(b, e) > max(a, s)), timedelta())
                    for p in parts)
 
-    plan = _plan(start, kon_s, kon_e, kroy_e, gip_e, max(SEH_DAYS[p["route"]] for p in parts),
+    plan = _plan(start, kon_s, kon_e, kroy_e, ras_e, max(SEH_DAYS[p["route"]] for p in parts),
                  max(p["seh_stop"] for p in parts),
-                 {"KONTROL": paused(kon_s, kon_e), "KROY": paused(kroy_s, kroy_e), "GIPLAB": paused(gip_s, gip_e)},
-                 kroy_posted)
+                 {"KONTROL": paused(kon_s, kon_e), "KROY": paused(kroy_s, kroy_e), "RASPIL": paused(ras_s, ras_e)},
+                 kroy_posted, seh_s)
     open_parts = [p for p in parts if not p["ust_e"]]
     stopped_now = any(p["stopped_now"] for p in open_parts)
     joined = {}  # odam zakazga BIRINCHI marta qachon qo'shilgan (FASAD nusxasi uni qayta qo'shadi — bu hisob emas)
@@ -504,12 +509,12 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_
     stages = [
         ("KONTROL", "Kontrol", kon_s, kon_e, plan["kon_s"], plan["kon_e"]),
         ("KROY", "Kroy", kroy_s, kroy_e, plan["kroy_s"], plan["kroy_e"]),
-        ("GIPLAB", "GIPLAB", gip_s, gip_e, plan["gip_s"], plan["gip_e"]),
+        ("RASPIL", "Raspil", ras_s, ras_e, plan["ras_s"], plan["ras_e"]),
         ("SEH", "Seh", seh_s, out, plan["seh_s"], plan["seh_e"]),
         # ustanovka rejasi — sklad'dan zakazning topshirish muddatigacha (umumiy srok ichida)
         ("UST", "Ustanovka", ust_s, closed, out or plan["seh_e"], deadline),
     ]
-    # bosqichni chetlab o'tgan karta (masalan GIPLAB'siz) — keyingi bosqich boshlangan bo'lsa o'tgan hisoblanadi
+    # bosqichni chetlab o'tgan karta (masalan raspilsiz FASAD) — keyingi bosqich boshlangan bo'lsa o'tgan hisoblanadi
     done = {}
     for i, (key, _, s, e, _, _) in enumerate(stages):
         done[key] = bool(e) or (not s and any(x[2] or x[3] for x in stages[i + 1:]))
@@ -525,7 +530,8 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_
     rows, stage_data = [], []
     for key, label, s, e, p_s, p_e in stages:
         # ustanovka javobgarlari — faqat zakaz ustanovkaga yetib borganda (boshqa bosqichlardek)
-        person = (UST_RESPONSIBLE if s else None) if key == "UST" else who(key, s, e)
+        # raspilchilar Trello'da yo'q (label bo'limi) — shu vaqtda kartaga qo'shilgan odam raspilchi emas
+        person = (UST_RESPONSIBLE if s else None) if key == "UST" else None if key == "RASPIL" else who(key, s, e)
         late_cell, stage_ball = _late(p_e, e, current == key, today.date()), ball(p_e, e, current == key)
         rows.append((label, f"{_d(p_s)} – {_d(p_e)}" if p_e else "—", _real(s, e), person, late_cell, stage_ball))
         # kechikish kuni (+ = kech): tugagan — real tugash vs reja; hozirgi — bugun vs reja; boshlanmagan — None
@@ -577,7 +583,7 @@ def order_view(parts, now: datetime | None = None, staff=(), penalty=None, kroy_
     steps = [
         step("Kontrol", "KONTROL", _d(kon_e), f"reja {_d(plan['kon_e'])} gacha", f"reja {_d(plan['kon_e'])}"),
         step("Kroy", "KROY", _d(kroy_e), f"reja {_d(plan['kroy_e'])} gacha", f"reja {_d(plan['kroy_e'])}"),
-        step("GIPLAB", "GIPLAB", _d(gip_e), f"reja {_d(plan['gip_e'])} gacha", f"reja {_d(plan['gip_e'])}"),
+        step("Raspil", "RASPIL", _d(ras_e), f"reja {_d(plan['ras_e'])} gacha", f"reja {_d(plan['ras_e'])}"),
         step("Seh", "SEH", _real(seh_s, out) if seh_s else _d(out),
              f"{_d(seh_s)} dan" if seh_s else f"reja {_d(plan['seh_e'])} gacha", f"reja {_d(plan['seh_s'])} dan"),
         ("Sklad", "done", _d(out)) if done["SEH"] else ("Sklad", "todo", f"reja {_d(plan['seh_e'])}"),

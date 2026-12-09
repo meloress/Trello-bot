@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from core.database import async_session
 from jobs import nazorat_trello_watch_job
-from jobs.order_topics_job import _history, _penalty, _staff, _trello
+from jobs.order_topics_job import _history, _kroy_posts, _penalty, _staff, _trello
 from services import order_template
 from utils.enums import Role
 
@@ -39,7 +39,7 @@ async def main(out_path: str, write: bool) -> None:
                 continue
             number = order_template.order_number(card["name"]) or row.order_number
             groups.setdefault((row.thread_id, number), []).append((row, card))
-        staff, penalty = await _staff(), await _penalty()
+        staff, penalty, kroy = await _staff(), await _penalty(), await _kroy_posts()
         people = {m: n for m, (n, role) in staff.items() if role in (Role.WORKER, Role.BRIGADIER)}
         cache, out = {}, {}
         for (_, number), members in groups.items():
@@ -50,7 +50,7 @@ async def main(out_path: str, write: bool) -> None:
                             for other in by_number.get(number, []) if other != card["id"]]
                 parts.append(order_template.analyze(card, moves, siblings, now,
                                                     [(at, people[m]) for at, m, _ in adds if m in people]))
-            model, _, _ = order_template.order_view(parts, now, list(people.values()), penalty)
+            model, _, _ = order_template.order_view(parts, now, list(people.values()), penalty, kroy.get(number))
             for row, _ in members:
                 out[row.id] = model["data"]
             print(number, model["data"]["tone"], model["data"]["current"], model["data"]["left_days"])

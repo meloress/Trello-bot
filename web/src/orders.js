@@ -4,7 +4,7 @@
  * "bugun"ga bog'liq qiymatlar (qolgan kun, hozirgi bosqich kechikishi) hozirgi vaqtga qayta hisoblanadi,
  * qolgani botnikicha. Toza funksiya — tests/test_orders.js.
  */
-const STAGES = ['KONTROL', 'KROY', 'GIPLAB', 'SEH', 'UST'];
+const STAGES = ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST']; // GIPLAB 2026-12-09 dan kroy ichida
 const DAY = 86400e3;
 
 const tashkentDay = (iso) => new Date(new Date(iso).getTime() + 5 * 3600e3).toISOString().slice(0, 10);

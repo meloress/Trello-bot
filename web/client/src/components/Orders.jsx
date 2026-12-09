@@ -5,7 +5,7 @@ import { Card, Status, cx } from './ui';
 
 /* Zakazlar — botning ertalabki tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
-export const STAGE = { KONTROL: 'Kontrol', KROY: 'Kroy', GIPLAB: 'GIPLAB', SEH: 'Seh', UST: 'Ustanovka' };
+export const STAGE = { KONTROL: 'Kontrol', KROY: 'Kroy', RASPIL: 'Raspil', SEH: 'Seh', UST: 'Ustanovka' };
 const STATES = [
   { key: 'late', label: 'Kechikmoqda', color: 'var(--st-bad)', hint: "topshirish muddati o'tgan yoki bosqich rejadan chiqqan" },
   { key: 'stopped', label: 'Stopda', color: 'var(--st-warn)', hint: "Trello'da stop listida" },

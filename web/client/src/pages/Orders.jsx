@@ -5,7 +5,7 @@ import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } fr
 import DataTable from '../components/DataTable';
 import { OrderDialog, OrderState, Pipeline, STAGE } from '../components/Orders';
 
-const KEYS = ['KONTROL', 'KROY', 'GIPLAB', 'SEH', 'UST'];
+const KEYS = ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST'];
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const days = (n) => `${fmtNum(n)} kun`;
