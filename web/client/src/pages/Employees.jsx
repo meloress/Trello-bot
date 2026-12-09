@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BellOff, Check, Info, Link2Off, UserMinus, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, BellOff, Check, Info, Link2Off, Plus, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ROLE, api, ballTone, can, fmtBall, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
+import { DeptDialog } from './Settings';
 
 const select = 'rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none';
 const FIELD = ['worker', 'brigadier'];
@@ -337,6 +338,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
   const [error, setError] = useState(null); // { message, field }
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
+  const [newDept, setNewDept] = useState(false);
 
   useEffect(() => {
     ref.current?.showModal();
@@ -420,7 +422,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
   const heading = 'text-[13.5px] font-semibold text-ink';
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="add-title"
+    <dialog ref={ref} onClose={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="add-title"
       className="m-auto max-h-[calc(100dvh-32px)] w-[min(600px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
         <div>
@@ -488,10 +490,15 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
             </Field>
             <Field label={form.role === 'brigadier' ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}
               hint={form.role === 'worker' && !form.department_id ? "Bo'limsiz ishchi — Trello ishi hisoblanmaydi, Checklist va Vazifada ishlaydi" : undefined}>
-              <select name="department_id" value={form.department_id} onChange={on('department_id')} className={input('department_id')} disabled={!deps}>
-                <option value="">{deps ? (form.role === 'brigadier' ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
-                {deps2?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
-              </select>
+              <div className="flex items-start gap-2">
+                <select name="department_id" value={form.department_id} onChange={on('department_id')} className={input('department_id')} disabled={!deps}>
+                  <option value="">{deps ? (form.role === 'brigadier' ? "Bo'limni tanlang" : "Bo'limsiz") : 'Yuklanmoqda…'}</option>
+                  {deps2?.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.staff} xodim</option>)}
+                </select>
+                {can('settings.manage') && (
+                  <Button type="button" onClick={() => setNewDept(true)} className="mt-1.5 shrink-0 whitespace-nowrap py-2"><Plus size={14} aria-hidden /> Yangi bo'lim</Button>
+                )}
+              </div>
             </Field>
             {dep && form.role === 'worker' && dep.brigades.length > 1 && (
               <Field label="Brigada" hint="Bo'limda bir nechta brigada bor — qaysi biriga qo'shilishini tanlang">
@@ -595,6 +602,11 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
           </>
         )}
       </footer>
+      {newDept && (
+        <DeptDialog dept={null} onClose={() => setNewDept(false)} onSaved={(d) => {
+          api('/api/employees/departments').then((list) => { setDeps(list); if (d?.id && !d.is_hidden) set('department_id', String(d.id)); }).catch(() => {});
+        }} />
+      )}
     </dialog>
   );
 }

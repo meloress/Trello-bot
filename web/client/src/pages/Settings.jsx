@@ -27,7 +27,8 @@ const hoursText = (min, max) => (max === null || max === undefined ? `${min} soa
 const EMPTY_DEPT = { name: '', default_sla_hours: '', trello_list_id: '', trello_label: '', trello_start_list: '', telegram_chat_id: '',
   factory_name: '', silent_penalty: false, is_hidden: false };
 
-function DeptDialog({ dept, onClose, onSaved }) {
+/** Bo'lim qo'shish/o'zgartirish oynasi — Xodim qo'shish oynasidan ham ochiladi. onSaved(bo'lim) — saqlangan bo'lim. */
+export function DeptDialog({ dept, onClose, onSaved }) {
   const [f, setF] = useState(() => (dept ? Object.fromEntries(Object.keys(EMPTY_DEPT).map((k) => [k, dept[k] ?? EMPTY_DEPT[k]])) : EMPTY_DEPT));
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -45,8 +46,8 @@ function DeptDialog({ dept, onClose, onSaved }) {
     if (bad) return setError(bad);
     setBusy(true);
     try {
-      await api(dept ? `/api/settings/trello/departments/${dept.id}` : '/api/settings/trello/departments', { method: 'POST', body: JSON.stringify(f) });
-      onSaved();
+      const saved = await api(dept ? `/api/settings/trello/departments/${dept.id}` : '/api/settings/trello/departments', { method: 'POST', body: JSON.stringify(f) });
+      onSaved(saved);
       close();
     } catch (x) {
       setError({ msg: x.message });
