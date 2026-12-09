@@ -15,6 +15,7 @@ const { getMemberId, TrelloLookupError } = require('../trello');
 const { validate, conflicts, editFields, changeLog, DEPARTMENTS_SQL } = require('./employees');
 
 const audit = require('../audit');
+const { titleError, TITLES_SQL, setTitle } = require('../titles');
 
 const router = express.Router();
 
@@ -54,8 +55,10 @@ const bot = (method, path, body) => callBot('trello', method, path, body);
 
 const CURRENT_SQL = `
   SELECT e.id, e.full_name, e.phone_number, e.role, e.department_id, d.name AS department, d.module,
-         e.brigade_id, e.trello_username, e.is_active
-  FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = $1`;
+         e.brigade_id, e.trello_username, e.is_active, et.title_id, t.name AS title
+  FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+  LEFT JOIN web_employee_titles et ON et.employee_id = e.id LEFT JOIN web_titles t ON t.id = et.title_id
+  WHERE e.id = $1`;
 
 const id = (req) => (Number.isInteger(Number(req.params.id)) ? Number(req.params.id) : null);
 
@@ -83,7 +86,12 @@ router.post('/employees/:id', async (req, res) => {
     const checked = validate(req.body, departments);
     if (checked.error) return res.status(400).json(checked);
     const fields = editFields(cur, checked.value);
-    if (!Object.keys(fields).length) return res.status(400).json({ error: "Hech narsa o'zgarmagan" });
+    const titles = (await pool.query(TITLES_SQL)).rows;
+    const titleId = checked.value.titleId;
+    const badTitle = titleError(titleId, checked.value.role, titles);
+    if (badTitle) return res.status(400).json(badTitle);
+    const titleChanged = titleId !== (cur.title_id ?? null);
+    if (!Object.keys(fields).length && !titleChanged) return res.status(400).json({ error: "Hech narsa o'zgarmagan" });
 
     let trelloMemberId = null;
     if (fields.trello_username) {
@@ -97,11 +105,19 @@ router.post('/employees/:id', async (req, res) => {
     const conflict = await conflicts(pool, checked.value, trelloMemberId, cur.id);
     if (conflict) return res.status(409).json(conflict);
 
-    const r = await bot('POST', `/employees/${cur.id}`, fields);
-    if (r.status === 404 && fields.trello_username) return res.status(400).json({ error: 'Bunday Trello username topilmadi', field: 'trello_username' });
-    if (r.status >= 300) return res.status(r.status).json({ error: r.data.error || `Bot xatosi (${r.status})` });
-    await audit.log(req.user, 'employee.edit', cur.full_name, { employee_id: cur.id, changes: changeLog(cur, fields, departments) });
-    res.json({ ok: true, changed: Object.keys(fields) });
+    if (Object.keys(fields).length) {
+      const r = await bot('POST', `/employees/${cur.id}`, fields);
+      if (r.status === 404 && fields.trello_username) return res.status(400).json({ error: 'Bunday Trello username topilmadi', field: 'trello_username' });
+      if (r.status >= 300) return res.status(r.status).json({ error: r.data.error || `Bot xatosi (${r.status})` });
+    }
+    // Lavozim — faqat panelniki (botlar bilmaydi), shuning uchun bot muvaffaqiyatli saqlagandan keyin shu yerda yoziladi
+    const changes = changeLog(cur, fields, departments);
+    if (titleChanged) {
+      await setTitle(pool, cur.id, titleId);
+      changes.title = [cur.title || null, titles.find((t) => t.id === titleId)?.name || null];
+    }
+    await audit.log(req.user, 'employee.edit', cur.full_name, { employee_id: cur.id, changes });
+    res.json({ ok: true, changed: [...Object.keys(fields), ...(titleChanged ? ['title'] : [])] });
   } catch (err) {
     console.error('manage/update xatosi:', err);
     res.status(500).json({ error: 'Saqlashda xatolik' });

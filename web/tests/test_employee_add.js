@@ -5,7 +5,7 @@ const { validate, planBrigade, normalizePhone } = require('../src/routes/employe
 const deps = [{ id: 5, name: 'Kroychi' }, { id: 7, name: 'Raspil Muborak' }];
 const ok = (o) => validate({ full_name: 'Karimov  Aziz', phone_number: '+998 90 123-45-67', role: 'worker', department_id: 5, ...o }, deps);
 
-assert.deepStrictEqual(ok().value, { fullName: 'Karimov Aziz', phone: '+998901234567', role: 'worker', departmentId: 5, brigadeId: null, trello: '' });
+assert.deepStrictEqual(ok().value, { fullName: 'Karimov Aziz', phone: '+998901234567', role: 'worker', departmentId: 5, brigadeId: null, trello: '', titleId: null });
 assert.strictEqual(ok({ phone_number: '' }).field, 'phone_number');            // botda telefon majburiy — xodim shu raqam bilan kiradi
 assert.strictEqual(ok({ phone_number: '12345' }).field, 'phone_number');       // 9 raqamdan kam — ro'yxatdan o'tishda tanib bo'lmaydi
 // bazadagi hamma raqam bir xil ko'rinishda: +998XXXXXXXXX (qanday yozilsa ham)
@@ -40,7 +40,7 @@ const same = ok({ trello_username: 'aziz77' }).value;
 assert.deepStrictEqual(editFields(cur, same), {});                                            // format/registr farqi — o'zgarish emas
 assert.deepStrictEqual(editFields(cur, { ...same, departmentId: 7 }), { department_id: 7 });   // brigada berilmaydi — bot qayta bog'laydi
 assert.deepStrictEqual(editFields(cur, { ...same, brigadeId: 2 }), { brigade_id: 2 });
-assert.deepStrictEqual(editFields(cur, { ...same, trello: '' }), { trello_username: null });  // Trello'dan uzish
+assert.deepStrictEqual(editFields(cur, { ...same, trello: '', titleId: null }), { trello_username: null });  // Trello'dan uzish
 assert.deepStrictEqual(editFields(cur, { ...same, phone: '+998901234568', role: 'brigadier' }), { phone_number: '+998901234568', role: 'brigadier' });
 assert.strictEqual(ok({ full_name: 'Jasur' }).error, undefined);                             // botda ikki so'z qoidasi yo'q
 // Jurnal: eski -> yangi, bo'lim/brigada nomi bilan

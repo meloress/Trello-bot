@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Trophy, UserCheck, UserX } from 'lucide-react';
-import { ROLE, STAGE_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
@@ -129,7 +129,7 @@ function Inactive({ id, onDone }) {
           <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">{data.full_name}</h1>
           <p className="mt-1 flex items-center gap-1.5 text-[14px] text-soft">
             <UserX size={15} className="text-faint" aria-hidden />
-            Ishdan bo'shatilgan · {ROLE[data.role] || data.role}{data.department ? ` · ${data.department}` : ''}
+            Ishdan bo'shatilgan · {roleName(data, true)}{data.department ? ` · ${data.department}` : ''}
           </p>
           <p className="mt-1 text-[12.5px] text-faint">Bot unga xabar yubormaydi va Trello ishini hisoblamaydi. Ball tarixi saqlangan.</p>
           {err && <p className="mt-2 text-[13px] text-bad" role="alert">{err}</p>}
@@ -175,7 +175,7 @@ export default function EmployeeDetail({ period, param }) {
           <div className="min-w-0">
             <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-soft">
-              <span>{ROLE[e.role] || e.role}{e.department ? ` · ${e.department}` : ''}</span>
+              <span>{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}</span>
               {e.phone_number && <a href={`tel:${e.phone_number}`} className="inline-flex items-center gap-1 hover:text-ink"><Phone size={13} aria-hidden />{e.phone_number}</a>}
               {!e.has_trello && <Status tone="warn"><Link2Off size={13} aria-hidden /> Trello bog'lanmagan</Status>}
               {!e.has_telegram && <Status tone="warn"><BellOff size={13} aria-hidden /> Telegram ulanmagan</Status>}

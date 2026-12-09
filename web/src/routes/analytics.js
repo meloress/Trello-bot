@@ -50,8 +50,10 @@ function parseRange(query, now = new Date()) {
 const SINCE = `($1::date::timestamp AT TIME ZONE '${TZ}')`;
 const UNTIL = `(($2::date + 1)::timestamp AT TIME ZONE '${TZ}')`;
 
+// Lavozim (web_titles, 2026-12-09) — faqat ko'rsatish uchun; rol baribir e.role
+const TITLE_OF = '(SELECT t.name FROM web_employee_titles et JOIN web_titles t ON t.id = et.title_id WHERE et.employee_id = e.id)';
 const EMP_SCOPE = `
-  SELECT e.id, e.full_name, e.role, e.department_id, d.name AS department,
+  SELECT e.id, e.full_name, e.role, ${TITLE_OF} AS title, e.department_id, d.name AS department,
          e.trello_member_id IS NOT NULL AS has_trello, e.telegram_id IS NOT NULL AS has_telegram,
          e.phone_number, e.created_at AS joined_at
   FROM employees e LEFT JOIN departments d ON d.id = e.department_id
@@ -400,7 +402,7 @@ router.get(
       ).then((x) => x.rows),
       safe(VAZIFA_TASKS, range),
       // Checklist: shu xodimning o'zi (checklist_* jadvallari employees.id'ga bog'langan)
-      safe(`SELECT e.id, e.full_name, e.role, e.telegram_id IS NOT NULL AS has_telegram, e.is_active,
+      safe(`SELECT e.id, e.full_name, e.role, ${TITLE_OF} AS title, e.telegram_id IS NOT NULL AS has_telegram, e.is_active,
                    EXISTS (SELECT 1 FROM checklist_members m WHERE m.employee_id = e.id) AS started
             FROM employees e WHERE e.id = $1`, [id]),
       safe(`${CL_DAYS} AND cd.employee_id = $3`, [...range, id]),
@@ -625,7 +627,7 @@ async function packingData(range) {
             WHERE s.scanned_at >= ${SINCE} AND s.scanned_at < ${UNTIL}`, range),
       pool.query(
         `SELECT d.id, d.name, d.default_sla_hours, d.trello_start_list,
-                coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name, 'role', e.role,
+                coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name, 'role', e.role, 'title', ${TITLE_OF},
                             'has_telegram', e.telegram_id IS NOT NULL) ORDER BY e.full_name)
                           FROM employees e WHERE e.department_id = d.id AND e.is_active), '[]') AS staff
          FROM departments d WHERE d.module = 'fasad_sex' AND (d.trello_start_list IS NOT NULL OR d.name ILIKE '%upakovka%')

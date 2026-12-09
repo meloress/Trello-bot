@@ -92,6 +92,12 @@ const {
   assert.strictEqual(rightFor('DELETE', '/api/vazifa/tasks/12'), null);
   assert.strictEqual(rightFor('POST', '/api/vazifa/settings'), null);
   assert(can(rightsOf({ employee_role: 'admin' }), 'vazifa.manage'));
+  // Lavozimlar (2026-12-09): ro'yxat — xodim formasi yoki sozlamalar; qo'shish/o'chirish — settings.manage
+  assert.deepStrictEqual(rightFor('GET', '/api/employees/titles'), ['employee.add', 'employee.edit', 'settings.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/employees/titles'), ['settings.manage']);
+  assert.deepStrictEqual(rightFor('DELETE', '/api/employees/titles/3'), ['settings.manage']);
+  assert.strictEqual(rightFor('PUT', '/api/employees/titles/3'), null);
+  assert.deepStrictEqual(rightFor('POST', '/api/employees'), ['employee.add']);
   // Checklist bot (2026-12-09): savollar — checklist.manage; sozlama, rahbar, nazoratchi — settings.manage
   for (const [m, path] of [['GET', '/api/checklist/questions'], ['POST', '/api/checklist/questions'],
     ['PUT', '/api/checklist/questions/7'], ['DELETE', '/api/checklist/questions/7'], ['POST', '/api/checklist/questions/7/up']]) {

@@ -15,6 +15,7 @@ const pool = require('../config/db');
 const { getMemberId, boardMembers, TrelloLookupError } = require('../trello');
 
 const audit = require('../audit');
+const { checkTitle, titleError, TITLES_SQL, setTitle } = require('../titles');
 
 const router = express.Router();
 
@@ -34,6 +35,7 @@ function validate(body, departments) {
   const departmentId = body?.department_id ? Number(body.department_id) : null;
   const brigadeId = body?.brigade_id ? Number(body.brigade_id) : null;
   const trello = String(body?.trello_username || '').trim().replace(/^@/, '');
+  const titleId = body?.title_id ? Number(body.title_id) : null;
 
   if (!fullName) return { error: 'Ism-familiyani kiriting', field: 'full_name' };
   if (!phone) return { error: 'Telefon raqam kerak — xodim botga shu raqam orqali kiradi', field: 'phone_number' };
@@ -45,7 +47,7 @@ function validate(body, departments) {
   // O'zbek raqami bazada bitta ko'rinishda (+998XXXXXXXXX) — botlar oxirgi 9 raqam bo'yicha topadi, bu panel/hisobot uchun
   const d = phone.replace(/\D/g, '');
   const uz = d.length === 9 || (d.length === 12 && d.startsWith('998')) || (d.length === 10 && d.startsWith('8'));
-  return { value: { fullName, phone: uz ? `+998${d.slice(-9)}` : phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello } };
+  return { value: { fullName, phone: uz ? `+998${d.slice(-9)}` : phone, role, departmentId, brigadeId: role === 'worker' ? brigadeId : null, trello, titleId } };
 }
 
 /**
@@ -113,6 +115,45 @@ router.get('/trello-members', async (req, res) => {
   }
 });
 
+/* ---- Lavozimlar: ro'yxat (forma uchun), qo'shish va o'chirish (settings.manage) ---- */
+router.get('/titles', async (req, res) => {
+  try {
+    res.json((await pool.query(TITLES_SQL)).rows);
+  } catch (err) {
+    console.error('employees/titles xatosi:', err);
+    res.status(500).json({ error: "Lavozimlar ro'yxatini olishda xatolik" });
+  }
+});
+
+router.post('/titles', async (req, res) => {
+  try {
+    const checked = checkTitle(req.body, (await pool.query(TITLES_SQL)).rows);
+    if (checked.error) return res.status(400).json(checked);
+    const { name, role } = checked.value;
+    const { rows: [t] } = await pool.query('INSERT INTO web_titles (name, role) VALUES ($1, $2) RETURNING id, name, role', [name, role]);
+    await audit.log(req.user, 'settings.edit', name, { section: 'title.add', role });
+    res.status(201).json({ ...t, staff: 0 });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Bu lavozim allaqachon bor', field: 'name' });
+    console.error('employees/titles.add xatosi:', err);
+    res.status(500).json({ error: 'Saqlashda xatolik' });
+  }
+});
+
+// O'chirilsa xodimlar o'z rolida qoladi, faqat lavozim nomi yo'qoladi (CASCADE web_employee_titles'ni tozalaydi)
+router.delete('/titles/:id', async (req, res) => {
+  try {
+    const { rows: [t] } = await pool.query(`${TITLES_SQL.replace('ORDER BY t.name', 'WHERE t.id = $1')}`, [Number(req.params.id) || 0]);
+    if (!t) return res.status(404).json({ error: 'Lavozim topilmadi' });
+    await pool.query('DELETE FROM web_titles WHERE id = $1', [t.id]);
+    await audit.log(req.user, 'settings.edit', t.name, { section: 'title.delete', role: t.role, staff: t.staff });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('employees/titles.delete xatosi:', err);
+    res.status(500).json({ error: "O'chirishda xatolik" });
+  }
+});
+
 router.post('/', async (req, res) => {
   const departments = (await pool.query(DEPARTMENTS_SQL).catch(() => ({ rows: [] }))).rows;
   const checked = validate(req.body, departments);
@@ -121,6 +162,9 @@ router.post('/', async (req, res) => {
     return;
   }
   const v = checked.value;
+  const titles = v.titleId === null ? [] : (await pool.query(TITLES_SQL)).rows;
+  const badTitle = titleError(v.titleId, v.role, titles);
+  if (badTitle) return res.status(400).json(badTitle);
 
   let trelloMemberId = null;
   if (v.trello) {
@@ -146,9 +190,11 @@ router.post('/', async (req, res) => {
       res.status(409).json(result);
       return;
     }
+    if (v.titleId !== null) await setTitle(client, result.id, v.titleId);
     await client.query('COMMIT');
     const department = departments.find((d) => d.id === v.departmentId)?.name || null;
-    await audit.log(req.user, 'employee.add', v.fullName, { employee_id: result.id, role: v.role, department });
+    const title = titles.find((t) => t.id === v.titleId)?.name;
+    await audit.log(req.user, 'employee.add', v.fullName, { employee_id: result.id, role: v.role, department, title });
     res.status(201).json(result);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});

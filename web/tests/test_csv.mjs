@@ -64,8 +64,8 @@ assert.deepStrictEqual(L('login', { ip: '1.2.3.4', ua: 'Mozilla/5.0 (Windows NT 
 assert.deepStrictEqual(L('login', {}), []); // eski yozuv
 assert.deepStrictEqual(L('login', { ip: '::ffff:84.54.70.12', ua: 'curl/8' }), ['IP 84.54.70.12']);
 assert.deepStrictEqual(L('employee.edit', { employee_id: 3, changes: { phone_number: ['+998901112233', '+998911112233'], role: ['worker', 'brigadier'], trello_username: ['aziz', null] } }),
-  ['Telefon: +998901112233 → +998911112233', 'Lavozim: Ishchi → Brigadir', "Trello: aziz → yo'q"]);
-assert.deepStrictEqual(L('employee.edit', { department_id: 5, role: 'worker' }), ["Bo'lim: → Kroychi", 'Lavozim: → Ishchi']); // eski yozuv: faqat yangi qiymat
+  ['Telefon: +998901112233 → +998911112233', 'Rol: Ishchi → Brigadir', "Trello: aziz → yo'q"]);
+assert.deepStrictEqual(L('employee.edit', { department_id: 5, role: 'worker' }), ["Bo'lim: → Kroychi", 'Rol: → Ishchi']); // eski yozuv: faqat yangi qiymat
 assert.deepStrictEqual(L('employee.add', { role: 'worker', department_id: 5 }), ['Ishchi', 'Kroychi']);
 assert.deepStrictEqual(L('employee.add', { employee_id: 9, role: 'worker', department: null }), ['Ishchi']);
 assert.deepStrictEqual(L('user.edit', { user_id: 2, before: { pages: ['checklist', 'tasks'], actions: [] }, pages: ['tasks', 'packing'], actions: ['penalty.cancel'] }),
@@ -107,6 +107,11 @@ assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'viewer',
   ["Kuzatadigan xodimlar: +Ali, −Vali, −Soli"]);
 assert.deepStrictEqual(L('settings.edit', { bot: 'checklist', section: 'settings', changes: { start_time: ['19:00', '18:30'], points: [[0.2, 0.5], [0.2, 0.5, 1]] } }),
   ['Savol yuborish vaqti: 19:00 → 18:30', 'Ball variantlari: 0.2, 0.5 → 0.2, 0.5, 1']);
+// Lavozimlar (2026-12-09)
+assert.deepStrictEqual(L('employee.add', { role: 'worker', department: 'Kroychi', title: 'Haydovchi' }), ['Haydovchi (Ishchi kabi)', 'Kroychi']);
+assert.deepStrictEqual(L('employee.edit', { changes: { title: [null, 'Haydovchi'] } }), ["Lavozim: yo'q → Haydovchi"]);
+assert.deepStrictEqual(L('settings.edit', { section: 'title.add', role: 'worker' }), ['Yangi lavozim — Ishchi kabi ishlaydi']);
+assert.deepStrictEqual(L('settings.edit', { section: 'title.delete', role: 'worker', staff: 2 }), ["Lavozim o'chirildi (2 xodim o'z rolida qoldi)"]);
 assert.deepStrictEqual(L('user.create', { full: true }), ['Hamma narsa ochiq (admin yoki rahbar)']);
 assert.deepStrictEqual(L('penalty.cancel', { bot: 'vazifa', id: 4 }), ['Vazifa boti']);
 assert.deepStrictEqual(L('user.disable', { user_id: 2, is_active: false }), []);

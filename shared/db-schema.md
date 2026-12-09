@@ -637,3 +637,16 @@ a'zoligini bildiruvchi ustun yo'q edi (faqat `brigades.brigadier_id` orqali kim
 brigadir ekani bilinardi). Endi `employees.brigade_id` qo'shildi — shu orqali
 `notification_service.py` xodimning brigadirini (`employee.brigade.brigadier`)
 avtomatik topib, unga ham xabar yubora oladi.
+
+### web_titles / web_employee_titles — Lavozimlar (`d2a8f4c6b913`, 2026-12-09)
+
+Web panelda qo'shiladigan lavozim nomlari ("Haydovchi", "Buxgalter"). Har biri 6 ta roldan biri kabi ishlaydi:
+xodimning `employees.role` ustuni o'sha rol bo'ladi, shuning uchun botlar bu jadvallarni o'qimaydi (modeli yo'q,
+`env.py` `web_` prefiksini yashiradi). Faqat `web/` yozadi (`web/src/titles.js`).
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `web_titles.name` | varchar(60) | unique `lower(name)` |
+| `web_titles.role` | varchar(20) | qaysi rol kabi ishlaydi (worker/brigadier/seller/observer/supervisor/admin) |
+| `web_employee_titles.employee_id` | int PK → employees (CASCADE) | xodimning bitta lavozimi |
+| `web_employee_titles.title_id` | int → web_titles (CASCADE) | lavozim o'chsa xodim o'z rolida qoladi |

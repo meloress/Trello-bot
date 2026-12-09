@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellOff, Clock, Link2Off, UserX, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ROLE, STAGE_STATUS, ballTone, fmtBall, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { STAGE_STATUS, roleName, ballTone, fmtBall, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Card, Delta, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { Pipeline } from '../components/Orders';
@@ -97,7 +97,7 @@ function DeptDialog({ d, staff, open, onClose }) {
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5 text-[14px] font-medium text-ink">{e.full_name}<Links r={e} /></span>
                     <span className="block text-[12.5px] text-soft">
-                      {ROLE[e.role] || e.role} · checklist {fmtPct(e.checklist_pct)}
+                      {roleName(e)} · checklist {fmtPct(e.checklist_pct)}
                       {e.order_stages && (e.order_stages.done || e.order_stages.now) ? ` · zakaz bosqichlari ${fmtPct(e.order_stages.on_time_pct)} rejada` : ''}
                       {e.open_now ? ` · ${e.open_now} ochiq ish` : ''}
                     </span>

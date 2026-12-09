@@ -6,6 +6,7 @@ import { Field, Note } from './Employees';
 import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
 import { VazifaSettingsTab } from './VazifaManage';
 import { ChecklistSettingsTab } from './ChecklistManage';
+import { TitlesTab } from './Titles';
 
 /**
  * Sozlamalar (2026-12-09): Trello bot Mini App'idagi "Sozlamalar" ekranining hammasi — bo'limlar, jarima jadvali,
@@ -15,6 +16,7 @@ import { ChecklistSettingsTab } from './ChecklistManage';
 
 const TABS = [
   { id: 'departments', label: "Bo'limlar" },
+  { id: 'titles', label: 'Lavozimlar' },
   { id: 'rules', label: 'Jarima jadvali' },
   { id: 'bot', label: 'Trello bot' },
   { id: 'reminders', label: 'Eslatmalar' },
@@ -401,7 +403,8 @@ export default function Settings() {
   const pick = (id) => { setTab(id); sessionStorage.setItem('settingsTab', id); };
   let body;
   if (tab === 'vazifa') body = <VazifaSettingsTab />;
-  else if (tab === 'checklist') body = <ChecklistSettingsTab />; // o'z yuklanishi bor — Trello bot javob bermasa ham ochiladi
+  else if (tab === 'checklist') body = <ChecklistSettingsTab />;
+  else if (tab === 'titles') body = <TitlesTab />; // o'z yuklanishi bor — Trello bot javob bermasa ham ochiladi
   else if (error) body = <ErrorBox error={error} onRetry={reload} />;
   else if (!data) body = <Loading />;
   else if (tab === 'departments') body = <DepartmentsTab rows={data.departments} reload={reload} />;

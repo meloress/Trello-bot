@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Info, Link2Off, Plus, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ROLE, api, ballTone, can, fmtBall, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, qs, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
+import { TitleDialog } from './Titles';
 
 const select = 'rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none';
 const FIELD = ['worker', 'brigadier'];
@@ -47,13 +48,13 @@ export function Links({ r }) {
 
 const COLUMNS = [
   {
-    key: 'full_name', label: 'Xodim', sort: (r) => r.full_name, csv: (r) => `${r.full_name} (${ROLE[r.role] || r.role})`,
+    key: 'full_name', label: 'Xodim', sort: (r) => r.full_name, csv: (r) => `${r.full_name} (${roleName(r)})`,
     render: (r) => (
       <div className="flex min-w-[190px] items-center gap-2.5">
         <Avatar name={r.full_name} />
         <div>
           <p className="flex items-center gap-1.5 font-medium text-ink">{r.full_name}<Links r={r} /></p>
-          <p className="text-[12.5px] text-soft">{ROLE[r.role] || r.role}</p>
+          <p className="text-[12.5px] text-soft">{roleName(r)}</p>
         </div>
       </div>
     ),
@@ -293,7 +294,7 @@ export default function Employees({ period }) {
 
 /* ---------- Xodim qo'shish ---------- */
 
-const ROLE_HINT = {
+export const ROLE_HINT = {
   worker: "Trello kartasiga qo'shilganda ish vaqti va ball hisoblanadi",
   brigadier: "Bo'lim brigadasini boshqaradi, ishchilari unga ulanadi",
   seller: "Kartaga sotuvchi sifatida qo'shilsa xabar oladi",
@@ -301,8 +302,8 @@ const ROLE_HINT = {
   supervisor: "Bo'lim nazoratchisi: kechikish va to'xtashlar haqida xabar oladi",
   admin: "Botdagi barcha sozlamalarga ruxsat",
 };
-const ROLE_ORDER = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
-const EMPTY = { full_name: '', phone_number: '', role: 'worker', department_id: '', brigade_id: '', trello_username: '' };
+export const ROLE_ORDER = ['worker', 'brigadier', 'seller', 'observer', 'supervisor', 'admin'];
+const EMPTY = { full_name: '', phone_number: '', role: 'worker', department_id: '', brigade_id: '', trello_username: '', title_id: '' };
 const words = (s) => (s || '').toLowerCase().split(/[^a-zа-яёʻ'’]+/i).filter((w) => w.length >= 4);
 
 export function Field({ label, error, hint, children }) {
@@ -339,6 +340,9 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
   const [newDept, setNewDept] = useState(false);
+  const [newTitle, setNewTitle] = useState(false);
+  const [titles, setTitles] = useState([]);
+  const loadTitles = () => api('/api/employees/titles').then(setTitles).catch(() => setTitles([]));
 
   useEffect(() => {
     ref.current?.showModal();
@@ -346,11 +350,12 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
       api(`/api/manage/employees/${editId}`).then((c) => {
         setCur(c);
         setForm({ full_name: c.full_name, phone_number: c.phone_number || '', role: c.role, department_id: c.department_id ? String(c.department_id) : '',
-          brigade_id: c.brigade_id ? String(c.brigade_id) : '', trello_username: c.trello_username || '' });
+          brigade_id: c.brigade_id ? String(c.brigade_id) : '', trello_username: c.trello_username || '', title_id: c.title_id ? String(c.title_id) : '' });
       }).catch((e) => setError({ message: e.message }));
     }
     api('/api/employees/departments').then(setDeps).catch((e) => setError({ message: e.message }));
     api('/api/employees/trello-members').then(setTrello).catch(() => setTrello({ members: null, reason: "Trello ro'yxati olinmadi — username'ni qo'lda yozing" }));
+    loadTitles();
   }, []);
 
   // yashirin bo'limdagi xodim: o'z bo'limi ro'yxatda qolsin
@@ -359,7 +364,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
   const dep = deps2?.find((d) => String(d.id) === String(form.department_id)) || null;
   const field = FIELD.includes(form.role);
   const set = (k, v) => {
-    setForm((f) => ({ ...f, [k]: v, ...(k === 'department_id' || k === 'role' ? { brigade_id: '' } : {}) }));
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'department_id' || k === 'role' ? { brigade_id: '' } : {}), ...(k === 'role' ? { title_id: '' } : {}) }));
     if (error?.field === k) setError(null);
   };
   const on = (k) => (e) => set(k, e.target.value);
@@ -387,7 +392,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
         return;
       }
       const res = await api('/api/employees', { method: 'POST', body: JSON.stringify(form) });
-      setSaved({ ...res, phone: form.phone_number, role: form.role, trello: form.trello_username });
+      setSaved({ ...res, phone: form.phone_number, role: form.role, trello: form.trello_username, title: titles.find((t) => String(t.id) === form.title_id)?.name });
       onSaved();
     } catch (x) {
       setError({ message: x.message, field: x.field });
@@ -412,6 +417,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
   const again = () => {
     setForm(EMPTY);
     setSaved(null);
+    loadTitles();
     api('/api/employees/departments').then(setDeps).catch(() => {});
     api('/api/employees/trello-members').then(setTrello).catch(() => {});
   };
@@ -441,7 +447,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
             <div>
               <p className="text-[15px] font-semibold">{saved.full_name} qo'shildi</p>
               <p className="text-[13px] text-soft">
-                {ROLE[saved.role]}
+                {roleName(saved, true)}
                 {saved.brigade && <> · {saved.brigade_created ? 'yangi brigada' : 'brigada'}: {saved.brigade}</>}
                 {saved.workers_linked > 0 && <> · {saved.workers_linked} ta ishchi brigadaga ulandi</>}
               </p>
@@ -478,14 +484,32 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
             <Field label="Rol" error={err('role')}>
               <div role="radiogroup" aria-label="Rol" className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {ROLE_ORDER.map((r) => (
-                  <button key={r} type="button" role="radio" aria-checked={form.role === r} name={r === form.role ? 'role' : undefined}
+                  <button key={r} type="button" role="radio" aria-checked={form.role === r && !form.title_id} name={r === form.role ? 'role' : undefined}
                     onClick={() => set('role', r)}
                     className={cx('flex flex-col justify-start rounded-lg border px-3 py-2 text-left transition-colors',
-                      form.role === r ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40')}>
+                      form.role === r && !form.title_id ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40')}>
                     <span className="block text-[13.5px] font-medium">{ROLE[r]}</span>
                     <span className="mt-0.5 block text-[11.5px] leading-snug text-faint">{ROLE_HINT[r]}</span>
                   </button>
                 ))}
+                {titles.map((t) => {
+                  const on = form.title_id === String(t.id);
+                  return (
+                    <button key={`t${t.id}`} type="button" role="radio" aria-checked={on}
+                      onClick={() => { setForm((f) => ({ ...f, role: t.role, title_id: String(t.id), ...(f.role !== t.role ? { brigade_id: '' } : {}) })); if (error?.field === 'role') setError(null); }}
+                      className={cx('flex flex-col justify-start rounded-lg border px-3 py-2 text-left transition-colors',
+                        on ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40')}>
+                      <span className="block text-[13.5px] font-medium">{t.name}</span>
+                      <span className="mt-0.5 block text-[11.5px] leading-snug text-faint">{ROLE[t.role]} kabi ishlaydi</span>
+                    </button>
+                  );
+                })}
+                {can('settings.manage') && (
+                  <button type="button" onClick={() => setNewTitle(true)}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-line px-3 py-2 text-[13px] font-medium text-soft hover:border-brand/50 hover:text-ink">
+                    <Plus size={14} aria-hidden /> Lavozim qo'shish
+                  </button>
+                )}
               </div>
             </Field>
             <Field label={form.role === 'brigadier' ? "Bo'lim" : "Bo'lim (ixtiyoriy)"} error={err('department_id')}
@@ -602,6 +626,12 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
           </>
         )}
       </footer>
+      {newTitle && (
+        <TitleDialog onClose={() => setNewTitle(false)} onSaved={(t) => {
+          loadTitles();
+          setForm((f) => ({ ...f, role: t.role, title_id: String(t.id), ...(f.role !== t.role ? { brigade_id: '' } : {}) }));
+        }} />
+      )}
       {newDept && (
         <DeptDialog dept={null} onClose={() => setNewDept(false)} onSaved={(d) => {
           api('/api/employees/departments').then((list) => { setDeps(list); if (d?.id && !d.is_hidden) set('department_id', String(d.id)); }).catch(() => {});

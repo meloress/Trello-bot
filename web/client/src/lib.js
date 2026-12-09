@@ -138,6 +138,9 @@ export const ROLE = {
   admin: 'Admin', supervisor: 'Rahbar', observer: 'Kuzatuvchi',
   brigadier: 'Brigadir', worker: 'Ishchi', seller: 'Sotuvchi',
 };
+/** Lavozim bo'lsa — lavozim nomi ("Haydovchi"), aks holda rol. full: "Haydovchi (Ishchi kabi)". */
+export const roleName = (x, full = false) => (x?.title ? (full ? `${x.title} (${ROLE[x.role] || x.role} kabi)` : x.title) : ROLE[x?.role] || x?.role || '');
+
 export const VAZIFA_STATUS = {
   sent: 'Yuborildi', accepted: 'Bajarilmoqda', refused: 'Rad etildi', review: 'Tekshiruvda',
   done: 'Yopildi', cancelled: 'Bekor qilindi',
@@ -301,7 +304,7 @@ export const ACTION_SHORT = {
   'penalty.cancel': 'Jarimani bekor qiladi',
   'users.manage': 'Login ochadi',
 };
-const FIELD = { full_name: 'Ism', phone_number: 'Telefon', role: 'Lavozim', department: "Bo'lim", department_id: "Bo'lim",
+const FIELD = { full_name: 'Ism', phone_number: 'Telefon', role: 'Rol', title: 'Lavozim', department: "Bo'lim", department_id: "Bo'lim",
   brigade: 'Brigada', brigade_id: 'Brigada', trello_username: 'Trello' };
 const BOTS = { vazifa: 'Vazifa boti', checklist: 'Checklist boti', trello: 'Trello bot' };
 
@@ -337,7 +340,7 @@ export function auditLines({ action, details }, ctx) {
       return parts.length ? [parts.join(' · ')] : [];
     }
     case 'employee.add':
-      return [d.role && val('role', d.role), d.department || (d.department_id && ctx.departments[d.department_id])].filter(Boolean);
+      return [d.title ? `${d.title} (${val('role', d.role)} kabi)` : d.role && val('role', d.role), d.department || (d.department_id && ctx.departments[d.department_id])].filter(Boolean);
     case 'employee.edit':
       if (d.changes) return Object.entries(d.changes).map(([k, [a, b]]) => `${FIELD[k] || k}: ${val(k, a)} → ${val(k, b)}`);
       return Object.entries(d).filter(([k]) => FIELD[k]).map(([k, v]) => `${FIELD[k]}: → ${val(k, v)}`);
@@ -384,6 +387,8 @@ export function auditLines({ action, details }, ctx) {
         d.readers && `Javobni ko'radi: ${d.readers}`, d.start && `${d.start} dan har kuni`].filter(Boolean);
     }
     case 'settings.edit': {
+      if (d.section === 'title.add') return [`Yangi lavozim — ${val('role', d.role)} kabi ishlaydi`];
+      if (d.section === 'title.delete') return [`Lavozim o'chirildi${d.staff ? ` (${d.staff} xodim o'z rolida qoldi)` : ''}`];
       if (d.section === 'leader') return [d.on ? 'Checklist rahbari qilindi' : 'Checklist rahbarligidan olindi'];
       if (d.section === 'viewer') return diff('Kuzatadigan xodimlar', d.removed || [], d.added || [], (x) => x);
       if (d.section === 'department.delete') return ["Bo'lim o'chirildi"];
