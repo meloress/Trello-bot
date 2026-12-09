@@ -8,8 +8,12 @@ import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
-const title = (o) => one(o.card_name) || `Zakaz ${o.order_number}`;
-const code = (p) => `${String(p.block).padStart(2, '0')}-${String(p.position).padStart(2, '0')}`;
+const title = (o) => {
+  const t = one(o.card_name) || `Zakaz ${o.order_number}`;
+  return o.kind === 'fasad' && !/fasad/i.test(t) ? `Fasad · ${t}` : t; // korpus va fasad bir raqamda — ajralib tursin
+};
+// block 0 — kodsiz ro'yxat detali (fasad): QR yo'q, tartib raqami (bot: packing_service.code_text)
+const code = (p) => (p.block === 0 ? `№${p.position}` : `${String(p.block).padStart(2, '0')}-${String(p.position).padStart(2, '0')}`);
 const dims = (p) => [p.length, p.width, p.thickness].filter((x) => x).map(fmtNum).join(' × ');
 
 function Due({ o }) {
@@ -141,7 +145,7 @@ export default function Packing({ period }) {
 
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
-      <PageHeader title="Korpus upakovka" sub="QR skaner bilan qadoqlash: raspildan chiqqan zakazning har bir detali belgilanadi, oxirgisi bilan zakaz yopiladi" />
+      <PageHeader title="Upakovka" sub="Korpus va fasad: zakazning har bir detali QR yoki qo'lda belgilanadi, oxirgisi belgilanganda zakaz yopiladi" />
       <Setup dept={data.dept} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -153,7 +157,7 @@ export default function Packing({ period }) {
           sub={t.packed ? `${fmtPct(t.on_time_pct)} o'z vaqtida · o'rtacha ${fmtHours(t.avg_hours)}da` : "bu davrda yakunlangan zakaz yo'q"}
           tone={t.on_time_pct !== null && t.on_time_pct < 70 ? 'bad' : null} />
         <Metric label="Belgilangan detallar" value={fmtNum(t.pieces)}
-          sub={t.pieces ? `${t.manual} tasi qo'lda (${fmtPct(t.manual_pct)}) — QR o'qilmagan yoki yorliq yo'q` : 'davrda skanerlanmagan'} />
+          sub={t.pieces ? `${t.manual} tasi qo'lda (${fmtPct(t.manual_pct)}) — QR'siz, ro'yxatdan bosib` : 'davrda belgilanmagan'} />
       </div>
 
       <Card title={`Navbat (${data.open.length})`} hint="Muddatdan o'tgani tepada. Bosing — qaysi detal hali belgilanmagani va kim belgilagani" pad={false}>
@@ -220,7 +224,7 @@ export default function Packing({ period }) {
       <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-faint">
         <ScanLine size={14} className="mt-0.5 shrink-0" aria-hidden />
         Muddat — bo'lim rejasi raspildan chiqqan paytdan (Trello'da stop ro'yxatida turgan vaqt qo'shiladi). Oxirgi detal belgilanganda zakaz yopiladi
-        va bot belgilagan xodimlarga ballni shu muddat bo'yicha yozadi. "Qo'lda" — QR o'qilmay, qidiruv orqali belgilangan detal.
+        va bot belgilagan xodimlarga ballni shu muddat bo'yicha yozadi. "Qo'lda" — QR'siz, ro'yxatdan bosib belgilangan detal.
       </p>
       <OrderDialog order={picked} onClose={() => setPicked(null)} />
     </div>

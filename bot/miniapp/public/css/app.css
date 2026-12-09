@@ -351,7 +351,7 @@ body {
 .lang-pill { flex: 1; font: inherit; font-size: 13.5px; font-weight: 600; padding: 10px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
 .lang-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
-/* Korpus upakovka: detal qatori (kod, nom, o'lcham, belgilangan/jami) */
+/* Upakovka (korpus/fasad): detal qatori (kod, nom, o'lcham, belgilangan/jami) */
 .pk-row { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .pk-row .grow { flex: 1; min-width: 0; }
 .pk-name { margin: 0; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
@@ -360,6 +360,12 @@ body {
 .pk-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; white-space: nowrap; }
 .pk-row .btn { width: auto; padding: 8px 10px; font-size: 12.5px; flex: 0 0 auto; }
 .pk-done { opacity: .55; }
+/* Qo'lda rejim: butun qator — tugma (bosilsa bir dona belgilanadi), o'lcham kattaroq — solishtirish uchun */
+button.pk-row { width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+button.pk-row:active { background: var(--accent-soft); border-color: var(--accent); }
+button.pk-row:disabled { opacity: .6; }
+.pk-tap .pk-count { color: var(--accent-strong); }
+.pk-dims { font-size: 14.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .pk-done .pk-count { color: var(--positive); }
 
 /* Fasad qayerda (3-modul): guruhdagi muddati o'tganlar soni */

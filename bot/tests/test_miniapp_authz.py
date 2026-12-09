@@ -289,24 +289,37 @@ async def test_observer_read_only():
 
 async def test_packing_gate():
     """Upakovka (`/packing`): boshqa bo'lim ishchisi kira olmaydi; kuzatuvchi faqat
-    o'qiydi; upakovka bo'limi xodimi middleware'dan o'tadi (handlerga yetadi)."""
+    o'qiydi; upakovka bo'limi xodimi middleware'dan o'tadi (handlerga yetadi);
+    fasad bo'limi xodimi korpus zakaziga tegmaydi (2026-12-09)."""
+    from types import SimpleNamespace
+
     from miniapp.api import packing
     from miniapp.server import create_app
 
-    original = packing.is_packing_staff
+    original = packing.packing_department, packing.packing_service.order_kind
+    departments = {82: SimpleNamespace(name="Korpus upakovka", trello_start_list="raspilda tayyor"),
+                   83: SimpleNamespace(name="Fasad seh", trello_start_list="malyarka")}
 
-    async def fake_staff(employee):
-        return employee.department_id == 82
+    async def fake_department(employee):
+        return departments.get(employee.department_id)
 
-    packing.is_packing_staff = fake_staff
+    async def fake_kind(order_id):
+        return {1: "korpus", 2: "fasad"}.get(order_id)
+
+    packing.packing_department, packing.packing_service.order_kind = fake_department, fake_kind
     try:
         for employee, checks in [
             (_emp(Role.WORKER, department_id=3, telegram_id=901), [("GET", "/packing/orders", 403)]),
             (_emp(Role.OBSERVER, None, telegram_id=902), [("POST", "/packing/orders/1/scan", 403),
                                                           ("DELETE", "/packing/scans/1", 403),
-                                                          ("GET", "/packing/orders?state=bad", 400)]),
+                                                          ("GET", "/packing/orders?state=bad", 400),
+                                                          ("GET", "/packing/orders?kind=bad", 400)]),
             (_emp(Role.WORKER, department_id=82, telegram_id=903), [("GET", "/packing/orders?state=bad", 400),
-                                                                    ("POST", "/packing/orders/x/scan", 400)]),
+                                                                    ("POST", "/packing/orders/x/scan", 400),
+                                                                    ("POST", "/packing/orders/2/scan", 404),
+                                                                    ("POST", "/packing/orders/2/parts/5/mark", 404)]),
+            (_emp(Role.WORKER, department_id=83, telegram_id=905), [("POST", "/packing/orders/1/scan", 404),
+                                                                    ("POST", "/packing/orders/1/parts/5/mark", 404)]),
             (_emp(Role.SELLER, None, telegram_id=904), [("GET", "/packing/orders", 403)]),
         ]:
             restore = _install_fake_auth_db(employee)
@@ -315,15 +328,17 @@ async def test_packing_gate():
                 async with aiohttp.ClientSession() as http:
                     signed = {"X-Telegram-Init-Data": _sign_init_data(employee.telegram_id), "X-Module": "fasad_sex"}
                     for method, path, expected in checks:
+                        body = {"code": "AA2239_07.005"} if path.endswith("/scan") and "/x/" not in path else {}
                         async with http.request(method, f"http://127.0.0.1:{port}/api/miniapp{path}",
-                                                headers=signed, json={}) as r:
+                                                headers=signed, json=body) as r:
                             assert r.status == expected, (employee.role, method, path, r.status)
             finally:
                 await runner.cleanup()
                 restore()
-        print("  7-qatlam: upakovka — begona ishchi/sotuvchi 403, kuzatuvchi faqat o'qiydi OK")
+        print("  7-qatlam: upakovka — begona ishchi/sotuvchi 403, kuzatuvchi faqat o'qiydi, "
+              "korpus/fasad bir-biriga tegmaydi OK")
     finally:
-        packing.is_packing_staff = original
+        packing.packing_department, packing.packing_service.order_kind = original
 
 
 async def test_fasad_gate():

@@ -1,8 +1,11 @@
-"""Mini App: Korpus upakovka (2026-12-02, `services/packing_service.py`).
+"""Mini App: upakovka — korpus va fasad (2026-12-02, `services/packing_service.py`).
 
 Kim kiradi: upakovka bo'limi xodimi (bo'limida `trello_start_list` bor), admin,
 rahbar, kuzatuvchi. Kuzatuvchi faqat ko'radi. Belgini bekor qilish — o'zi
-qo'ygan bo'lsa yoki admin/rahbar (servis ham tekshiradi)."""
+qo'ygan bo'lsa yoki admin/rahbar (servis ham tekshiradi).
+Bo'lim xodimi faqat o'z bo'limi turidagi zakazni ko'radi va belgilaydi
+(2026-12-09: "Fasad seh" xodimi — fasad, "Korpus upakovka" — korpus);
+admin/rahbar/kuzatuvchi — hammasini (`request["packing_kind"] = None`)."""
 
 from aiohttp import web
 
@@ -19,12 +22,17 @@ MANAGER_ROLES = (Role.ADMIN, Role.SUPERVISOR, Role.OBSERVER)
 UNDO_ROLES = (Role.ADMIN, Role.SUPERVISOR)
 
 
-async def is_packing_staff(employee) -> bool:
+async def packing_department(employee):
+    """Xodimning bo'limi upakovka bo'limi bo'lsa (start-listi bor) — o'sha bo'lim, aks holda None."""
     if employee.department_id is None:
-        return False
+        return None
     async with async_session() as session:
         department = await DepartmentRepository(session).get_by_id(employee.department_id)
-    return department is not None and bool(department.trello_start_list)
+    return department if department is not None and department.trello_start_list else None
+
+
+async def is_packing_staff(employee) -> bool:
+    return await packing_department(employee) is not None
 
 
 @web.middleware
@@ -32,8 +40,12 @@ async def packing_access_middleware(request: web.Request, handler):
     employee = request.get("employee")
     if employee is None or current_module(request) == MEBEL:
         return err("forbidden", 403)
-    if employee.role not in MANAGER_ROLES and not await is_packing_staff(employee):
-        return err("forbidden", 403)
+    request["packing_kind"] = None
+    if employee.role not in MANAGER_ROLES:
+        department = await packing_department(employee)
+        if department is None:
+            return err("forbidden", 403)
+        request["packing_kind"] = packing_service.department_kind(department)
     if employee.role == Role.OBSERVER and request.method not in ("GET", "HEAD", "OPTIONS"):
         return err("forbidden", 403)
     return await handler(request)
@@ -51,19 +63,28 @@ def _int(value) -> int | None:
         return None
 
 
+async def _other_kind(request: web.Request, order_id: int) -> bool:
+    """Bo'lim xodimi boshqa turdagi zakazga tegmaydi (masalan korpuschi fasadga)."""
+    kind = request["packing_kind"]
+    return kind is not None and await packing_service.order_kind(order_id) not in (kind, None)
+
+
 @routes.get("/orders")
 async def list_orders(request: web.Request) -> web.Response:
     state = request.query.get("state", "open")
     if state not in ("open", "packed"):
         return err("invalid_state")
-    return web.json_response(await packing_service.list_orders(state))
+    kind = request["packing_kind"] or request.query.get("kind") or None
+    if kind is not None and kind not in packing_service.KINDS:
+        return err("invalid_kind")
+    return web.json_response(await packing_service.list_orders(state, kind))
 
 
 @routes.get("/orders/{order_id}")
 async def order_detail(request: web.Request) -> web.Response:
     order_id = _int(request.match_info["order_id"])
     data = await packing_service.order_detail(order_id) if order_id is not None else None
-    if data is None:
+    if data is None or (request["packing_kind"] not in (None, data["kind"])):
         return err("not_found", 404)
     employee = request["employee"]
     for scan in data["scans"]:
@@ -83,6 +104,8 @@ async def scan(request: web.Request) -> web.Response:
     code = str((body or {}).get("code") or "")[:200]
     if order_id is None or not code:
         return err("invalid_body")
+    if await _other_kind(request, order_id):
+        return err("not_found", 404)
     res = await packing_service.scan(request.config_dict["bot"], order_id, request["employee"].id, code)
     if res.result == "not_found":
         return err("not_found", 404)
@@ -92,7 +115,7 @@ async def scan(request: web.Request) -> web.Response:
 @routes.post("/orders/{order_id}/parts/{part_id}/mark")
 async def mark(request: web.Request) -> web.Response:
     order_id, part_id = _int(request.match_info["order_id"]), _int(request.match_info["part_id"])
-    if order_id is None or part_id is None:
+    if order_id is None or part_id is None or await _other_kind(request, order_id):
         return err("not_found", 404)
     res = await packing_service.mark(request.config_dict["bot"], order_id, part_id, request["employee"].id)
     if res.result == "not_found":

@@ -520,7 +520,7 @@ bir nechta karta: bir raqamli FASAD+korpus yoki polniy uyning hamma zakazlari.
 | signature | TEXT NULL | oxirgi yuborilgan holat (o'zgarmasa qayta yuborilmaydi) |
 | finished_at | TIMESTAMPTZ NULL | zakaz skladga chiqdi/arxivlandi; topicning hamma kartasi tugasa topic yopiladi |
 
-### packing_orders / packing_parts / packing_scans — Korpus upakovka (`a8c4e2f7d913`, 2026-12-02)
+### packing_orders / packing_parts / packing_scans — Upakovka: korpus va fasad (`a8c4e2f7d913`, 2026-12-02; `kind` — `b4f2d9e6a1c8`, 2026-12-09)
 
 Bazis Excel ro'yxati -> Nanxing birkasidagi QR skanerlari (`services/packing_service.py`,
 dizayn `docs/superpowers/specs/2026-12-02-korpus-upakovka-design.md`). Upakovka VAQTI va
@@ -528,17 +528,18 @@ BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.ta
 
 | Jadval.ustun | Tur | Izoh |
 |---|---|---|
-| packing_orders.order_number | VARCHAR(10) UNIQUE | zakaz raqami (bosh nollarsiz): Excel fayl nomi, karta nomi va QR'dagi raqam shu bilan bog'lanadi |
+| packing_orders.order_number | VARCHAR(10) | zakaz raqami (bosh nollarsiz): Excel fayl nomi, karta nomi va QR'dagi raqam shu bilan bog'lanadi |
+| packing_orders.kind | VARCHAR(10) NOT NULL, default `korpus`; UNIQUE (order_number, kind) | `korpus` / `fasad` — bir zakazning korpusi va FASADI bir raqamda, alohida qadoqlanadi. Fayl: nomida "fasad"/"фасад" bo'lsa fasad; Trello: start-listi bor bo'lim nomida "fasad" bo'lsa fasad |
 | packing_orders.trello_card_id, card_name | VARCHAR | karta "raspildan chiqdi" listiga o'tganda yoziladi |
 | packing_orders.task_id | FK -> tasks.id, ON DELETE SET NULL | upakovka holdi |
 | packing_orders.arrived_at / packed_at | TIMESTAMPTZ NULL | raspildan chiqdi / oxirgi dona belgilandi. `packed_at` bo'lsa yangi ro'yxat, skaner, bekor qilish qabul qilinmaydi |
 | packing_orders.list_file_name, list_uploaded_at | | oxirgi qabul qilingan Excel |
-| packing_parts.(order_id, block, position) | UNIQUE | Bazis kodi `07-05` = blok 7, pozitsiya 5; QR `AA2239_07.005` shu qatorga tushadi |
+| packing_parts.(order_id, block, position) | UNIQUE | Bazis kodi `07-05` = blok 7, pozitsiya 5; QR `AA2239_07.005` shu qatorga tushadi. `block = 0` — faylda kod ustuni yo'q edi (o'lcham bo'yicha o'qilgan, masalan fasad): pozitsiya = tartib raqami (`№5`), QR yo'q, faqat qo'lda |
 | packing_parts.name, length, width, thickness, material | | Excel'dan |
 | packing_parts.quantity / scanned | INTEGER | bir xil detallar bitta qatorda; `scanned` hech qachon `quantity`dan oshmaydi (qayta yuklashda ortiqcha oxirgi skanerlar o'chadi) |
 | packing_scans.part_id | FK CASCADE, index | |
 | packing_scans.employee_id | FK -> employees.id | kim belgiladi (ball shularga) |
-| packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — qidiruv orqali qo'lda (rahbar alohida ko'radi) |
+| packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — Mini App'ning «Qo'lda» rejimida bosib belgilangan (rahbar va web panel alohida sanaydi) |
 
 ### web_users / web_audit_log — Web panel loginlari va "kim nima qildi" (`e7a1c3b5d920`, 2026-12-07)
 

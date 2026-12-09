@@ -12,6 +12,12 @@ Oqim:
   4. Oxirgi dona belgilanganda zakaz qadoqlanadi -> hold yopiladi, ball ESKI
      dvigateldan (`trello_hold_service.close_label_holds`), skaner qilganlarga.
 
+Ikki tur (2026-12-09): "korpus" va "fasad" — bir zakaz raqamida alohida qadoqlanadi.
+Fayl turi nomidan (`file_kind`: "fasad"/"фасад" bo'lsa fasad), Trello'dagi tur —
+start-listi bor bo'lim nomidan (`department_kind`). Faylda detal kodi ustuni bo'lmasa
+(fasad fayli namunasi hali yo'q) ro'yxat o'lcham bo'yicha tuziladi: `block = 0`,
+pozitsiya — tartib raqami, QR yo'q, upakovkachi qo'lda belgilaydi.
+
 Bir xil detallar (masalan 4 ta "Бака яшик") bitta kod/QR'ni bo'lishadi —
 dona bo'yicha sanaladi (`quantity` / `scanned`). Bitta birkani 4 marta
 skanerlashni server ajrata olmaydi; birkaga dona raqami qo'shilganda yopiladi.
@@ -43,6 +49,9 @@ logger = logging.getLogger(__name__)
 _LABEL = re.compile(r"(\d{3,6})_(\d{1,3})[.\-](\d{1,4})\s*$")
 _CODE = re.compile(r"^\s*(\d{1,3})\s*[-.]\s*(\d{1,4})\s*$")
 _ORDER = re.compile(r"(?<!\d)(\d{3,6})(?!\d)")
+_FASAD_WORD = re.compile(r"fasad|фасад", re.I)
+_TOTAL_ROW = re.compile(r"^\s*(итог|всего|jami)", re.I)
+KINDS = ("korpus", "fasad")
 
 
 class UnsupportedFormat(Exception):
@@ -69,7 +78,22 @@ def order_number(text: str | None) -> str | None:
 
 
 def code_text(block: int, position: int) -> str:
-    return f"{block:02d}-{position:02d}"
+    """Bazis kodi "07-05"; kodsiz fayl detali (block 0) — tartib raqami "№5"."""
+    return f"№{position}" if block == 0 else f"{block:02d}-{position:02d}"
+
+
+def file_kind(file_name: str | None) -> str:
+    """"FASAD_2644.xlsx" / "2644 фасад.xlsx" -> fasad, qolgani korpus."""
+    return "fasad" if _FASAD_WORD.search(file_name or "") else "korpus"
+
+
+def department_kind(department) -> str:
+    """Start-listi bor bo'lim: nomida "fasad" bo'lsa (masalan "Fasad seh") — fasad upakovkasi."""
+    return "fasad" if _FASAD_WORD.search(getattr(department, "name", None) or "") else "korpus"
+
+
+def kind_label(kind: str) -> str:
+    return "Fasad" if kind == "fasad" else "Korpus"
 
 
 def _number(value) -> float | None:
@@ -109,6 +133,8 @@ def parse_rows(rows: list[list[str]]) -> tuple[list[dict], int]:
     Kodi tanilmagan qatorlar (furnitura, jami, bo'sh) o'tkaziladi va sanaladi.
     Bir xil kod bir necha qatorda kelsa — soni qo'shiladi.
 
+    Kod ustuni umuman bo'lmasa — `_parse_by_size`: "quantity" + "length" + "width".
+
     ponytail: Excel "07.10" ni son sifatida saqlasa 7.1 bo'lib qoladi va (7, 1)
     deb o'qiladi; Bazis kodni matn sifatida chiqarsa muammo yo'q — haqiqiy fayl
     kelganda tekshiriladi."""
@@ -119,7 +145,7 @@ def parse_rows(rows: list[list[str]]) -> tuple[list[dict], int]:
             header_at = i
             break
     if header_at is None:
-        raise ValueError("Jadvalda «Обозначение/Позиция» va «Кол-во» ustunlari topilmadi")
+        return _parse_by_size(rows)
 
     def cell(row, key):
         index = columns.get(key)
@@ -147,6 +173,47 @@ def parse_rows(rows: list[list[str]]) -> tuple[list[dict], int]:
             "quantity": int(quantity),
         }
     return sorted(parts.values(), key=lambda p: (p["block"], p["position"])), skipped
+
+
+def _parse_by_size(rows: list[list[str]]) -> tuple[list[dict], int]:
+    """Kodsiz ro'yxat (masalan fasad): har detal — nomi + o'lchami + materiali; bir xillari
+    bitta qatorga qo'shiladi. Pozitsiya — birinchi uchragan tartibi (1, 2, …), `block = 0`.
+    O'lchamsiz qator (furnitura, jami) o'tkaziladi va sanaladi.
+
+    ponytail: fasad faylining haqiqiy namunasi hali yo'q (2026-12-09) — ustun nomlari
+    korpusdagi Bazis'niki deb olindi; namuna kelganda `_HEADERS` shunga to'ldiriladi."""
+    header_at, columns = None, {}
+    for i, row in enumerate(rows):
+        columns = _match_headers(row)
+        if {"quantity", "length", "width"} <= columns.keys():
+            header_at = i
+            break
+    if header_at is None:
+        raise ValueError("Jadvalda «Обозначение/Позиция» (yoki «Длина» va «Ширина») va «Кол-во» ustunlari topilmadi")
+
+    def cell(row, key):
+        index = columns.get(key)
+        return row[index] if index is not None and index < len(row) else None
+
+    parts: dict[tuple, dict] = {}
+    skipped = 0
+    for row in rows[header_at + 1:]:
+        name = str(cell(row, "name") or "").strip()
+        length, width = _number(cell(row, "length")), _number(cell(row, "width"))
+        quantity = _number(cell(row, "quantity"))
+        if not length or not width or not quantity or quantity < 0 or _TOTAL_ROW.match(name):
+            if any(str(c or "").strip() for c in row):
+                skipped += 1
+            continue
+        thickness = _number(cell(row, "thickness"))
+        material = str(cell(row, "material") or "").strip()[:120] or None
+        key = (name.lower(), length, width, thickness, material)
+        if key in parts:
+            parts[key]["quantity"] += int(quantity)
+            continue
+        parts[key] = {"block": 0, "position": len(parts) + 1, "name": name[:255], "length": length,
+                      "width": width, "thickness": thickness, "material": material, "quantity": int(quantity)}
+    return list(parts.values()), skipped
 
 
 _NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -210,6 +277,7 @@ def read_table(file_name: str, data: bytes) -> list[list[str]]:
 class SaveResult:
     order_number: str
     status: str  # created | updated | packed
+    kind: str = "korpus"
     kinds: int = 0
     pieces: int = 0
     skipped: int = 0
@@ -232,7 +300,7 @@ def _now() -> datetime:
 
 def _part_dict(p: PackingPart) -> dict:
     return {
-        "id": p.id, "code": code_text(p.block, p.position), "name": p.name,
+        "id": p.id, "code": code_text(p.block, p.position), "qr": p.block > 0, "name": p.name,
         "length": p.length, "width": p.width, "thickness": p.thickness,
         "material": p.material, "quantity": p.quantity, "scanned": p.scanned,
     }
@@ -246,32 +314,33 @@ async def _progress(session, order_id: int) -> dict:
     return {"total": int(total), "done": int(done)}
 
 
-async def _lock_order(session, *, order_id: int | None = None, number: str | None = None):
+async def _lock_order(session, *, order_id: int | None = None, number: str | None = None, kind: str = "korpus"):
     query = select(PackingOrder).with_for_update()
     query = query.where(PackingOrder.id == order_id) if order_id is not None else query.where(
-        PackingOrder.order_number == number)
+        PackingOrder.order_number == number, PackingOrder.kind == kind)
     return (await session.execute(query)).scalar_one_or_none()
 
 
-async def _get_or_create(session, number: str) -> PackingOrder:
-    order = await _lock_order(session, number=number)
+async def _get_or_create(session, number: str, kind: str = "korpus") -> PackingOrder:
+    order = await _lock_order(session, number=number, kind=kind)
     if order is None:
-        order = PackingOrder(order_number=number)
+        order = PackingOrder(order_number=number, kind=kind)
         session.add(order)
         await session.flush()
         order = await _lock_order(session, order_id=order.id)
     return order
 
 
-async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped: int = 0) -> SaveResult:
+async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped: int = 0,
+                    kind: str = "korpus") -> SaveResult:
     """Ro'yxatni saqlaydi. Qayta tashlansa — kod bo'yicha yangilanadi, skanerlar
     saqlanadi (soni yangi `quantity`dan oshsa oxirgilari o'chadi), ro'yxatdan
     chiqqan detal o'chadi. Qadoqlangan zakazga yangi ro'yxat qabul qilinmaydi."""
     async with async_session() as session:
-        order = await _get_or_create(session, number)
+        order = await _get_or_create(session, number, kind)
         if order.packed_at is not None:
             await session.rollback()
-            return SaveResult(number, "packed")
+            return SaveResult(number, "packed", kind)
         existing = {(p.block, p.position): p for p in (await session.scalars(
             select(PackingPart).where(PackingPart.order_id == order.id).with_for_update())).all()}
         status = "updated" if existing or order.list_uploaded_at else "created"
@@ -306,19 +375,21 @@ async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped
         order_id = order.id
     if packed_now:
         await _finish(bot, order_id)
-    return SaveResult(number, status, kinds=len(parts), pieces=progress["total"],
+    return SaveResult(number, status, kind, kinds=len(parts), pieces=progress["total"],
                       skipped=skipped, removed=removed, packed_now=packed_now)
 
 
 async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, department) -> int | None:
     """Karta upakovka bo'limining start-listiga o'tdi: bo'lim holdi + xabar.
-    Zakaz allaqachon qadoqlangan yoki holdi ochiq bo'lsa — hech narsa."""
+    Zakaz allaqachon qadoqlangan yoki holdi ochiq bo'lsa — hech narsa.
+    Turi — bo'limdan (`department_kind`): "Fasad seh" -> fasad zakazi."""
     number = order_number(card_name)
+    kind = department_kind(department)
     if number is None:
         logger.warning("packing: karta nomida zakaz raqami yo'q (%s)", card_name)
         return None
     async with async_session() as session:
-        order = await _get_or_create(session, number)
+        order = await _get_or_create(session, number, kind)
         if order.packed_at is not None:
             await session.rollback()
             return None
@@ -331,7 +402,7 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
     task_id = await holds.open_label_hold(card_id=card_id, card_name=card_name, department=department,
                                           started_at=at, card_due=None)
     async with async_session() as session:
-        order = await _lock_order(session, number=number)
+        order = await _lock_order(session, number=number, kind=kind)
         order.trello_card_id, order.card_name = card_id, card_name[:255]
         order.arrived_at = order.arrived_at or at
         if task_id is not None:
@@ -358,6 +429,10 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
         else:
             if label[0] != order.order_number:
                 return ScanResult("other_order", order=label[0], progress=await _progress(session, order.id))
+            if label[1] == 0:  # block 0 — kodsiz fayl detali, unga QR yo'q
+                return ScanResult("not_in_list", progress=await _progress(session, order.id))
+            # ponytail: korpus va fasad birkasi bir xil raqamli bo'lsa QR matnidan ajratib bo'lmaydi —
+            # fasad birkasi namunasi kelganda tekshiriladi (hozir fasad faylida kod yo'q deb olingan).
             query = query.where(PackingPart.block == label[1], PackingPart.position == label[2])
         part = (await session.execute(query)).scalar_one_or_none()
         if part is None:
@@ -387,7 +462,8 @@ async def scan(bot, order_id: int, employee_id: int, code: str) -> ScanResult:
 
 
 async def mark(bot, order_id: int, part_id: int, employee_id: int) -> ScanResult:
-    """QR o'qilmadi — qidiruv orqali qo'lda (alohida belgi bilan, rahbar ko'radi)."""
+    """Qo'lda belgilash (Mini App'da "Qo'lda" rejimi yoki kodsiz detal) — `manual` bilan
+    alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi."""
     return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True, part_id=part_id)
 
 
@@ -436,10 +512,12 @@ async def _finish(bot, order_id: int) -> None:
     await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task)
 
 
-async def list_orders(state: str = "open") -> list[dict]:
-    """Ochiq (qadoqlanmagan) yoki oxirgi 30 kunda qadoqlangan zakazlar."""
+async def list_orders(state: str = "open", kind: str | None = None) -> list[dict]:
+    """Ochiq (qadoqlanmagan) yoki oxirgi qadoqlangan zakazlar; `kind` berilsa — faqat shu tur."""
     async with async_session() as session:
         query = select(PackingOrder, Task).outerjoin(Task, Task.id == PackingOrder.task_id)
+        if kind is not None:
+            query = query.where(PackingOrder.kind == kind)
         if state == "packed":
             query = query.where(PackingOrder.packed_at.isnot(None)).order_by(PackingOrder.packed_at.desc()).limit(100)
         else:
@@ -455,7 +533,7 @@ async def list_orders(state: str = "open") -> list[dict]:
 async def _order_dict(session, order: PackingOrder, task: Task | None) -> dict:
     progress = await _progress(session, order.id)
     return {
-        "id": order.id, "order_number": order.order_number, "card_name": order.card_name,
+        "id": order.id, "order_number": order.order_number, "kind": order.kind, "card_name": order.card_name,
         "arrived_at": order.arrived_at.isoformat() if order.arrived_at else None,
         "packed_at": order.packed_at.isoformat() if order.packed_at else None,
         "deadline": task.deadline.isoformat() if task is not None and task.deadline else None,
@@ -464,6 +542,11 @@ async def _order_dict(session, order: PackingOrder, task: Task | None) -> dict:
         "list_file_name": order.list_file_name,
         **progress,
     }
+
+
+async def order_kind(order_id: int) -> str | None:
+    async with async_session() as session:
+        return await session.scalar(select(PackingOrder.kind).where(PackingOrder.id == order_id))
 
 
 async def order_detail(order_id: int) -> dict | None:

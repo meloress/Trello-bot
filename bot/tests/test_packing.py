@@ -106,6 +106,33 @@ def pure_checks():
         raise AssertionError("buzuq xlsx qabul qilindi")
     except ps.UnsupportedFormat:
         pass
+
+    # 2026-12-09: korpus/fasad turi va kodsiz (o'lcham bo'yicha) ro'yxat
+    assert ps.file_kind("FASAD_2644_Ali_aka.xlsx") == "fasad" and ps.file_kind("2644 фасад.xlsx") == "fasad"
+    assert ps.file_kind("AA2239_Бахриддин.xlsx") == "korpus" and ps.file_kind(None) == "korpus"
+    assert ps.department_kind(SimpleNamespace(name="Fasad seh")) == "fasad"
+    assert ps.department_kind(SimpleNamespace(name="Korpus upakovka")) == "korpus"
+    assert ps.code_text(0, 5) == "№5"
+    fasad_rows = [
+        ["FASAD 2644 Ali aka"],
+        ["Наименование", "Длина", "Ширина", "Толщина", "Кол-во", "Материал"],
+        ["Фасад", "716", "396", "19", 2, "МДФ эмаль"],
+        ["Фасад", "716", "396", "19", 1, "МДФ эмаль"],  # bir xil -> soni qo'shiladi
+        ["Фасад", "356", "596,5", "19", 1, "МДФ эмаль"],
+        ["Ручка", "", "", "", 3, ""],  # o'lchamsiz — o'tkaziladi
+        ["Итого", "1788", "1388", "", 4, ""],  # jami — o'tkaziladi
+    ]
+    fparts, fskipped = ps.parse_rows(fasad_rows)
+    assert [(p["block"], p["position"], p["quantity"], p["width"]) for p in fparts] == [(0, 1, 3, 396.0), (0, 2, 1, 596.5)], fparts
+    assert fskipped == 2, fskipped
+    assert ps.parse_rows(ps.read_table("FASAD_2644.xlsx", _xlsx(fasad_rows)))[0] == fparts
+    # Kodli korpus fayli avvalgidek kod bo'yicha (o'lcham yo'li ishlamaydi)
+    assert all(p["block"] > 0 for p in parts)
+    try:
+        ps.parse_rows([["Наименование", "Длина", "Кол-во"], ["Полка", "500", 1]])  # eni yo'q
+        raise AssertionError("eni yo'q kodsiz jadval qabul qilindi")
+    except ValueError:
+        pass
     print("test_packing (sof): OK")
 
 
@@ -158,7 +185,7 @@ async def dispatch_checks():
         bot = RecBot("42:TEST")
 
         def update(uid, kind, chat_type, chat_id=-100, **message):
-            body = {"message_id": uid, "date": 0, "chat": {"id": chat_id if chat_type == "channel" else uid,
+            body = {"message_id": uid, "date": 0, "chat": {"id": chat_id if chat_type in ("channel", "supergroup") else uid,
                                                           "type": chat_type}, **message}
             if chat_type != "channel":
                 body["from"] = {"id": uid, "is_bot": False, "first_name": "x"}
@@ -171,9 +198,12 @@ async def dispatch_checks():
         await dp.feed_update(bot, update(4, "channel_post", "channel", **doc("AA2239.b3d")))   # .b3d -> hech narsa
         await dp.feed_update(bot, update(5, "channel_post", "channel", chat_id=-200, **doc("AA2239.xlsx")))  # begona kanal -> jim
         await dp.feed_update(bot, update(1, "message", "private", text="salom"))             # matn -> catch-all
+        await dp.feed_update(bot, update(6, "message", "supergroup", chat_id=-100, **doc("FASAD_2644.xlsx")))  # guruh -> ro'yxat
+        await dp.feed_update(bot, update(7, "message", "supergroup", chat_id=-300, **doc("FASAD_2644.xlsx")))  # begona guruh -> jim
         lists = [h for h in handled if h[0] != "api"]
-        assert lists == [("private", "AA2239.xlsx", False), ("channel", "AA2239.xlsx", True)], handled
-        assert sum(1 for h in handled if h == ("api", "SendMessage")) == 4, handled  # 2 javob + 2 catch-all
+        assert lists == [("private", "AA2239.xlsx", False), ("channel", "AA2239.xlsx", True),
+                         ("supergroup", "FASAD_2644.xlsx", True)], handled
+        assert sum(1 for h in handled if h == ("api", "SendMessage")) == 5, handled  # 3 javob + 2 catch-all
     finally:
         (packing_list.async_session, packing_list.EmployeeRepository, packing_list.handle_list_file,
          start.async_session, start.EmployeeRepository) = saved
@@ -327,6 +357,37 @@ async def flow_checks():
         assert (await s.scalar(select(PackingScan.id).limit(1))) is not None
         logs = (await s.scalars(select(KpiLog))).all()
         assert len(logs) == 1, "tez qadoqlangan zakazga ball yozildi"
+
+    # 10) Korpus va fasad bitta raqamda alohida (2026-12-09): fasad ro'yxati korpusni almashtirmaydi,
+    #     kodsiz fasad detaliga QR yo'q (00 bloki ham), qo'lda belgilanadi; fasad bo'limiga kelgan karta — fasad zakazi.
+    fasad_dept = Department(name="Fasad seh", module="fasad_sex", default_sla_hours=24, trello_start_list="malyarka")
+    async with async_session() as s:
+        s.add(fasad_dept)
+        await s.commit()
+    fp = [{"block": 0, "position": 1, "name": "Фасад", "length": 716.0, "width": 396.0, "thickness": 19.0,
+           "material": "МДФ", "quantity": 2}]
+    fres = await ps.save_list(bot, "2300", "FASAD_2300.xlsx", fp, kind="fasad")
+    assert (fres.status, fres.kind, fres.pieces) == ("created", "fasad", 2), fres
+    async with async_session() as s:
+        rows = (await s.execute(select(PackingOrder.kind, PackingOrder.packed_at.isnot(None))
+                                .where(PackingOrder.order_number == "2300").order_by(PackingOrder.kind))).all()
+    assert rows == [("fasad", False), ("korpus", True)], rows
+    fid = next(o["id"] for o in await ps.list_orders("open", "fasad"))
+    assert await ps.list_orders("open", "korpus") == []
+    assert await ps.order_kind(fid) == "fasad"
+    fdetail = await ps.order_detail(fid)
+    assert fdetail["kind"] == "fasad" and fdetail["parts"][0]["code"] == "№1" and not fdetail["parts"][0]["qr"]
+    assert (await ps.scan(bot, fid, rinat.id, "AA2300_00.001")).result == "not_in_list"
+    t3 = await ps.card_arrived(bot, card_id="card3", card_name="FASAD 2300 Test", at=datetime.now(timezone.utc),
+                               department=fasad_dept)
+    assert t3 is not None
+    async with async_session() as s:
+        assert (await s.get(PackingOrder, fid)).task_id == t3
+    assert any("Fasad upakovkaga keldi" in t for _, t in bot.sent), bot.sent
+    assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "ok"
+    done = await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)
+    assert done.result == "ok" and done.packed_now
+    assert (await ps.order_detail(fid))["manual_count"] == 2
     print("test_packing (oqim): OK")
 
 

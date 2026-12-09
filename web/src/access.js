@@ -13,7 +13,7 @@ const PAGES = [
   { id: 'overview', label: 'Umumiy holat', hint: 'Bosh ekran: zakazlar qayerda, kim kechikyapti' },
   { id: 'orders', label: 'Zakaz bosqichlari', hint: 'Har bir zakaz bosqichma-bosqich: reja va aslida' },
   { id: 'departments', label: "Bo'limlar", hint: "Har bir bo'limda kim ishlaydi, qancha ish ochiq" },
-  { id: 'packing', label: 'Upakovka', hint: 'Korpus upakovkasi: nechta detal skanerlandi, nechtasi qoldi' },
+  { id: 'packing', label: 'Upakovka', hint: 'Korpus va fasad upakovkasi: nechta detal belgilandi, nechtasi qoldi' },
   { id: 'claims', label: "Montaj da'volari", hint: "Montajchilar yozgan da'volar va kim aybdor" },
   { id: 'employees', label: 'Xodimlar', hint: 'Har bir xodimning bali, ishlari va kechikishlari' },
   { id: 'tasks', label: 'Vazifalar', hint: 'Vazifa botidagi topshiriqlar va ularning jarimalari' },

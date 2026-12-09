@@ -609,13 +609,13 @@ router.get('/checklist/:id', async (req, res) => {
   }
 });
 
-// Korpus upakovka (QR): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
+// Upakovka (korpus + fasad, QR yoki qo'lda): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
 router.get('/packing', handler('packing', async (req, range) => packingData(range)));
 
 async function packingData(range) {
   {
     const [orders, scans, dept] = await Promise.all([
-      safe(`SELECT o.id, o.order_number, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
+      safe(`SELECT o.id, o.order_number, o.kind, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
                    coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
             FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
             WHERE o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})

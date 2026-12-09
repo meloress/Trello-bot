@@ -2665,7 +2665,7 @@ async function screenPacking(filter) {
         : o.deadline ? `${t("deadline")}: ${formatDt(o.deadline)}` : t("packingNotArrived");
       return `
         <button class="task-card ${tone}" data-i="${i}">
-          <p class="t-title">${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
+          <p class="t-title"><span class="badge">${esc(t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus"))}</span> ${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
           <p class="t-sub">${o.has_list ? esc(t("packingPieces", o.done, o.total)) : esc(t("packingNoList"))}</p>
           <span class="t-status">${esc(when)}</span>
         </button>`;
@@ -2679,33 +2679,69 @@ async function screenPacking(filter) {
   });
 }
 
-async function screenPackingOrder(orderId, query) {
+/* Zakaz ochilganda avval "QR bilan yoki qo'lda?" so'raladi (2026-12-09, foydalanuvchi).
+   mode: undefined — tanlov; "qr" — skaner (MainButton) + ro'yxat; "manual" — detal qatori
+   bosilsa DARHOL belgilanadi (tasdiqsiz — xato bo'lsa pastda "Bekor"), belgilanmaganlar tepada;
+   "view" — kuzatuvchi, qadoqlangan yoki ro'yxatsiz zakaz. Ro'yxatda QR'li detal yo'q bo'lsa
+   (kodsiz fasad fayli) savol berilmaydi — to'g'ridan-to'g'ri qo'lda. Qo'lda qo'yilgan belgi
+   serverda `manual` bo'lib yoziladi va rahbar/web panelda alohida sanaladi. */
+async function screenPackingOrder(orderId, query, mode) {
   setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
   const o = await api(`/packing/orders/${orderId}`);
-  const canAct = !o.read_only && !o.packed_at;
+  const canAct = !o.read_only && !o.packed_at && o.has_list;
+  const hasQr = o.parts.some((p) => p.qr);
+  if (!canAct) mode = "view";
+  else if (!hasQr) mode = "manual";
+  const title = o.card_name || t("packingOrderN", o.order_number);
+  const kindLbl = t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus");
+  if (!mode) {
+    setScreen(`
+      <p class="page-title">${esc(title)}</p>
+      <p class="page-sub">${esc(kindLbl)} · ${esc(t("packingPieces", o.done, o.total))}</p>
+      <p class="hint">${esc(t("packingAskMode"))}</p>
+      <button class="nav-card" data-m="qr"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingModeQr"))}<br><small class="pk-sub">${esc(t("packingModeQrHint"))}</small></span><span class="chev">›</span></button>
+      <button class="nav-card" data-m="manual"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("packingModeManual"))}<br><small class="pk-sub">${esc(t("packingModeManualHint"))}</small></span><span class="chev">›</span></button>
+    `);
+    root.querySelectorAll(".nav-card[data-m]").forEach((el) => {
+      el.onclick = async () => {
+        await replaceTop(screenPackingOrder, orderId, "", el.dataset.m);
+        if (el.dataset.m === "qr") startPackingScanner(orderId);
+      };
+    });
+    return;
+  }
+  const manual = mode === "manual";
   const q = (query || "").trim().toLowerCase();
-  const parts = q ? o.parts.filter((p) => p.code.includes(q) || (p.name || "").toLowerCase().includes(q)) : o.parts;
+  const match = (p) => !q || p.code.toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)
+    || packingDims(p).includes(q.replace(".", ","));
+  let parts = o.parts.filter(match);
+  if (manual) parts = [...parts.filter((p) => p.scanned < p.quantity), ...parts.filter((p) => p.scanned >= p.quantity)];
   const late = !o.packed_at && o.deadline && new Date(o.deadline) < new Date();
+  const rowBody = (p) => `
+        <div class="grow">
+          <p class="pk-name"><span class="pk-code">${esc(p.code)}</span> ${esc(p.name)}</p>
+          <p class="pk-sub">${manual && packingDims(p) ? `<span class="pk-dims">${esc(packingDims(p))}</span>${p.material ? ` · ${esc(p.material)}` : ""}` : esc([packingDims(p), p.material].filter(Boolean).join(" · "))}</p>
+        </div>
+        <span class="pk-count">${p.scanned >= p.quantity ? "✓ " : ""}${p.scanned}/${p.quantity}</span>`;
   setScreen(`
-    <p class="page-title">${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
-    <p class="page-sub">${esc(o.list_file_name || "")}</p>
+    <p class="page-title">${esc(title)}</p>
+    <p class="page-sub">${esc([kindLbl, o.list_file_name].filter(Boolean).join(" · "))}</p>
     <div class="hero-row">
       <div class="hero-tile ${o.packed_at ? "positive" : ""}"><span class="num">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
       <div class="hero-tile ${late ? "critical" : ""}"><span class="num" style="font-size:15px">${esc(o.packed_at ? formatDt(o.packed_at) : formatDt(o.deadline))}</span><span class="lbl">${esc(t(o.packed_at ? "packingPackedLbl" : "deadline"))}</span></div>
     </div>
     ${o.has_list ? "" : `<p class="error-banner">${esc(t("packingNoListLong"))}</p>`}
+    ${canAct && hasQr ? `<div class="segmented" role="tablist">
+      <button data-m="qr" aria-selected="${!manual}">📷 ${esc(t("packingModeQrShort"))}</button>
+      <button data-m="manual" aria-selected="${manual}">✍️ ${esc(t("packingModeManualShort"))}</button>
+    </div>` : ""}
+    ${manual ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
     ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
     ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}
-    ${parts.map((p) => `
-      <div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}">
-        <div class="grow">
-          <p class="pk-name"><span class="pk-code">${esc(p.code)}</span> ${esc(p.name)}</p>
-          <p class="pk-sub">${esc([packingDims(p), p.material].filter(Boolean).join(" · "))}</p>
-        </div>
-        <span class="pk-count">${p.scanned}/${p.quantity}</span>
-        ${canAct && p.scanned < p.quantity ? `<button class="btn pk-mark" data-id="${p.id}">${esc(t("packingManual"))}</button>` : ""}
-      </div>
-    `).join("")}
+    ${parts.map((p) => manual && p.scanned < p.quantity
+      ? `<button class="pk-row pk-tap" data-id="${p.id}">${rowBody(p)}</button>`
+      : `<div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}">${rowBody(p)}</div>`).join("")}
+    ${q && !parts.length ? `<p class="empty-state">${esc(t("packingNothingFound"))}</p>` : ""}
     ${o.scans.length ? `<p class="section-lbl">${esc(t("packingRecent"))}</p>` : ""}
     ${o.scans.slice(0, 20).map((s) => `
       <div class="pk-row">
@@ -2717,22 +2753,43 @@ async function screenPackingOrder(orderId, query) {
       </div>
     `).join("")}
   `);
+  // Qayta chizishda ro'yxat tepaga sakramasin — uzun ro'yxatda qo'lda belgilab pastga tushib boriladi.
+  const rerender = async (nextQuery = query) => {
+    const scroller = document.scrollingElement;
+    const y = scroller.scrollTop;
+    await replaceTop(screenPackingOrder, orderId, nextQuery, mode);
+    scroller.scrollTop = y;
+  };
   const search = root.querySelector("#pk-search");
-  if (search) {
-    search.onchange = () => replaceTop(screenPackingOrder, orderId, search.value);
-  }
-  root.querySelectorAll(".pk-mark").forEach((el) => {
+  if (search) search.onchange = () => replaceTop(screenPackingOrder, orderId, search.value, mode);
+  root.querySelectorAll(".segmented [data-m]").forEach((el) => {
     el.onclick = async () => {
-      const part = o.parts.find((p) => p.id === Number(el.dataset.id));
-      if (!(await askConfirm(t("packingManualConfirm", part.code, part.name)))) return;
+      if (el.dataset.m === mode) return;
+      await replaceTop(screenPackingOrder, orderId, query, el.dataset.m);
+      if (el.dataset.m === "qr") startPackingScanner(orderId);
+    };
+  });
+  root.querySelectorAll(".pk-tap").forEach((el) => {
+    el.onclick = async () => {
+      if (root.dataset.busy) return; // ketma-ket tez bosish — bittadan
+      root.dataset.busy = "1";
+      root.querySelectorAll(".pk-tap").forEach((b) => { b.disabled = true; });
+      const app = tg();
       try {
-        const res = await api(`/packing/orders/${orderId}/parts/${part.id}/mark`, { method: "POST", body: "{}" });
-        if (res.result !== "ok") showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
-        else if (res.packed) showError(t("packingDoneAlert"));
+        const res = await api(`/packing/orders/${orderId}/parts/${el.dataset.id}/mark`, { method: "POST", body: "{}" });
+        if (res.result !== "ok") {
+          if (app && app.HapticFeedback) app.HapticFeedback.notificationOccurred("error");
+          showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
+        } else {
+          if (app && app.HapticFeedback) app.HapticFeedback.notificationOccurred("success");
+          if (res.packed) showError(t("packingDoneAlert"));
+        }
       } catch (e) {
         showError(e.message);
+      } finally {
+        delete root.dataset.busy;
       }
-      replaceTop(screenPackingOrder, orderId, query);
+      await rerender();
     };
   });
   root.querySelectorAll(".pk-undo").forEach((el) => {
@@ -2743,10 +2800,10 @@ async function screenPackingOrder(orderId, query) {
       } catch (e) {
         showError(e.message);
       }
-      replaceTop(screenPackingOrder, orderId, query);
+      await rerender();
     };
   });
-  if (canAct && o.has_list) setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
+  if (mode === "qr") setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
 }
 
 /* Telegram'ning o'z QR skaneri: oyna ochiq turadi, har birka bittadan yuboriladi.
@@ -2767,7 +2824,7 @@ function startPackingScanner(orderId) {
   const onClosed = () => {
     stopped = true;
     app.offEvent("scanQrPopupClosed", onClosed);
-    queue.then(() => replaceTop(screenPackingOrder, orderId));
+    queue.then(() => replaceTop(screenPackingOrder, orderId, "", "qr"));
   };
   app.onEvent("scanQrPopupClosed", onClosed);
   app.showScanQrPopup({ text: t("packingScanHint") }, (code) => {

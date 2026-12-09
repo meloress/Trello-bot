@@ -290,6 +290,21 @@ end-to-end flow needs `TEST_DATABASE_URL` = local `vz_test*` Postgres after
 `test_miniapp_authz.py` (all sabotage-verified). Not built: blocks (01/02)
 packing, per-piece label numbers, tariffs/money, offline mode, a reminder to the
 Bazis operator (no role for him — "list missing" goes to supervisors/observers).
+**Fasad + QR/qo'lda (2026-12-09, user):** `packing_orders.kind` (`korpus`/`fasad`,
+migration `b4f2d9e6a1c8`, unique `(order_number, kind)` — a korpus and its FASAD share
+one number). File kind = `file_kind()` ("fasad"/"фасад" in the file name); Trello kind =
+`department_kind()` (start-list department whose name contains "fasad", e.g. "Fasad seh").
+A file with no code column is read by size (`_parse_by_size`: quantity + length + width,
+identical rows merged): `block = 0`, shown as `№N`, no QR — **the real fasad file sample
+has not arrived yet**, columns are assumed Bazis-like. Lists also come from **groups**
+now (same `PACKING_CHANNEL_IDS` allowlist; the bot must be a group admin to see
+documents). Mini App: opening an order asks "QR bilan / Qo'lda" (skipped when no part has
+a QR → straight to manual); manual mode = tap a row, one tap = one piece, no confirm
+(`manual=true`, counted separately on the web panel), undone rows first, search also by
+size. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
+404 otherwise); admin/rahbar/kuzatuvchi see both. Fasad packing is **off** until a
+"Fasad seh"-like department gets `trello_start_list` — note that also makes it a label/
+start-list department, so its members stop getting Trello member holds (`_label_dept_ids`).
 
 ### Nazorat Trello: fasad holati + montajchi da'vosi — 3-modul (2026-12-02)
 

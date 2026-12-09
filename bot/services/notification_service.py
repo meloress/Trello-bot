@@ -384,18 +384,20 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
         staff = await _collect_assignees(session, task_id)
         watchers: dict[int, int | None] = {}
         await _add_supervisors(session, watchers, task.current_department_id)
+        department = await _department_name(session, task.current_department_id)
+    what = "Fasad upakovkaga" if "fasad" in (department or "").lower() else "Upakovkaga"
     due_text = f"{_format_dt(task.deadline)}{_deadline_window(task.deadline)}" if task.deadline else "belgilanmagan"
     detail = (f"🧩 {pieces} dona detal" if has_list
-              else "⚠️ Detal ro'yxati (Excel) hali tashlanmagan — skaner ro'yxat kelgach ishlaydi")
+              else "⚠️ Detal ro'yxati (Excel) hali tashlanmagan — belgilash ro'yxat kelgach ishlaydi")
     button = build_miniapp_button()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None
     for telegram_id in staff.values():
-        await _send(bot, telegram_id, f"📦 Upakovkaga keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}\n"
+        await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}\n"
                                       "👉 Mini App → «Upakovka»", reply_markup=keyboard)
-    nobody = "" if staff else "\n⚠️ «Korpus upakovka» bo'limida botga ulangan xodim yo'q"
+    nobody = "" if staff else f"\n⚠️ «{department}» bo'limida botga ulangan xodim yo'q"
     for employee_id, telegram_id in watchers.items():
         if employee_id not in staff:
-            await _send(bot, telegram_id, f"📦 Upakovkaga keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
+            await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
 
 
 async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool) -> None:
@@ -413,7 +415,7 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
                 recipients[employee.id] = employee.telegram_id
         if not had_hold:
             await _add_supervisors(session, recipients, None)
-    title = order.card_name or f"Zakaz {order.order_number}"
+    title = order.card_name or f"{'Fasad' if order.kind == 'fasad' else 'Zakaz'} {order.order_number}"
     took = ""
     if order.arrived_at is not None and order.packed_at is not None:
         minutes = int((order.packed_at - order.arrived_at).total_seconds() // 60)

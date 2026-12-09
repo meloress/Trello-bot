@@ -1,8 +1,9 @@
 """Korpus upakovka (2026-12-02, `services/packing_service.py`): Bazis'dan
 chiqarilgan detal ro'yxati, Nanxing birkasidagi QR skanerlari, kim/qachon.
 
-Zakaz raqami bitta (`order_number` unique): Excel ham, Trello kartasi ham, QR
-ham shu raqam bilan bog'lanadi. Upakovka VAQTI va BALLI bu jadvallarda emas —
+Zakaz = (raqam, tur): Excel ham, Trello kartasi ham, QR ham shu raqam bilan
+bog'lanadi; tur — "korpus" yoki "fasad" (2026-12-09: bir zakazning korpusi va
+FASADI bir xil raqamda keladi, ikkalasi alohida qadoqlanadi). Upakovka VAQTI va BALLI bu jadvallarda emas —
 ular `tasks` qatorida (bo'lim holdi, `task_id`), eski ball dvigateli bilan."""
 
 from datetime import datetime
@@ -16,9 +17,10 @@ from db.base import TimestampedBase
 
 class PackingOrder(TimestampedBase):
     __tablename__ = "packing_orders"
-    __table_args__ = (UniqueConstraint("order_number", name="uq_packing_orders_order_number"),)
+    __table_args__ = (UniqueConstraint("order_number", "kind", name="uq_packing_orders_number_kind"),)
 
     order_number: Mapped[str] = mapped_column(String(10), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="korpus", server_default="korpus")
     trello_card_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     card_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # upakovka holdi (bo'lim holdi): karta "raspildan chiqdi" listiga o'tganda ochiladi
@@ -32,7 +34,9 @@ class PackingOrder(TimestampedBase):
 
 
 class PackingPart(TimestampedBase):
-    """Bitta kod (blok-pozitsiya) — bir xil detallar bitta qatorda, `quantity` dona."""
+    """Bitta kod (blok-pozitsiya) — bir xil detallar bitta qatorda, `quantity` dona.
+    `block = 0` — faylda detal kodi yo'q edi (masalan fasad): pozitsiya = ro'yxatdagi
+    tartib raqami, QR yo'q, faqat qo'lda belgilanadi."""
 
     __tablename__ = "packing_parts"
     __table_args__ = (UniqueConstraint("order_id", "block", "position", name="uq_packing_part_code"),)

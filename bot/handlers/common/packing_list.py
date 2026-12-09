@@ -1,8 +1,12 @@
-"""Korpus upakovka: Bazis detal ro'yxati (Excel) botga keladi (2026-12-02).
+"""Upakovka (korpus va fasad): Bazis detal ro'yxati (Excel) botga keladi (2026-12-02).
 
-Asosiy yo'l — Melores Office KANALI: Bazis operatori `.b3d` bilan birga
-`AA2239_....xlsx` faylni tashlaydi, bot (kanal admini) uni o'zi oladi —
-faqat env `PACKING_CHANNEL_IDS`dagi kanaldan (boshqa kanal jim o'tkaziladi).
+Asosiy yo'l — Melores Office KANALI yoki GURUHI (2026-12-09): Bazis operatori
+`.b3d` bilan birga `AA2239_....xlsx` faylni tashlaydi, bot (admin) uni o'zi oladi —
+faqat env `PACKING_CHANNEL_IDS`dagi chatdan (kanal ham, guruh ham; boshqasi jim
+o'tkaziladi va id'si logga yoziladi). Guruhda bot hujjatni ko'rishi uchun u
+guruh ADMINI bo'lishi kerak (yoki BotFather'da privacy o'chirilgan).
+Fayl nomida "fasad"/"фасад" bo'lsa — fasad ro'yxati, aks holda korpus
+(`packing_service.file_kind`).
 Zaxira yo'l — admin/rahbar faylni botga SHAXSAN yuboradi (bot hali kanalga
 admin qilinmagan bo'lsa ham ishlaydi).
 
@@ -44,10 +48,11 @@ async def _is_uploader(message: Message) -> bool:
 
 
 def result_text(res: packing_service.SaveResult) -> str:
+    what = f"{res.order_number}-zakaz ({packing_service.kind_label(res.kind).lower()})"
     if res.status == "packed":
-        return f"ℹ️ {res.order_number}-zakaz allaqachon qadoqlangan — yangi ro'yxat qabul qilinmadi."
+        return f"ℹ️ {what} allaqachon qadoqlangan — yangi ro'yxat qabul qilinmadi."
     head = "✅ Detal ro'yxati qabul qilindi" if res.status == "created" else "🔄 Detal ro'yxati yangilandi"
-    lines = [f"{head}: {res.order_number}-zakaz", f"🧩 {res.kinds} xil detal, {res.pieces} dona"]
+    lines = [f"{head}: {what}", f"🧩 {res.kinds} xil detal, {res.pieces} dona"]
     if res.removed:
         lines.append(f"➖ Ro'yxatdan chiqarildi: {res.removed} xil")
     if res.skipped:
@@ -74,9 +79,10 @@ async def handle_list_file(message: Message, bot: Bot, *, quiet_unknown: bool) -
     except ValueError as exc:
         return f"⚠️ {number}: {exc}"
     if not parts:
-        return f"⚠️ {number}: ro'yxatda kodli detal topilmadi (Обозначение «07-05» ko'rinishida bo'lishi kerak)."
-    res = await packing_service.save_list(bot, number, document.file_name, parts, skipped)
-    logger.info("packing: ro'yxat %s (%s) — %s, %s dona", number, document.file_name, res.status, res.pieces)
+        return f"⚠️ {number}: ro'yxatda detal topilmadi (kodi «07-05» yoki o'lchami bo'lishi kerak)."
+    kind = packing_service.file_kind(document.file_name)
+    res = await packing_service.save_list(bot, number, document.file_name, parts, skipped, kind=kind)
+    logger.info("packing: ro'yxat %s %s (%s) — %s, %s dona", number, kind, document.file_name, res.status, res.pieces)
     return result_text(res)
 
 
@@ -84,11 +90,11 @@ def allowed_channels() -> set[int]:
     return {int(x) for x in settings.packing_channel_ids.replace(" ", "").split(",") if x}
 
 
-@router.channel_post(F.document.func(lambda d: (d.file_name or "").lower().endswith(LIST_EXTENSIONS)))
-async def on_channel_list(message: Message, bot: Bot) -> None:
+async def _from_shared_chat(message: Message, bot: Bot) -> None:
+    """Kanal posti yoki guruh xabari: faqat ruxsat berilgan chatdan, nomida raqami bor fayl."""
     if message.chat.id not in allowed_channels():
-        # Jim: begona kanalga javob ham yozilmaydi. Haqiqiy kanal bo'lsa — id shu logdan olinadi.
-        logger.warning("packing: ruxsatsiz kanal %s (%s) — fayl olinmadi; o'zimizniki bo'lsa PACKING_CHANNEL_IDS'ga qo'shing",
+        # Jim: begona chatga javob ham yozilmaydi. Haqiqiy chat bo'lsa — id shu logdan olinadi.
+        logger.warning("packing: ruxsatsiz chat %s (%s) — fayl olinmadi; o'zimizniki bo'lsa PACKING_CHANNEL_IDS'ga qo'shing",
                        message.chat.id, message.chat.title)
         return
     try:
@@ -98,6 +104,16 @@ async def on_channel_list(message: Message, bot: Bot) -> None:
         text = "⚠️ Ro'yxatni o'qishda kutilmagan xato — admin tekshiradi."
     if text:
         await message.reply(text)
+
+
+@router.channel_post(F.document, _is_list_file)
+async def on_channel_list(message: Message, bot: Bot) -> None:
+    await _from_shared_chat(message, bot)
+
+
+@router.message(F.chat.type.in_({"group", "supergroup"}), F.document, _is_list_file)
+async def on_group_list(message: Message, bot: Bot) -> None:
+    await _from_shared_chat(message, bot)
 
 
 @router.message(F.chat.type == "private", F.document, _is_list_file, _is_uploader)
