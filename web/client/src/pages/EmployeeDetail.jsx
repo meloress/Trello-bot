@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Trophy, UserCheck, UserX } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Plus, Trophy, UserCheck, UserX } from 'lucide-react';
 import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
@@ -9,6 +9,7 @@ import { STAGE } from '../components/Orders';
 import { AnswersDialog, CELL } from './Checklist';
 import { TaskDialog, TaskState } from './Tasks';
 import { PanelAccess } from './Users';
+import { BallDialog } from './BallManage';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
@@ -145,6 +146,7 @@ export default function EmployeeDetail({ period, param }) {
   const [answers, setAnswers] = useState(null);
   const [task, setTask] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [ball, setBall] = useState(null); // { log? } — qo'lda ball oynasi (faqat admin/rahbar)
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const e = data.employee;
@@ -153,7 +155,7 @@ export default function EmployeeDetail({ period, param }) {
   const daily = new Map();
   for (const l of data.logs) {
     const day = new Date(new Date(l.created_at).getTime() + 5 * 3600e3).toISOString().slice(0, 10);
-    const row = daily.get(day) || { day, trello: 0, checklist: 0, vazifa: 0 };
+    const row = daily.get(day) || { day, trello: 0, checklist: 0, vazifa: 0, manual: 0 };
     row[l.source] += l.score;
     daily.set(day, row);
   }
@@ -223,7 +225,7 @@ export default function EmployeeDetail({ period, param }) {
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Card title="Ball kunlar bo'yicha">
-          <BallChart data={fillDays([...daily.values()], data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0 })} height={220} />
+          <BallChart data={fillDays([...daily.values()], data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 })} height={220} />
         </Card>
         <Card title="Ball tarkibi" hint="Qaysi botdan qancha jarima va bonus">
           <BallMix logs={data.logs} />
@@ -296,7 +298,9 @@ export default function EmployeeDetail({ period, param }) {
         </Card>
       )}
 
-      <Card title="Ball tarixi" hint="Har bir jarima va bonus — sababi bilan" pad={false}>
+      {ball && <BallDialog employee={e} log={ball.log} onClose={() => setBall(null)} onSaved={reload} />}
+      <Card title="Ball tarixi" hint="Har bir jarima va bonus — sababi bilan" pad={false}
+        actions={can('full') && <Button onClick={() => setBall({})}><Plus size={14} aria-hidden /> Ball qo'shish</Button>}>
         <DataTable
           rows={data.logs}
           exportName={`ball_${name}_${period.from}_${period.to}`}
@@ -306,6 +310,14 @@ export default function EmployeeDetail({ period, param }) {
             { key: 'source', label: 'Manba', render: (r) => SOURCES.find((s) => s.key === r.source)?.label, csv: (r) => SOURCES.find((s) => s.key === r.source)?.label },
             { key: 'reason', label: 'Sabab', wrap: true },
             { key: 'score', label: 'Ball', align: 'right', render: (r) => <span className={cx('font-medium', ballTone(r.score))}>{fmtBall(r.score)}</span> },
+            ...(can('full') ? [{
+              key: 'edit', label: '', csv: false,
+              // Vazifa/Checklist ballari o'z botiga bog'langan — ular o'sha sahifadagi «Jarimani bekor qilish» bilan
+              render: (r) => (['vazifa', 'checklist'].includes(r.source) ? null : (
+                <button type="button" onClick={() => setBall({ log: r })} aria-label="Ballni o'zgartirish" title="Ballni o'zgartirish"
+                  className="rounded-md p-1.5 text-soft hover:bg-sunken hover:text-ink"><Pencil size={14} aria-hidden /></button>
+              )),
+            }] : []),
           ]}
         />
       </Card>

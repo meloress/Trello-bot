@@ -51,6 +51,16 @@ const {
   assert.deepStrictEqual(rightFor('POST', '/api/manage/employees/4/active'), ['employee.edit']);
   assert.deepStrictEqual(rightFor('POST', '/api/manage/vazifa/penalties/3/cancel'), ['penalty.cancel']);
   assert.deepStrictEqual(rightFor('POST', '/api/manage/checklist/days/3/cancel'), ['penalty.cancel']);
+  // Qo'lda ball — faqat admin/rahbar: 'full' hech qaysi login ruxsatida bo'lmaydi
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/ball'), ['full']);
+  assert.deepStrictEqual(rightFor('PUT', '/api/manage/ball/12'), ['full']);
+  assert.strictEqual(rightFor('DELETE', '/api/manage/ball/12'), null);
+  {
+    const allRights = rightsOf({ employee_role: 'worker', pages: [...PAGES.map((p) => p.id), 'full'], actions: [...ACTIONS.map((a) => a.id), 'full'] });
+    assert.strictEqual(can(allRights, 'full'), false); // hamma sahifa va amal berilgan login ham ball yoza olmaydi
+    assert.strictEqual(can(rightsOf({ employee_role: 'supervisor' }), 'full'), true);
+    assert.strictEqual(can(rightsOf({ id: 0, full: true }), 'full'), true);
+  }
   assert.deepStrictEqual(rightFor('GET', '/api/users'), ['users.manage']);
   assert.deepStrictEqual(rightFor('POST', '/api/users/3/password'), ['users.manage']);
   assert.deepStrictEqual(rightFor('GET', '/api/audit'), ['users.manage']);

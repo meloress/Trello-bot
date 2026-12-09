@@ -18,6 +18,8 @@ export const ACTION = {
   'employee.fire': "Ishdan bo'shatdi",
   'employee.return': 'Ishga qaytardi',
   'penalty.cancel': 'Jarimani bekor qildi',
+  'ball.add': "Qo'lda ball yozdi",
+  'ball.edit': "Ballni o'zgartirdi",
   'settings.edit': "Sozlamani o'zgartirdi",
   'vazifa.create': 'Vazifa berdi',
   'vazifa.control': 'Vazifani boshqardi',
@@ -26,7 +28,7 @@ export const ACTION = {
 const KINDS = [
   { id: 'changes', label: "O'zgarishlar", test: (a) => a !== 'login' },
   { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
-  { id: 'penalty', label: 'Jarimalar', test: (a) => a === 'penalty.cancel' },
+  { id: 'penalty', label: 'Ball va jarimalar', test: (a) => a === 'penalty.cancel' || a.startsWith('ball.') },
   { id: 'vazifa', label: 'Vazifalar', test: (a) => a.startsWith('vazifa.') },
   { id: 'checklist', label: 'Checklist', test: (a) => a.startsWith('checklist.') },
   { id: 'settings', label: 'Sozlamalar', test: (a) => a.startsWith('settings.') },

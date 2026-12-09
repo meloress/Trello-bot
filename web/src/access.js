@@ -72,6 +72,9 @@ const ROUTES = [
   ['GET', /^\/api\/manage\/employees\/\d+$/, ['employee.edit']],
   ['POST', /^\/api\/manage\/employees\/\d+(\/active)?$/, ['employee.edit']],
   ['POST', /^\/api\/manage\/(vazifa\/penalties|checklist\/days)\/\d+\/cancel$/, ['penalty.cancel']],
+  // 'full' — hech qaysi sahifa/amal emas: faqat admin va rahbar (user: "faqat admin bilan rahbar"), boshqaga berib bo'lmaydi
+  ['POST', /^\/api\/manage\/ball$/, ['full']],
+  ['PUT', /^\/api\/manage\/ball\/\d+$/, ['full']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

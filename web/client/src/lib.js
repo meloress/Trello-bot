@@ -156,8 +156,9 @@ export function csvCell(v) {
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function downloadCsv(filename, columns, rows) {
+export function downloadCsv(filename, cols, rows) {
   const cell = csvCell;
+  const columns = cols.filter((c) => c.csv !== false); // tugma ustunlari Excel'ga chiqmaydi
   const lines = [columns.map((c) => cell(c.label)).join(';')];
   for (const r of rows) lines.push(columns.map((c) => cell(c.csv ? c.csv(r) : r[c.key])).join(';'));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -357,6 +358,11 @@ export function auditLines({ action, details }, ctx) {
     }
     case 'penalty.cancel':
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
+    case 'ball.add':
+      return [`${fmtBall(d.score)} ball`, d.reason && `Sabab: «${d.reason}»`].filter(Boolean);
+    case 'ball.edit':
+      return [d.after === 0 ? `${fmtBall(d.before)} ball o'chirildi` : `Ball: ${fmtBall(d.before)} → ${fmtBall(d.after)}`,
+        d.reason && `Sabab: «${d.reason}»`, d.was && `Avvalgi yozuv: ${d.was}`].filter(Boolean);
     case 'vazifa.create': {
       const ids = d.task_ids || [];
       const out = [ids.length > 1 ? `${ids.length} ta vazifa (#${ids[0]}–#${ids[ids.length - 1]})` : ids.length ? `Vazifa #${ids[0]}` : 'Vazifa'];

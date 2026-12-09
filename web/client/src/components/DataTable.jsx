@@ -6,7 +6,7 @@ import { Button, Empty, cx } from './ui';
 /**
  * Saralanadigan, qidiriladigan, CSV'ga eksport qilinadigan jadval.
  * columns: [{ key, label, render?(row), sort?(row) -> number|string, csv?(row), align?: 'right', wrap?: true (uzun matn),
- *             hidden?: true (ekranda yo'q, faqat qidiruv va Excel uchun) }]
+ *             hidden?: true (ekranda yo'q, faqat qidiruv va Excel uchun), csv: false (tugma ustuni — Excel'ga chiqmaydi) }]
  */
 export default function DataTable({ columns, rows, initialSort, search = true, exportName, onRowClick, empty, rowTone, toolbar }) {
   const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
@@ -17,7 +17,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
     if (q.trim()) {
       const needle = q.trim().toLowerCase();
       out = out.filter((r) =>
-        columns.some((c) => String(c.csv ? c.csv(r) : r[c.key] ?? '').toLowerCase().includes(needle))
+        columns.some((c) => c.csv !== false && String(c.csv ? c.csv(r) : r[c.key] ?? '').toLowerCase().includes(needle))
       );
     }
     if (sort) {

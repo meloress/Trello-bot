@@ -82,10 +82,10 @@ const COLUMNS = [
     render: (r) => <PctBar pct={r.checklist_pct} tone={r.checklist_pct !== null && r.checklist_pct < 70 ? 'bad' : 'good'} />,
   },
   {
-    key: 'src', label: 'Ball manbalari', sort: (r) => r.trello + r.checklist + r.vazifa,
-    csv: (r) => `Trello ${r.trello}; Checklist ${r.checklist}; Vazifa ${r.vazifa}`,
+    key: 'src', label: 'Ball manbalari', sort: (r) => r.trello + r.checklist + r.vazifa + (r.manual || 0),
+    csv: (r) => `Trello ${r.trello}; Checklist ${r.checklist}; Vazifa ${r.vazifa}; Qo'lda ${r.manual || 0}`,
     render: (r) => {
-      const parts = [['Trello', r.trello], ['Checklist', r.checklist], ['Vazifa', r.vazifa]].filter(([, v]) => v);
+      const parts = [['Trello', r.trello], ['Checklist', r.checklist], ['Vazifa', r.vazifa], ["Qo'lda", r.manual]].filter(([, v]) => v);
       return parts.length ? (
         <span className="text-[12.5px] text-soft">{parts.map(([k, v], i) => (
           <span key={k}>{i ? ' · ' : ''}{k} <span className={cx('num font-medium', ballTone(v))}>{fmtBall(v)}</span></span>

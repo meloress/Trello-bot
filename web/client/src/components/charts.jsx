@@ -8,6 +8,7 @@ export const SOURCES = [
   { key: 'trello', label: 'Trello', color: 'var(--s-trello)' },
   { key: 'checklist', label: 'Checklist', color: 'var(--s-checklist)' },
   { key: 'vazifa', label: 'Vazifa bot', color: 'var(--s-vazifa)' },
+  { key: 'manual', label: "Qo'lda", color: 'var(--s-manual)' }, // admin/rahbar paneldan yozgan
 ];
 
 const axis = { stroke: 'var(--axis)', fontSize: 12, tickLine: false, axisLine: false };

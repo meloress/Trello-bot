@@ -16,6 +16,7 @@ const { validate, conflicts, editFields, changeLog, DEPARTMENTS_SQL } = require(
 
 const audit = require('../audit');
 const { titleError, TITLES_SQL, setTitle } = require('../titles');
+const { sourceOf, editable, checkScore, checkNote, manualReason, editedReason } = require('../ball');
 
 const router = express.Router();
 
@@ -160,6 +161,65 @@ function cancelRoute(target, path) {
 }
 router.post('/vazifa/penalties/:id/cancel', cancelRoute('vazifa', (pid) => `/penalties/${pid}/cancel`));
 router.post('/checklist/days/:id/cancel', cancelRoute('checklist', (pid) => `/days/${pid}/cancel-penalty`));
+
+// Qo'lda ball — faqat admin/rahbar (access.js: 'full'). Xabar yo'q, oylik kuni surilmaydi (user, 2026-12-09).
+const BALL_EMP = `SELECT e.id, e.full_name, e.is_active, d.module FROM employees e
+                  LEFT JOIN departments d ON d.id = e.department_id WHERE e.id = $1`;
+
+router.post('/ball', async (req, res) => {
+  try {
+    const score = checkScore(req.body?.score, false);
+    const note = checkNote(req.body?.reason);
+    if (score === null) return res.status(400).json({ error: "Ballni son bilan yozing (masalan 2 yoki -1,5), 0 bo'lmasin", field: 'score' });
+    if (!note) return res.status(400).json({ error: 'Sababini yozing (kamida 3 harf)', field: 'reason' });
+    const { rows: [emp] } = await pool.query(BALL_EMP, [Number(req.body?.employee_id) || 0]);
+    if (!emp || !emp.is_active || emp.module === 'mebel') return res.status(404).json({ error: 'Xodim topilmadi' });
+    const { rows: [log] } = await pool.query(
+      'INSERT INTO kpi_logs (employee_id, score, reason, created_at, updated_at) VALUES ($1, $2, $3, now(), now()) RETURNING id',
+      [emp.id, score, manualReason(note)]
+    );
+    await audit.log(req.user, 'ball.add', emp.full_name, { employee_id: emp.id, log_id: log.id, score, reason: note });
+    res.json({ ok: true, id: log.id });
+  } catch (err) {
+    console.error('manage/ball xatosi:', err);
+    res.status(500).json({ error: "Ballni yozishda xatolik" });
+  }
+});
+
+/** Bor ballni o'zgartirish; 0 — yozuv o'chadi. Sabab ball matni oxiriga qo'shiladi. */
+router.put('/ball/:id', async (req, res) => {
+  try {
+    const score = checkScore(req.body?.score, true);
+    const note = checkNote(req.body?.reason);
+    if (score === null) return res.status(400).json({ error: "Ballni son bilan yozing (masalan 2 yoki -1,5)", field: 'score' });
+    if (!note) return res.status(400).json({ error: 'Nega o\'zgartirilayotganini yozing (kamida 3 harf)', field: 'reason' });
+    const { rows: [log] } = await pool.query(
+      `SELECT k.id, k.employee_id, k.score::float8 AS score, k.reason, e.full_name, d.module FROM kpi_logs k
+       JOIN employees e ON e.id = k.employee_id LEFT JOIN departments d ON d.id = e.department_id WHERE k.id = $1`,
+      [id(req)]
+    );
+    if (!log || log.module === 'mebel') return res.status(404).json({ error: 'Bu ball topilmadi — sahifani yangilang' });
+    if (!editable(log.reason)) {
+      const where = sourceOf(log.reason) === 'vazifa' ? "vazifa oynasidagi" : 'checklist javoblari oynasidagi';
+      return res.status(409).json({ error: `Bu ballni bot o'zi hisoblaydi — uni ${where} «Jarimani bekor qilish» bilan olib tashlang` });
+    }
+    if (score === log.score) return res.status(400).json({ error: 'Ball o\'zgarmadi', field: 'score' });
+    // Faqat biz o'qigan holatda bo'lsa yozamiz — orada kimdir o'zgartirgan bo'lsa ustidan yozilmaydi
+    const same = 'id = $1 AND score = $2 AND reason = $3';
+    const r = score === 0
+      ? await pool.query(`DELETE FROM kpi_logs WHERE ${same}`, [log.id, log.score, log.reason])
+      : await pool.query(`UPDATE kpi_logs SET score = $4, reason = $5, updated_at = now() WHERE ${same}`,
+        [log.id, log.score, log.reason, score, editedReason(log.reason, log.score, score, note)]);
+    if (!r.rowCount) return res.status(409).json({ error: 'Bu ball hozirgina o\'zgardi — sahifani yangilab, qayta urinib ko\'ring' });
+    await audit.log(req.user, 'ball.edit', log.full_name, {
+      employee_id: log.employee_id, log_id: log.id, before: log.score, after: score, reason: note, was: log.reason,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('manage/ball edit xatosi:', err);
+    res.status(500).json({ error: "Ballni o'zgartirishda xatolik" });
+  }
+});
 
 module.exports = router;
 module.exports.callBot = callBot;

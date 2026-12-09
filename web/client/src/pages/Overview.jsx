@@ -204,7 +204,7 @@ export default function Overview({ period }) {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Ball kunlar bo'yicha" hint="Jarima va bonuslar — qaysi botdan kelgani bilan">
-          <BallChart data={fillDays(data.daily_ball, data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0 })} />
+          <BallChart data={fillDays(data.daily_ball, data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 })} />
         </Card>
         <Card title="Xodimlar yakunlagan bosqichlar" hint="Trello'da xodim almashgan har bir bosqich: muddatida yoki kech">
           <StagesChart data={fillDays(data.daily_stages, data.range.from, data.range.to, { on_time: 0, late: 0, unscored: 0 })} />

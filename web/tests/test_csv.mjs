@@ -133,4 +133,9 @@ assert.strictEqual(P('a', 'yangi-parol', 'yangX').again, 'mismatch');
 assert.strictEqual(P('a', 'yangi-parol', 'yangi-parol1').again, 'mismatch');
 assert.deepStrictEqual(P('a', 'yangi-parol', 'yangi-parol'), { next: 'ok', missing: 0, again: 'match', ready: true });
 assert.strictEqual(P('', 'yangi-parol', 'yangi-parol').ready, false); // hozirgi parol yozilmagan
+// Qo'lda ball jurnali
+assert.deepStrictEqual(L('ball.add', { score: 2, reason: "shanba ishladi" }), ['+2 ball', "Sabab: «shanba ishladi»"]);
+assert.deepStrictEqual(L('ball.edit', { before: -3, after: -1.5, reason: 'zavod', was: 'Zakaz 2600' }),
+  ['Ball: −3 → −1,5', 'Sabab: «zavod»', 'Avvalgi yozuv: Zakaz 2600']);
+assert.strictEqual(L('ball.edit', { before: -3, after: 0, reason: 'xato' })[0], "−3 ball o'chirildi");
 console.log('test_csv: OK');

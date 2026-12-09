@@ -22,8 +22,10 @@ const { summarizePacking } = require('../packing');
 const { summarizeClaims, summarizeRatings } = require('../claims');
 
 // kpi_logs.reason prefiksi — qaysi bot yozgani (Checklist/Vazifa botlari shunday yozadi).
+// Qo'lda: — panelda admin/rahbar yozgan ball (src/ball.js sourceOf bilan bir xil).
 const SOURCE_SQL = `CASE WHEN reason LIKE 'Checklist:%' THEN 'checklist'
-                         WHEN reason LIKE 'Vazifa:%' THEN 'vazifa' ELSE 'trello' END`;
+                         WHEN reason LIKE 'Vazifa:%' THEN 'vazifa'
+                         WHEN reason LIKE 'Qo''lda:%' THEN 'manual' ELSE 'trello' END`;
 
 const { can } = require('../access');
 
@@ -117,6 +119,7 @@ const EMPLOYEE_ROWS = `
            coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'trello'), 0)::float8 AS trello,
            coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'checklist'), 0)::float8 AS checklist,
            coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'vazifa'), 0)::float8 AS vazifa,
+           coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'manual'), 0)::float8 AS manual,
            coalesce(sum(score), 0)::float8 AS total,
            count(*) FILTER (WHERE score < 0)::int AS penalties
     FROM kpi_logs WHERE created_at >= ${SINCE} AND created_at < ${UNTIL} GROUP BY employee_id),
@@ -127,7 +130,7 @@ const EMPLOYEE_ROWS = `
          coalesce(st.on_time, 0) AS on_time, coalesce(st.late, 0) AS late,
          coalesce(st.late_h, 0) AS late_h, coalesce(st.work_h, 0) AS work_h,
          coalesce(kp.trello, 0) AS trello, coalesce(kp.checklist, 0) AS checklist,
-         coalesce(kp.vazifa, 0) AS vazifa, coalesce(kp.total, 0) AS total, coalesce(kp.penalties, 0) AS penalties,
+         coalesce(kp.vazifa, 0) AS vazifa, coalesce(kp.manual, 0) AS manual, coalesce(kp.total, 0) AS total, coalesce(kp.penalties, 0) AS penalties,
          coalesce(opn.open_now, 0) AS open_now, coalesce(opn.late_now, 0) AS late_now
   FROM emp LEFT JOIN st ON st.employee_id = emp.id LEFT JOIN kp ON kp.employee_id = emp.id
   LEFT JOIN opn ON opn.employee_id = emp.id`;
@@ -230,7 +233,8 @@ router.get(
           `SELECT to_char((k.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS day,
                   coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'trello'), 0)::float8 AS trello,
                   coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'checklist'), 0)::float8 AS checklist,
-                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'vazifa'), 0)::float8 AS vazifa
+                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'vazifa'), 0)::float8 AS vazifa,
+                  coalesce(sum(score) FILTER (WHERE ${SOURCE_SQL} = 'manual'), 0)::float8 AS manual
            FROM kpi_logs k JOIN (${EMP_SCOPE}) e ON e.id = k.employee_id
            WHERE k.created_at >= ${SINCE} AND k.created_at < ${UNTIL}
            GROUP BY 1 ORDER BY 1`,

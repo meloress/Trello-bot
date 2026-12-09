@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Ranglar "R G B" ko'rinishida — Tailwind'ning /alpha sintaksisi uchun.
-   Grafik ranglari (--s-*) dataviz validatoridan o'tgan: 3 slot, light/dark alohida. */
+   Grafik ranglari (--s-*) dataviz validatoridan o'tgan: 4 slot (qo'shni juftlar, stack), light/dark alohida. */
 :root {
   color-scheme: light;
   --canvas: 241 243 242; --panel: 255 255 255; --sunken: 246 248 247; --line: 222 227 225;
@@ -11,7 +11,7 @@
   --rail: 27 38 44; --rail-ink: 236 241 240; --rail-soft: 150 166 170;
   --brand: 14 116 104; --brand-ink: 255 255 255;
   --good: 10 140 40; --bad: 210 52 54; --warn: 191 120 0;
-  --s-trello: #257de0; --s-checklist: #f47230; --s-vazifa: #00b894;
+  --s-trello: #257de0; --s-checklist: #f47230; --s-vazifa: #00b894; --s-manual: #6a4ce2;
   --st-good: #0aac23; --st-bad: #dc3c3d; --st-warn: #fbb315; --st-info: #7f939b; --st-none: #c3cbc8;
   --grid: #e6eae8; --axis: #7c8a8f;
 }
@@ -23,7 +23,7 @@
     --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
     --brand: 45 178 160; --brand-ink: 6 22 20;
     --good: 52 196 82; --bad: 238 104 105; --warn: 232 170 40;
-    --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888;
+    --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888; --s-manual: #9887ef;
     --st-good: #0aac23; --st-bad: #dc3c3d; --st-warn: #fbb315; --st-info: #7f939b; --st-none: #4a5559;
     --grid: #2c363b; --axis: #849499;
   }
@@ -35,7 +35,7 @@
   --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
   --brand: 45 178 160; --brand-ink: 6 22 20;
   --good: 52 196 82; --bad: 238 104 105; --warn: 232 170 40;
-  --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888;
+  --s-trello: #338ced; --s-checklist: #e76624; --s-vazifa: #00a888; --s-manual: #9887ef;
   --st-good: #0aac23; --st-bad: #dc3c3d; --st-warn: #fbb315; --st-info: #7f939b; --st-none: #4a5559;
   --grid: #2c363b; --axis: #849499;
 }

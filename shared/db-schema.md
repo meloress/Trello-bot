@@ -263,7 +263,7 @@ deduplikatsiya qilib qo'shadi). `task_service.create_task()`ning
 | id | PK | |
 | employee_id | FK -> employees.id | |
 | score | NUMERIC(8,2) | masalan: -1, -1.5, +1. 2026-11-04 dan kasr: Nazorat Trello jarimasi soatbay (`penalty_service.hourly_penalty`) |
-| reason | TEXT | |
+| reason | TEXT | Prefiks = manba: `Checklist:` / `Vazifa:` (boshqa botlar), `Qo'lda:` (web panelda admin/rahbar, 2026-12-09), boshqasi — Trello bot. Panelda o'zgartirilgan ballga ` · Qo'lda o'zgartirildi: eski → yangi (sabab)` qo'shiladi |
 | created_at / updated_at | TIMESTAMPTZ | |
 
 **Bog'lanishlar**: `employee` (M-1).
