@@ -6,6 +6,18 @@
 (function () {
   const el = document.getElementById("melores-splash");
   if (!el) return;
+  // Bir ochilishda bir marta: Trello -> /vazifa/ -> orqaga o'tishda har safar 2 soniya kutilmasin.
+  // sessionStorage — shu Mini App oynasi yopilguncha (uchala bo'lim bitta domenda).
+  let seen = false;
+  try {
+    seen = sessionStorage.getItem("melores-splash") === "1";
+    sessionStorage.setItem("melores-splash", "1");
+  } catch (e) { /* storage yopiq — har safar o'ynaydi */ }
+  if (seen) {
+    el.remove();
+    window.MeloresSplash = { ready: Promise.resolve(), hide() {} };
+    return;
+  }
   const rotor = el.querySelector(".rotor");
   const ring = el.querySelector(".ring");
   const logoWrap = el.querySelector(".logo-wrap");

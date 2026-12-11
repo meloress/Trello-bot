@@ -684,6 +684,7 @@ async function _bootstrap() {
     applyTheme(app.colorScheme);
     app.onEvent("themeChanged", () => applyTheme(app.colorScheme));
     app.BackButton.onClick(goBack);
+    app.MainButton.hide();  // Trello Mini App'dan o'tilganda uning tugmasi qolib ketmasin
   } else {
     applyTheme("light");
   }

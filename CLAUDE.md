@@ -384,7 +384,10 @@ into `bot/vazifa/` and `bot/checklist/` (commit 3b125d9 = byte-for-byte copy, th
   `/checklist/` — same domain, as Bot API 10.2 blocks Mini App methods from foreign origins. Their `webapp.py`
   strip the prefix (`rel_path`) before the `/api/` and `/api/internal/` auth checks; frontends use relative
   `api`. Root `client_max_size` is 15 MB when Vazifa is on (task files). `/me.sections` drives two nav-cards
-  (Vazifa = everyone; Checklist = its own `scope()`), also on the mebel "ishlamayapti" screen.
+  (Vazifa = everyone; Checklist = its own `scope()`). A user with no Trello module (mebel staff, department-less
+  workers — 15 of 36 on 2026-12-11) gets a greeting + those cards, not the red "ishlamayapti" banner. Sections are
+  plain page navigations (`location.href`; their root Back = `"../"`), so each bootstrap hides the previous page's
+  stale MainButton/BackButton, and the splash plays once per Mini App window (`sessionStorage`, all three `splash.js`).
 - **Removed from the copies:** each bot's own polling/`main.py`, its TCPSite, and every `set_chat_menu_button`
   call (Checklist's `sync_menus` reset the *global* menu button — it would have removed the Trello Mini App button).
   Each section keeps its own `AsyncIOScheduler` (`start_sections()`), its job ids and Sozlamalar re-scheduling.

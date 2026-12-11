@@ -3162,6 +3162,9 @@ async function _bootstrap() {
     applyTheme(app.colorScheme);
     app.onEvent("themeChanged", () => applyTheme(app.colorScheme));
     app.BackButton.onClick(goBack);
+    // /vazifa/ yoki /checklist/ dan "../" bilan qaytilganda ularning tugmalari Telegram'da qolib ketadi.
+    app.BackButton.hide();
+    app.MainButton.hide();
   } else {
     applyTheme("light");
   }
@@ -3184,8 +3187,12 @@ async function _bootstrap() {
   // Xodimning yagona moduli vaqtincha o'chirilgan (hozir "Fasad seh",
   // server `MEBEL_ENABLED`) — kiradigan joy yo'q.
   if (modules.length === 0) {
-    // Fasad seh xodimi: Trello qismi yopiq, lekin vazifa/checklist bo'limlari ishlaydi.
-    setScreen(`<p class="error-banner">${esc(t("module_disabled"))}</p>${sectionCardsHtml()}`);
+    // Fasad seh / bo'limsiz xodim: Trello qismi yopiq, lekin vazifa/checklist bo'limlari ishlaydi —
+    // ular uchun bu oddiy bosh sahifa, qizil "ishlamayapti" yozuvi emas (2026-12-11).
+    const cards = sectionCardsHtml();
+    setScreen(cards
+      ? `<p class="greet-wave">${esc(t("greeting"))}</p><p class="greet">${esc(state.employee.full_name)} 👋</p>${cards}`
+      : `<p class="error-banner">${esc(t("module_disabled"))}</p>`);
     bindSectionCards();
     return;
   }
