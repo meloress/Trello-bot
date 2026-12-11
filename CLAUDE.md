@@ -320,9 +320,12 @@ server-enforced in `_add_scan`; Mini App shrinks to ~1280 px JPEG, `decode_photo
 `client_max_size` 4 MB) — the photo goes to supervisors/observers with the «Qadoqlandi» text, which now also says how many
 pieces were marked by hand and over how many minutes (too-fast marking is visible). QR-finished orders need no photo. A
 measurement spot-check was considered and dropped: the size is on screen, so it proves nothing. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
-404 otherwise); admin/rahbar/kuzatuvchi see both. Fasad packing is **off** until a
-"Fasad seh"-like department gets `trello_start_list` — note that also makes it a label/
-start-list department, so its members stop getting Trello member holds (`_label_dept_ids`).
+404 otherwise); admin/rahbar/kuzatuvchi see both. **Fasad packing is live (2026-12-11, user):** a separate department **"Fasad upakovka"** (id 107, Nazorat Trello,
+SLA 24) — not "Fasad seh", whose staff keep their Trello member holds. `trello_start_list` may hold **several
+comma-separated words** (`start_list_words()`); here `"malyarka sklad,laminox 100%,eman 100%"` = the three lists where
+shpon/laminox/eman seh ends, so a FASAD card moving into any of them opens the 24 h packing hold. Cards already sitting
+in those lists before 2026-12-11 got no hold (no move event) — packed without a deadline. All 50 imported fasad lists
+were checked against the board that day: every one still has an open card, so none were removed.
 
 ### Nazorat Trello: fasad holati + montajchi da'vosi — 3-modul (2026-12-02)
 

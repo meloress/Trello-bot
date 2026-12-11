@@ -176,6 +176,19 @@ Karta:1/2     List razmeri:2800/2070     Detallar soni:7/14
         raise AssertionError("eni yo'q kodsiz jadval qabul qilindi")
     except ValueError:
         pass
+    # Start-list bir nechta bo'lishi mumkin (vergul bilan): fasad seh tugagan uchala list (2026-12-11, foydalanuvchi)
+    from services import trello_hold_service as holds
+    fasad = SimpleNamespace(trello_start_list="malyarka sklad, laminox 100%,,eman 100%")
+    korpus = SimpleNamespace(trello_start_list="raspilda tayyor")
+    deps = [korpus, fasad]
+    assert holds.match_start_list("Malyarka sklad", deps) is fasad
+    assert holds.match_start_list("LAMINOX 100% TAYYOR", deps) is fasad
+    assert holds.match_start_list("eman 100% tayyor", deps) is fasad
+    assert holds.match_start_list("korpus raspilda tayyor 100% tayyor", deps) is korpus
+    assert holds.match_start_list("Shpon va shkurka sehta", deps) is None
+    assert holds.match_start_list("Malyarka sklad stop", deps) is None
+    assert holds.match_start_list("", [SimpleNamespace(trello_start_list=",")]) is None  # bo'sh bo'lak hammaga mos kelmasin
+
     # Paket rasmi: faqat JPEG, 3 MB gacha, data URL yoki sof base64
     import base64
     from miniapp.api.packing import decode_photo

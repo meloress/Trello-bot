@@ -191,13 +191,18 @@ async def label_departments() -> list[Department]:
             Department.module == NAZORAT_TRELLO, Department.trello_label.isnot(None)))).all())
 
 
+def start_list_words(department) -> list[str]:
+    """`trello_start_list` — bir yoki bir nechta so'z, vergul bilan (Fasad upakovka: "malyarka sklad,laminox 100%,eman 100%")."""
+    return [w.strip().lower() for w in (department.trello_start_list or "").split(",") if w.strip()]
+
+
 def match_start_list(list_name: str | None, departments) -> Department | None:
-    """Karta o'tgan list nomida bo'limning `trello_start_list` so'zi bor
+    """Karta o'tgan list nomida bo'limning `trello_start_list` so'zlaridan biri bor
     ("korpus raspilda tayyor 100% tayyor" -> Korpus upakovka). Stop listi hisobga olinmaydi."""
     name = (list_name or "").lower()
     if is_stop_list(name):
         return None
-    return next((d for d in departments if d.trello_start_list and d.trello_start_list.lower() in name), None)
+    return next((d for d in departments if any(w in name for w in start_list_words(d))), None)
 
 
 def plan_start_list_move(before: str, after: str) -> str:
