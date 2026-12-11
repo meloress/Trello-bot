@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("BOT_TOKEN", "1:x")
 os.environ.setdefault("DATABASE_URL", "postgresql://u:p@localhost/db")
 
-import jobs  # noqa: E402
-from logic import DELIVERED  # noqa: E402
+from checklist import jobs  # noqa: E402
+from checklist.logic import DELIVERED  # noqa: E402
 
 jobs.SEND_GAP = jobs.PER_CHAT_GAP = 0
 

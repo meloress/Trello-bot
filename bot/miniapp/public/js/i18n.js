@@ -196,6 +196,8 @@ const I18N = {
 
     // Sozlamalar (16-band)
     settingsNav: "Sozlamalar",
+    section_vazifa: "Berilgan vazifalar",
+    section_checklist: "Checklist javoblari",
     settingsTitle: "Sozlamalar",
     setting_default_penalty_multiplier: "Jarima ko'paytiruvchisi",
     setting_brigade_share_ratio: "Brigadir ulushi",
@@ -576,6 +578,8 @@ const I18N = {
     savedOk: "Сохранено ✅",
 
     settingsNav: "Настройки",
+    section_vazifa: "Поручения",
+    section_checklist: "Ответы чек-листа",
     settingsTitle: "Настройки",
     setting_default_penalty_multiplier: "Множитель штрафа",
     setting_brigade_share_ratio: "Доля бригадира",

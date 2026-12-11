@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import aiohttp  # noqa: E402
 from aiohttp import web  # noqa: E402
 
-import webapp  # noqa: E402
+from checklist import webapp  # noqa: E402
 
 
 async def whoami(request):

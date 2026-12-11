@@ -24,6 +24,7 @@ from config import settings
 from core.database import async_session
 from db.repositories import EmployeeRepository
 from services import packing_service
+from utils import sections
 from utils.enums import Role
 
 logger = logging.getLogger(__name__)
@@ -119,6 +120,10 @@ async def on_group_list(message: Message, bot: Bot) -> None:
 
 @router.message(F.chat.type == "private", F.document, _is_list_file, _is_uploader)
 async def on_private_list(message: Message, bot: Bot) -> None:
+    # Birlashgan bot (2026-12-11): nomida zakaz raqami yo'q fayl — ro'yxat emas, rahbar uni vazifa
+    # sifatida yuborgan bo'lishi mumkin; Vazifa bo'limiga o'tadi ("Bundan vazifa yaratamizmi?").
+    if sections.VAZIFA_ENABLED and packing_service.order_number(message.document.file_name) is None:
+        raise SkipHandler()
     try:
         text = await handle_list_file(message, bot, quiet_unknown=False)
     except Exception:

@@ -9,16 +9,16 @@ from html import unescape
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonDefault, MenuButtonWebApp,
+from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup,
                            WebAppInfo)
 from sqlalchemy import func, or_, select
 
-from config import settings
-from db import ChecklistDay, ChecklistViewer, Employee, async_session
-import logic
-from logic import (BLOCKED, DELIVERED, MESSAGE_LIMIT, MONTHS, NEVER_STARTED, NOT_SENT, digest_block,
+from checklist.config import settings
+from checklist.db import ChecklistDay, ChecklistViewer, Employee, async_session
+from checklist import logic
+from checklist.logic import (BLOCKED, DELIVERED, MESSAGE_LIMIT, MONTHS, NEVER_STARTED, NOT_SENT, digest_block,
                    digest_summary, fmt_ball, fmt_day, is_past_deadline, local_now, penalty_for)
-import service
+from checklist import service
 
 logger = logging.getLogger(__name__)
 SEND_GAP = 0.05  # Telegram: ~30 xabar/soniya
@@ -59,32 +59,6 @@ async def send(bot: Bot, chat_id: int, text: str, **kwargs) -> bool:
         return True
     finally:
         await asyncio.sleep(SEND_GAP)
-
-
-async def set_menu(bot: Bot, chat_id: int, on: bool) -> None:
-    """"Panel" tugmasi faqat admin/rahbar/nazoratchiga; qolganlarga oddiy menyu."""
-    if not settings.miniapp_base_url:
-        return
-    button = (MenuButtonWebApp(text="Panel", web_app=WebAppInfo(url=settings.miniapp_base_url)) if on
-              else MenuButtonDefault())
-    try:
-        await bot.set_chat_menu_button(chat_id=chat_id, menu_button=button)
-    except (TelegramBadRequest, TelegramForbiddenError):
-        pass  # botni hali ochmagan — /start bosganda o'rnatiladi
-    await asyncio.sleep(SEND_GAP)
-
-
-async def sync_menus(bot: Bot) -> None:
-    """Hamma xodimning menyu tugmasini huquqiga moslaydi (ishga tushishda va
-    admin rahbar/nazoratchini o'zgartirganda)."""
-    try:
-        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())  # umumiy: Panel yo'q
-        async with async_session() as session:
-            chats = await service.panel_chats(session)
-        for chat_id, on in chats:
-            await set_menu(bot, chat_id, on)
-    except Exception:
-        logger.exception("menyu tugmalari yangilanmadi")
 
 
 async def remind(bot: Bot) -> None:

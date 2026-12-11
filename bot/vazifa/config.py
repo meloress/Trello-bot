@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,8 +8,9 @@ class Settings(BaseSettings):
     bot_token: str
     # Trello botniki bilan BIR XIL baza (Railway'dagi o'sha Postgres).
     database_url: str
-    port: int = 8080
-    miniapp_base_url: str = ""
+    # Trello botning Mini App domeni (o'sha MINIAPP_BASE_URL). Bu bo'lim shu domenning
+    # /vazifa/ yo'lida turadi (2026-12-11: uchala bot bitta botga birlashtirildi).
+    trello_miniapp_url: str = Field("", validation_alias="MINIAPP_BASE_URL")
     # Da'vo: dostavka vaqti Trello'dan (faqat O'QISH). Bo'sh bo'lsa — "noma'lum" (trello.py).
     trello_api_key: str = ""
     trello_token: str = ""
@@ -17,10 +19,15 @@ class Settings(BaseSettings):
     # vaqtlari) — bazada (`vazifa_settings`), Mini App → Sozlamalar. TZ.md §9.
 
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parent / ".env",
+        env_file=Path(__file__).resolve().parent.parent.parent / ".env",  # repo ildizi — Trello bot bilan bitta .env
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def miniapp_base_url(self) -> str:
+        """Bo'lim Mini App'i: <Trello domeni>/vazifa/ — bo'sh bo'lsa Mini App tugmalari chiqmaydi."""
+        return f"{self.trello_miniapp_url.rstrip('/')}/vazifa/" if self.trello_miniapp_url else ""
 
     @property
     def async_database_url(self) -> str:

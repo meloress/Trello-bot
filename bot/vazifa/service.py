@@ -15,11 +15,11 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from db import (AppSetting, Brigade, Department, Employee, KpiLog, PenaltyRule, VazifaAssignee, VazifaClaim,
+from vazifa.db import (AppSetting, Brigade, Department, Employee, KpiLog, PenaltyRule, VazifaAssignee, VazifaClaim,
                 VazifaEvent, VazifaGroup, VazifaMedia, VazifaMember, VazifaPenalty, VazifaSettings, VazifaTask,
                 async_session)
-import logic
-from logic import ACCEPTED, CANCELLED, DONE, OPEN_STATUSES, REFUSED, REVIEW, RUNNING_STATUSES, SENT
+from vazifa import logic
+from vazifa.logic import ACCEPTED, CANCELLED, DONE, OPEN_STATUSES, REFUSED, REVIEW, RUNNING_STATUSES, SENT
 
 logger = logging.getLogger(__name__)
 

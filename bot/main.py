@@ -1,7 +1,11 @@
 import asyncio
 
+import logging
+
 from aiogram import Bot, Dispatcher
-from aiogram.types import MenuButtonWebApp, WebAppInfo
+from aiogram.types import (BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats,
+                           MenuButtonWebApp, WebAppInfo)
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from config import settings
 from core.logger import setup_logging
@@ -10,6 +14,8 @@ from handlers.common.client_link import router as common_client_link_router
 from handlers.common.order_merge import router as common_order_merge_router
 from handlers.common.kroy_group import router as common_kroy_group_router
 from handlers.common.packing_list import router as common_packing_list_router
+from handlers.common.ball import router as common_ball_router
+from handlers.common.start import fallback_router as common_fallback_router
 from handlers.common.start import router as common_start_router
 from jobs import (
     daily_sync_job,
@@ -23,23 +29,73 @@ from jobs import (
 )
 from miniapp.server import run as run_miniapp_server
 from services import settings_service
+from utils import sections
+
+logger = logging.getLogger(__name__)
+_BG: set = set()  # fon vazifalariga havola (GC o'chirmasin)
 
 
-async def main() -> None:
-    setup_logging()
+async def start_sections(bot: Bot, bot_username: str) -> None:
+    """Birlashgan bo'limlar (utils/sections.py): o'z jadvallari, rejalashtiruvchisi va ish vaqtlari —
+    eski alohida botlarning main.py'sidagi qadamlar aynan shu tartibda. Har birining o'z
+    AsyncIOScheduler'i (job id'lari, Sozlamalardan qayta rejalash `jobs.SCHEDULER` orqali)."""
+    if sections.CHECKLIST_ENABLED:
+        from checklist import db as cl_db, jobs as cl_jobs, logic as cl_logic, service as cl_service  # noqa: PLC0415
+        await cl_db.init_db()
+        async with cl_db.async_session() as session:
+            await cl_service.load_schedule(session)
+        cl_jobs.SCHEDULER = AsyncIOScheduler(timezone=cl_logic.TZ)
+        cl_jobs.reschedule(bot)
+        cl_jobs.SCHEDULER.start()
 
-    bot = Bot(token=settings.bot_token)
+        async def _catch_up() -> None:  # 21:00 da bot o'chiq bo'lgan bo'lsa — yopilmagan kunlar
+            try:
+                await cl_jobs.catch_up(bot)
+            except Exception:
+                logger.exception("checklist catch_up xatosi")
+        task = asyncio.create_task(_catch_up())
+        _BG.add(task)
+        task.add_done_callback(_BG.discard)
+        logger.info("Checklist bo'limi yoqildi")
+    if sections.VAZIFA_ENABLED:
+        from vazifa import db as vz_db, handlers as vz_handlers, jobs as vz_jobs, logic as vz_logic  # noqa: PLC0415
+        from vazifa import service as vz_service  # noqa: PLC0415
+        await vz_db.init_db()
+        vz_handlers.MERGED = True
+        vz_jobs.BOT_USERNAME = bot_username
+        vz_jobs.SCHEDULER = AsyncIOScheduler(timezone=vz_logic.TZ)
+        vz_jobs.schedule_all(bot)
+        async with vz_db.async_session() as session:
+            vz_jobs.reschedule_stats(bot, (await vz_service.get_settings(session)).stats_times)
+        vz_jobs.SCHEDULER.start()
+        logger.info("Vazifa bo'limi yoqildi")
+    if sections.CHECKLIST_ENABLED or sections.VAZIFA_ENABLED:
+        private = [BotCommand(command="start", description="Boshlash")]
+        if sections.VAZIFA_ENABLED:
+            private.append(BotCommand(command="vazifalar", description="Mening ochiq vazifalarim"))
+        private.append(BotCommand(command="ball", description="Oylik ball va jarimalar"))
+        if sections.VAZIFA_ENABLED:
+            private.append(BotCommand(command="bekor", description="Joriy qadamni bekor qilish"))
+        await bot.set_my_commands(private, scope=BotCommandScopeAllPrivateChats())
+        if sections.VAZIFA_ENABLED:
+            await bot.set_my_commands([BotCommand(command="ulash", description="Guruhni bo'limga ulash")],
+                                      scope=BotCommandScopeAllGroupChats())
+
+
+def build_dispatcher() -> Dispatcher:
+    """Routerlar tartibi bilan dispetcher (tests/test_sections_routing.py ham shuni ishlatadi)."""
     dp = Dispatcher()
 
     # Chat endi FAQAT `/start` (ro'yxatdan o'tish + Mini App tugmasi) va
     # `/mijoz` (mijozlar Mini App'ga kira olmaydi) qo'llab-quvvatlaydi —
     # qolgan HAMMA funksiya Mini App ichida (`bot/miniapp/`).
     #
-    # TARTIB MUHIM: `common_start_router`ning oxirgi handleri
+    # TARTIB MUHIM: "Mini App'ni oching" catch-all'i (`common_fallback_router`,
+    # 2026-12-11 gacha `common_start_router`ning oxirgi handleri edi)
     # `StateFilter(None)` — HOLAT yo'q holatdagi HAR QANDAY xabarni ushlaydi
     # (aiogram bitta routerning o'z handlerlarini ro'yxatga olish tartibida
     # sinab ko'radi, birinchisi mos kelsa — TO'XTAYDI, keyingi router UMUMAN
-    # chaqirilmaydi). Shu sabab `common_start_router` ENG OXIRIDA ro'yxatdan
+    # chaqirilmaydi). Shu sabab u ENG OXIRIDA ro'yxatdan
     # o'tkaziladi — aks holda masalan yangi "/mijoz" xabari (HOLAT=None
     # holatda keladi) shu catch-all'ga tushib qolib, o'ziga mo'ljallangan
     # routerga umuman yetib bormaydi (tekshirilgan: avvalgi tartibda —
@@ -52,6 +108,26 @@ async def main() -> None:
     dp.include_router(common_kroy_group_router)
     dp.include_router(common_packing_list_router)
     dp.include_router(common_start_router)
+    # Birlashgan bo'limlar (2026-12-11, utils/sections.py) — /start'dan KEYIN (ro'yxatdan o'tish
+    # Trello'niki), "Mini App'ni oching" catch-all'idan OLDIN. Checklist Vazifa'dan oldin: savoli
+    # ochiq odamning matni javob; qolganini SkipHandler bilan Vazifa'ga o'tkazadi.
+    if sections.CHECKLIST_ENABLED or sections.VAZIFA_ENABLED:
+        dp.include_router(common_ball_router)
+    if sections.CHECKLIST_ENABLED:
+        from checklist.handlers import router as checklist_router  # noqa: PLC0415
+        dp.include_router(checklist_router)
+    if sections.VAZIFA_ENABLED:
+        from vazifa.handlers import router as vazifa_router  # noqa: PLC0415
+        dp.include_router(vazifa_router)
+    dp.include_router(common_fallback_router)
+    return dp
+
+
+async def main() -> None:
+    setup_logging()
+
+    bot = Bot(token=settings.bot_token)
+    dp = build_dispatcher()
 
     # Mini App bo'lim tugmasi: faqat MINIAPP_BASE_URL sozlangan bo'lsa (masalan
     # Railway'da public domain yoqilgach) — lokal ishlab chiqishda bu qadam
@@ -92,10 +168,12 @@ async def main() -> None:
     order_topics_job.schedule_daily(bot, app_settings.order_topics_time)
 
     scheduler.start()
+    me = await bot.get_me()
+    await start_sections(bot, me.username)
     try:
         await asyncio.gather(
             dp.start_polling(bot),
-            run_miniapp_server(bot, settings.port),
+            run_miniapp_server(bot, settings.port, me.username),
         )
     finally:
         scheduler.shutdown()

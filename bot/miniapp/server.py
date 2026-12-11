@@ -17,6 +17,7 @@ from aiohttp import web
 from miniapp.api import admin, brigadier, common, packing, seller, worker
 from miniapp.internal import create_internal_app
 from miniapp.auth import auth_middleware, observer_read_only_middleware, role_middleware
+from utils import sections
 from utils.enums import Role
 
 PUBLIC_DIR = Path(__file__).resolve().parent / "public"
@@ -53,7 +54,29 @@ async def no_cache_middleware(request: web.Request, handler) -> web.StreamRespon
     return response
 
 
-def create_app(bot: Bot) -> web.Application:
+def _slash_redirect(prefix: str):
+    async def handler(request: web.Request) -> web.Response:
+        raise web.HTTPFound(f"{prefix}/" + (f"?{request.query_string}" if request.query_string else ""))
+    return handler
+
+
+def mount_sections(app: web.Application, bot: Bot, bot_username: str) -> None:
+    """Birlashgan bo'limlar (utils/sections.py): Vazifa va Checklist Mini App'lari shu domenning
+    /vazifa/ va /checklist/ yo'lida — Telegram Mini App metodlari boshqa domendan bloklanadi
+    (Bot API 10.2), shuning uchun alohida servis emas. Ularning /api/internal/* (web panel) ham shu
+    yerda: <domen>/vazifa/api/internal/... — kaliti o'zlariniki (HMAC(DATABASE_URL)).
+    `add_static("/")` dan OLDIN ulanishi shart, aks holda "/" statik resursi bu yo'llarni yutadi."""
+    if sections.VAZIFA_ENABLED:
+        from vazifa import webapp as vz_webapp  # noqa: PLC0415
+        app.router.add_get(vz_webapp.PREFIX, _slash_redirect(vz_webapp.PREFIX))
+        app.add_subapp(vz_webapp.PREFIX, vz_webapp.create_app(bot, bot_username))
+    if sections.CHECKLIST_ENABLED:
+        from checklist import webapp as cl_webapp  # noqa: PLC0415
+        app.router.add_get(cl_webapp.PREFIX, _slash_redirect(cl_webapp.PREFIX))
+        app.add_subapp(cl_webapp.PREFIX, cl_webapp.create_app(bot, bot_username))
+
+
+def create_app(bot: Bot, bot_username: str = "") -> web.Application:
     api_app = web.Application(middlewares=[auth_middleware])
     api_app.add_routes(common.routes)
     api_app.add_routes(worker.routes)
@@ -78,7 +101,9 @@ def create_app(bot: Bot) -> web.Application:
     api_app.add_subapp("/packing", packing_app)
 
     # 4 MB: upakovka paket rasmi (Mini App ~1280 px JPEG'ga kichraytiradi, base64 bilan ~0,5 MB).
-    app = web.Application(middlewares=[no_cache_middleware], client_max_size=4 * 1024 * 1024)
+    # 15 MB: Vazifa — web paneldan vazifa fayli (10 MB) base64 bilan; so'rov hajmi ROOT ilovadan olinadi.
+    max_mb = 15 if sections.VAZIFA_ENABLED else 4
+    app = web.Application(middlewares=[no_cache_middleware], client_max_size=max_mb * 1024 * 1024)
     # `add_subapp()` sub-app "state"ni ota-ilovadan avtomatik meros qilib
     # olmaydi — shu sabab "bot" faqat shu (ROOT) darajada saqlanadi, va
     # handlerlar ichida (istalgan chuqurlikdagi sub-app bo'lsa ham)
@@ -88,13 +113,14 @@ def create_app(bot: Bot) -> web.Application:
     app["bot"] = bot
     app.add_subapp("/api/miniapp", api_app)
     app.add_subapp("/api/internal", create_internal_app())  # web panel boshqaruvi
+    mount_sections(app, bot, bot_username)
     app.router.add_get("/", _index)
     app.router.add_static("/", PUBLIC_DIR, show_index=False)
     return app
 
 
-async def run(bot: Bot, port: int) -> None:
-    app = create_app(bot)
+async def run(bot: Bot, port: int, bot_username: str = "") -> None:
+    app = create_app(bot, bot_username)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, host="0.0.0.0", port=port)

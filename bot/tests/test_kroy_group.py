@@ -166,7 +166,7 @@ finally:
     kroy_group.settings.kroy_group_chat_id = None
 
 # catch-all ("Mini App'ni oching") — faqat shaxsiy chatda; guruhda jim (2026-12-09)
-catch = next(h for h in start.router.message.handlers if h.callback.__name__ == "on_any_other_message")
+catch = next(h for h in start.fallback_router.message.handlers if h.callback.__name__ == "on_any_other_message")
 group_filters = [f for f in catch.filters if "StateFilter" not in repr(f.callback)]
 assert group_filters and not all(asyncio.run(f.call(msg())) for f in group_filters)
 assert all(asyncio.run(f.call(private)) for f in group_filters)

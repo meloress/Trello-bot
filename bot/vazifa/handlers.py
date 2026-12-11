@@ -15,6 +15,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -23,16 +24,16 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMa
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from config import settings
-from db import Employee, VazifaAssignee, VazifaClaim, VazifaRating, VazifaTask, async_session
-import actions
-import jobs
-from jobs import (assignee_kb, controls_kb, edit_markup, notify_group, refused_kb, review_kb, send, send_msg)
-import logic
-from logic import (ACCEPTED, OPEN_STATUSES, REFUSED, REVIEW, RUNNING_STATUSES, SENT, escape, fmt_ball, fmt_dt,
+from vazifa.config import settings
+from vazifa.db import Employee, VazifaAssignee, VazifaClaim, VazifaRating, VazifaTask, async_session
+from vazifa import actions
+from vazifa import jobs
+from vazifa.jobs import (assignee_kb, controls_kb, edit_markup, notify_group, refused_kb, review_kb, send, send_msg)
+from vazifa import logic
+from vazifa.logic import (ACCEPTED, OPEN_STATUSES, REFUSED, REVIEW, RUNNING_STATUSES, SENT, escape, fmt_ball, fmt_dt,
                    fmt_left)
-import service
-import trello
+from vazifa import service
+from vazifa import trello
 
 router = Router()
 private = Router()
@@ -47,6 +48,9 @@ STALE = "Bu qadam eskirgan — qaytadan boshlang."
 CONTACT_KB = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="📱 Raqamni ulashish", request_contact=True)]],
                                  resize_keyboard=True, one_time_keyboard=True)
 PAGE = 8  # ijrochi tanlashda bir sahifada
+# Birlashgan bot (2026-12-11, main.py yoqadi): vazifa bermaydigan odamning xabari Trello'ning
+# "Mini App" javobiga o'tadi. Testlarda False — eski "Vazifani faqat admin..." javobi tekshiriladi.
+MERGED = False
 REASON_MIN, REASON_MAX = 3, 500
 
 
@@ -206,21 +210,26 @@ async def start(message: Message, state: FSMContext | None = None) -> None:
                                  "raqamingizni ulashing — admin sizni shu raqam bilan qo'shgan bo'lishi kerak.",
                                  reply_markup=CONTACT_KB)
             return
-        await service.add_member(session, emp.id)
-        await session.commit()
-        pending = await service.undelivered_for(session, emp.id)
-    await jobs.set_menu(message.bot, message.chat.id)
     hint = ("Vazifa berish: rasm, video yoki matnni shu yerga yuboring (forward ham bo'ladi)."
             if await _creator(emp) else "Sizga vazifa berilsa, shu yerga keladi.")
     await message.answer(f"Assalomu alaykum, {escape(emp.full_name)}!\n{hint}\n"
                          "Ro'yxat: pastdagi «Vazifalar» tugmasi yoki /vazifalar", parse_mode="HTML")
-    # Ochmagan paytida yetkazilmay qolgan vazifalar — hozir (TZ §6.1, §8.6)
+    await on_started(message.bot, emp)
+
+
+async def on_started(bot, emp: Employee) -> None:
+    """Xodim botni ochdi: a'zo bo'ladi va ochmagan paytida yetkazilmay qolgan vazifalari hozir
+    keladi (TZ §6.1, §8.6). Birlashgan botda Trello'ning /start'i ham shuni chaqiradi."""
+    async with async_session() as session:
+        await service.add_member(session, emp.id)
+        await session.commit()
+        pending = await service.undelivered_for(session, emp.id)
     for task, row in pending:
-        if await jobs.deliver(message.bot, row.id, notify_creator_on_fail=False):
+        if await jobs.deliver(bot, row.id, notify_creator_on_fail=False):
             async with async_session() as session:
                 creator = await session.get(Employee, task.creator_id)
             if creator and creator.telegram_id and creator.id != emp.id:
-                await send(message.bot, creator.telegram_id,
+                await send(bot, creator.telegram_id,
                            f"✅ {escape(emp.full_name)} botni ochdi, #{task.id} yetib bordi.")
 
 
@@ -1393,6 +1402,8 @@ async def other(message: Message, state: FSMContext) -> None:
         creator = await service.is_creator(session, emp)
         installer = await service.is_installer(session, emp)
     if not creator and not installer:
+        if MERGED:  # birlashgan botda — Trello'ning "Mini App" javobiga (handlers/common/start.py)
+            raise SkipHandler()
         await message.answer("Vazifani faqat admin, rahbar, sotuvchilar va Ustanovka brigadiri beradi. "
                              "Sizning vazifalaringiz: /vazifalar")
         return

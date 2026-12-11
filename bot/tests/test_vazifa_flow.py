@@ -37,12 +37,12 @@ from aiogram.types import (CallbackQuery, Chat, Contact, File, Message, MessageI
                            User)
 from sqlalchemy import select, text  # noqa: E402
 
-import db  # noqa: E402
-import handlers  # noqa: E402
-import jobs  # noqa: E402
-import logic  # noqa: E402
-import service  # noqa: E402
-from db import (Employee, KpiLog, VazifaAssignee, VazifaEvent, VazifaGroup, VazifaPenalty,  # noqa: E402
+from vazifa import db  # noqa: E402
+from vazifa import handlers  # noqa: E402
+from vazifa import jobs  # noqa: E402
+from vazifa import logic  # noqa: E402
+from vazifa import service  # noqa: E402
+from vazifa.db import (Employee, KpiLog, VazifaAssignee, VazifaEvent, VazifaGroup, VazifaPenalty,  # noqa: E402
                 VazifaSettings, VazifaTask, async_session)
 
 jobs.SEND_GAP = jobs.GROUP_GAP = 0
@@ -624,7 +624,7 @@ async def main():
     assert len(mine9) == 1, mine9
 
     # ---- 12. Mini App API (TZ §10) -------------------------------------------------------------
-    import webapp
+    from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
     client = TestClient(TestServer(webapp.create_app(bot, "testbot")))
     await client.start_server()

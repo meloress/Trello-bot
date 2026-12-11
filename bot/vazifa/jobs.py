@@ -22,17 +22,17 @@ from html import unescape
 from aiogram import Bot
 from aiogram.exceptions import (TelegramBadRequest, TelegramForbiddenError, TelegramMigrateToChat,
                                 TelegramRetryAfter)
-from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonDefault, MenuButtonWebApp,
+from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup,
                            Message, WebAppInfo)
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from config import settings
-from db import Employee, VazifaAssignee, VazifaGroup, VazifaRating, VazifaTask, async_session
-import logic
-from logic import ACCEPTED, REFUSED, REVIEW, RUNNING_STATUSES, SENT, escape, fmt_ball, fmt_dt, fmt_left
-import service
-import trello
+from vazifa.config import settings
+from vazifa.db import Employee, VazifaAssignee, VazifaGroup, VazifaRating, VazifaTask, async_session
+from vazifa import logic
+from vazifa.logic import ACCEPTED, REFUSED, REVIEW, RUNNING_STATUSES, SENT, escape, fmt_ball, fmt_dt, fmt_left
+from vazifa import service
+from vazifa import trello
 
 logger = logging.getLogger(__name__)
 SEND_GAP = 0.05  # Telegram: ~30 xabar/soniya
@@ -92,25 +92,6 @@ async def edit_markup(bot: Bot, chat_id: int | None, message_id: int | None, mar
         await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id, reply_markup=markup)
     except (TelegramBadRequest, TelegramForbiddenError):
         pass  # xabar o'chirilgan / tugmalar o'sha / bloklagan — muhim emas
-
-
-async def set_menu(bot: Bot, chat_id: int) -> None:
-    """"Vazifalar" Mini App tugmasi — ro'yxatdan o'tgan HAR BIR xodimga (TZ §10)."""
-    if not settings.miniapp_base_url:
-        return
-    try:
-        await bot.set_chat_menu_button(chat_id=chat_id, menu_button=MenuButtonWebApp(
-            text="Vazifalar", web_app=WebAppInfo(url=settings.miniapp_base_url)))
-    except (TelegramBadRequest, TelegramForbiddenError):
-        pass
-
-
-async def reset_default_menu(bot: Bot) -> None:
-    """Ro'yxatdan o'tmaganlarga Mini App tugmasi ko'rinmasin."""
-    try:
-        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
-    except TelegramBadRequest:
-        logger.exception("umumiy menyu tugmasi o'rnatilmadi")
 
 
 _SENDERS = {"photo": "send_photo", "video": "send_video", "document": "send_document", "voice": "send_voice",
@@ -214,8 +195,9 @@ async def send_group_text(bot: Bot, chat_id: int, text: str) -> None:
 
 # --- Tugmalar (callback prefikslari — handlers.py boshida) ----------------------------------
 
-def _b(text: str, data: str) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=text, callback_data=data)
+def _b(text: str, data: str, style: str | None = None) -> InlineKeyboardButton:
+    """style (Bot API 9.4): success = yashil, danger = qizil; eski Telegram'da oddiy tugma."""
+    return InlineKeyboardButton(text=text, callback_data=data, style=style)
 
 
 def miniapp_url(task_id: int) -> str | None:
@@ -234,7 +216,7 @@ def assignee_kb(task_id: int, kind: str, accepted: bool, refusable: bool) -> Inl
     if accepted:
         rows = [[_b("📷 Bajarildi", f"vz:done:{task_id}")]]
     else:
-        rows = [[_b("✅ Qabul qildim", f"vz:acc:{task_id}")] + ([_b("❌ Rad etaman", f"vz:ref:{task_id}")]
+        rows = [[_b("✅ Qabul qildim", f"vz:acc:{task_id}", "success")] + ([_b("❌ Rad etaman", f"vz:ref:{task_id}", "danger")]
                                                                if refusable else [])]
     if kind == "brigadier":
         rows.append([_b("👥 Ishchiga berish", f"vz:dlg:{task_id}")])
@@ -245,12 +227,12 @@ def controls_kb(task: VazifaTask) -> InlineKeyboardMarkup | None:
     """Boshqaruv kartasi (creator/admin) — holatga mos tugmalar (TZ §6.2, §6.7, §10.2)."""
     t = task.id
     if task.status in (SENT, ACCEPTED):
-        rows = [[_b("⏱ Muddat", f"vz:chd:{t}"), _b("🔁 Boshqaga", f"vz:re:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}")]]
+        rows = [[_b("⏱ Muddat", f"vz:chd:{t}"), _b("🔁 Boshqaga", f"vz:re:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}", "danger")]]
     elif task.status == REVIEW:
-        rows = [[_b("✅ Qabul", f"vz:ap:{t}"), _b("↩️ Qaytarish", f"vz:back:{t}")],
-                [_b("⏱ Muddat", f"vz:chd:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}")]]
+        rows = [[_b("✅ Qabul", f"vz:ap:{t}", "success"), _b("↩️ Qaytarish", f"vz:back:{t}")],
+                [_b("⏱ Muddat", f"vz:chd:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}", "danger")]]
     elif task.status == REFUSED:
-        rows = [[_b("🔁 Boshqaga berish", f"vz:re:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}")],
+        rows = [[_b("🔁 Boshqaga berish", f"vz:re:{t}"), _b("✖️ Bekor qilish", f"vz:cn:{t}", "danger")],
                 [_b("⏱ Muddat", f"vz:chd:{t}")]]
     else:
         return None
@@ -258,7 +240,7 @@ def controls_kb(task: VazifaTask) -> InlineKeyboardMarkup | None:
 
 
 def review_kb(task_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[_b("✅ Qabul", f"vz:ap:{task_id}"),
+    return InlineKeyboardMarkup(inline_keyboard=[[_b("✅ Qabul", f"vz:ap:{task_id}", "success"),
                                                   _b("↩️ Qaytarish", f"vz:back:{task_id}")]] + _miniapp_row(task_id))
 
 
@@ -267,7 +249,7 @@ def refused_kb(task_id: int, by_brigadier: bool) -> InlineKeyboardMarkup:
     if by_brigadier:
         row = [_b("🔁 Boshqaga berish", f"vz:dlg:{task_id}"), _b("🙋 O'zim bajaraman", f"vz:self:{task_id}")]
     else:
-        row = [_b("🔁 Boshqaga berish", f"vz:re:{task_id}"), _b("✖️ Bekor qilish", f"vz:cn:{task_id}")]
+        row = [_b("🔁 Boshqaga berish", f"vz:re:{task_id}"), _b("✖️ Bekor qilish", f"vz:cn:{task_id}", "danger")]
     return InlineKeyboardMarkup(inline_keyboard=[row])
 
 

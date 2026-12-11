@@ -4,7 +4,8 @@
    ekranlar boshqa: xodim savollari, javoblar, nazoratchilar, jarima sozlamasi.
    Trello botdagi yordamchi o'zgarsa — bu yerda ham yangilang. */
 
-const API_BASE = "/api";
+// Nisbiy: bo'lim Trello Mini App domenining /checklist/ yo'lida (birlashgan bot, 2026-12-11).
+const API_BASE = "api";
 const root = document.getElementById("app");
 const tabbarRoot = document.getElementById("tabbar");
 const state = { me: null };
@@ -195,6 +196,8 @@ async function goBack() {
     nav.stack.pop();
     nav.transition = "back";
     await renderCurrent();
+  } else {
+    location.href = "../";  // bo'limning bosh ekrani — umumiy Mini App'ga qaytish
   }
 }
 
@@ -212,8 +215,7 @@ async function replaceTop(renderFn, ...args) {
 async function renderCurrent() {
   const app = tg();
   if (app) {
-    if (nav.stack.length > 1) app.BackButton.show();
-    else app.BackButton.hide();
+    app.BackButton.show();  // bosh ekranda ham: umumiy Mini App'ga qaytaradi (goBack)
   }
   hideMainButton();
   const [fn, args] = nav.stack[nav.stack.length - 1];

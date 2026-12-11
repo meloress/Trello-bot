@@ -18,18 +18,19 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from sqlalchemy import case, delete, func, or_, select
 
-from config import settings
-from db import (ChecklistAnswer, ChecklistDay, ChecklistQuestion, ChecklistSettings, ChecklistViewer,
+from checklist.config import settings
+from checklist.db import (ChecklistAnswer, ChecklistDay, ChecklistQuestion, ChecklistSettings, ChecklistViewer,
                 Employee, KpiLog, async_session)
-import jobs
-from jobs import send, sync_menus
-import logic
-from logic import (MONTHS, applies, fmt_ball, fmt_day, is_locked, local_now, question_day,
+from checklist import jobs
+from checklist.jobs import send
+from checklist import logic
+from checklist.logic import (MONTHS, applies, fmt_ball, fmt_day, is_locked, local_now, question_day,
                    reminder_times)
-import service
+from checklist import service
 
 logger = logging.getLogger(__name__)
 PUBLIC = Path(__file__).resolve().parent / "public"
+PREFIX = "/checklist"  # Trello Mini App serverida shu yo'l ostida (miniapp/server.py)
 INIT_DATA_MAX_AGE = 24 * 3600
 HISTORY_DAYS = 7
 # Web panel -> bot (2026-12-07, Trello botdagi `miniapp/internal.py` kabi): faqat `/api/internal/*`
@@ -56,11 +57,19 @@ def verify_init_data(init_data: str, bot_token: str, now: float | None = None) -
     return int(json.loads(pairs["user"])["id"])
 
 
+def rel_path(path: str) -> str:
+    """Yo'l bo'lim prefiksisiz: birlashgan botda bu ilova Trello serverining {PREFIX}/ ostida
+    turadi (`miniapp/server.py`), testda esa prefikssiz. Prefiks olib tashlanmasa "/api/" tekshiruvi
+    hech qachon mos kelmay, himoya umuman ishlamas edi (2026-12-11)."""
+    return path[len(PREFIX):] if path.startswith(PREFIX + "/") else path
+
+
 @web.middleware
 async def auth(request: web.Request, handler):
-    if not request.path.startswith("/api/"):
+    path = rel_path(request.path)
+    if not path.startswith("/api/"):
         return await handler(request)
-    if request.path.startswith("/api/internal/"):
+    if path.startswith("/api/internal/"):
         given = request.headers.get(INTERNAL_HEADER, "")
         if not settings.database_url or not hmac.compare_digest(given, internal_key(settings.database_url)):
             return web.json_response({"error": "forbidden"}, status=403)
@@ -492,7 +501,6 @@ async def set_viewer(request):
         await session.execute(mine)
         session.add_all(ChecklistViewer(viewer_id=viewer_id, employee_id=e) for e in valid if e != viewer_id)
         await session.commit()
-    _refresh_menus(request)
     return web.json_response({"ok": True})
 
 
@@ -513,17 +521,7 @@ async def set_leader(request):
         s.leader_ids = sorted(ids | {emp_id} if on else ids - {emp_id})
         await session.commit()
     logger.info("checklist rahbar %s: %s (admin %s)", "qo'shildi" if on else "olindi", emp_id, request["me"].id)
-    _refresh_menus(request)
     return web.json_response({"ok": True})
-
-
-def _refresh_menus(request) -> None:
-    """Panel tugmasini kimga ko'rsatish o'zgardi — fonda hammasini moslaymiz."""
-    bot = request.config_dict.get("bot")
-    if bot is not None:
-        task = asyncio.create_task(sync_menus(bot))
-        _BG.add(task)
-        task.add_done_callback(_BG.discard)
 
 
 _BG: set = set()  # fon vazifalariga havola (GC o'chirmasin)
@@ -604,9 +602,3 @@ def create_app(bot=None, bot_username: str = "") -> web.Application:
     app.router.add_static("/", PUBLIC, show_index=False)
     return app
 
-
-async def run(bot, bot_username: str) -> None:
-    runner = web.AppRunner(create_app(bot, bot_username))
-    await runner.setup()
-    await web.TCPSite(runner, "0.0.0.0", settings.port).start()
-    logger.info("Mini App :%s da ishlayapti", settings.port)

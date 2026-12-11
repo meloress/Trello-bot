@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from logic import (ACCEPTED, CANCELLED, DONE, REFUSED, REVIEW, SENT, Rule, RuleNotConfigured,  # noqa: E402
+from vazifa.logic import (ACCEPTED, CANCELLED, DONE, REFUSED, REVIEW, SENT, Rule, RuleNotConfigured,  # noqa: E402
                    can_refuse, can_transition, check_settings, dept_stats_text, fmt_ball, fmt_left,
                    general_stats_text, hourly_penalty, is_overdue, kpi_month, kpi_reason, late_hours, late_seconds,
                    local_day_bounds, local_month_bounds, month_row_score, normalize_phone, parse_deadline,
@@ -92,7 +92,7 @@ assert not can_refuse(d, None, 60, d + timedelta(minutes=70))
 assert can_refuse(d, None, 180, d + timedelta(minutes=189)) and not can_refuse(d, None, 180, d + timedelta(minutes=190))
 assert not can_refuse(d, None, 0, d)                          # 0 — rad etib bo'lmaydi
 # qabul bosqichlari (2026-11-30): 180 daq — 60, 120 eslatma, 180 ogohlantirish; 190 da avtomatik qabul
-from logic import accept_stage, accept_total_min  # noqa: E402
+from vazifa.logic import accept_stage, accept_total_min  # noqa: E402
 assert [accept_stage(d, 180, d + timedelta(minutes=m)) for m in (0, 59, 60, 119, 120, 179, 180, 500)] ==     [(0, 3), (0, 3), (1, 3), (1, 3), (2, 3), (2, 3), (3, 3), (3, 3)]
 assert accept_stage(d, 60, d + timedelta(minutes=60)) == (1, 1) and accept_stage(d, 90, d + timedelta(minutes=90)) == (2, 2)
 assert accept_stage(d, 0, d + H) == (0, 0)
@@ -184,7 +184,7 @@ assert "· 75 000 so'm" in dept_stats_text("Kroychi", at, 0, 0, 0, 0, -1, [], 75
 assert "so'm" not in dept_stats_text("Raspil", at, 0, 0, 0, 0, None, [], 0)
 
 # --- Tanlangan jarima: SUTKALIK, har boshlangan kechikkan soatga 1/24 (2026-12-02) ----------
-from logic import PENALTY_BALLS, PENALTY_SUMS, fixed_penalty, fmt_sum, penalty_label, penalty_text  # noqa: E402
+from vazifa.logic import PENALTY_BALLS, PENALTY_SUMS, fixed_penalty, fmt_sum, penalty_label, penalty_text  # noqa: E402
 assert PENALTY_BALLS == [0, 0.5, 1, 1.5, 2, 2.5, 3] and PENALTY_SUMS == [0, 50000, 75000, 100000, 200000]
 assert fixed_penalty(1.5, 100000, 0) == (0.0, 0)          # o'z vaqtida — hech narsa
 assert fixed_penalty(1.5, 100000, 4) == (-0.25, 16667)     # 4/24 sutka
@@ -219,7 +219,7 @@ for bad in [{"refuse_window_min": 1441}, {"refuse_window_min": True}, {"overdue_
 assert check_settings({"stats_times": []}, CUR)["stats_times"] == []
 
 # --- Montajchi da'vosi (3-modul) ---------------------------------------------------------
-from logic import claim_delivery_text, claim_late, delivered_from_actions, order_number  # noqa: E402
+from vazifa.logic import claim_delivery_text, claim_late, delivered_from_actions, order_number  # noqa: E402
 assert order_number("2239 kuxnya, eshik singan") == "2239" and order_number("AA02239_07.005") == "2239"
 assert order_number("12 ta detal") is None and order_number("tel 998901234567") is None and order_number(None) is None
 _t = lambda s: datetime.fromisoformat(s)  # noqa: E731
@@ -237,7 +237,7 @@ assert "kech" in claim_delivery_text(d, True, d + timedelta(hours=4)) and "4 soa
 assert "noma'lum" in claim_delivery_text(None, None, d) and "kech" not in claim_delivery_text(d, False, d)
 
 # --- Ustanovka brigadirining bahosi (2026-12-09) ------------------------------------------------
-from logic import brigadier_for_list, finished_installs, is_install_list  # noqa: E402
+from vazifa.logic import brigadier_for_list, finished_installs, is_install_list  # noqa: E402
 
 BR = [(21, "Mirodilla Karimov"), (22, "Olim Po'latov"), (23, "Abdulloh Qosimov"), (24, "Abdulloh Rahimov")]
 assert is_install_list("Mirodilla ustanovka") and is_install_list("Olim brigada")

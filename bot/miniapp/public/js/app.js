@@ -344,6 +344,32 @@ async function replaceTop(renderFn, ...args) {
   await renderCurrent();
 }
 
+/* Birlashgan bo'limlar (2026-12-11, server: utils/sections.py, `/me.sections`): Vazifa va Checklist
+   Mini App'lari shu domenning /vazifa/ va /checklist/ yo'lida — kartochka o'sha sahifani ochadi,
+   u yerdagi "Orqaga" shu yerga qaytaradi. Har rolning birinchi tab ekranida chiqadi. */
+function sectionCardsHtml() {
+  const s = (state.employee && state.employee.sections) || {};
+  const cards = [];
+  if (s.vazifa) cards.push(`<button class="nav-card" data-section-url="/vazifa/"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("section_vazifa"))}</span><span class="chev">›</span></button>`);
+  if (s.checklist) cards.push(`<button class="nav-card" data-section-url="/checklist/"><span class="ic">${icon("check")}</span><span class="grow">${esc(t("section_checklist"))}</span><span class="chev">›</span></button>`);
+  return cards.length ? `<div class="section-cards" style="margin-bottom:12px">${cards.join("")}</div>` : "";
+}
+
+function bindSectionCards() {
+  root.querySelectorAll("[data-section-url]").forEach((el) => {
+    el.onclick = () => { location.href = el.dataset.sectionUrl; };
+  });
+}
+
+function insertSectionCards() {
+  const html = sectionCardsHtml();
+  if (!html || root.querySelector(".section-cards")) return;
+  const title = root.querySelector(".page-title");
+  if (title) title.insertAdjacentHTML("afterend", html);
+  else root.insertAdjacentHTML("afterbegin", html);
+  bindSectionCards();
+}
+
 async function renderCurrent() {
   const app = tg();
   if (app) {
@@ -357,6 +383,10 @@ async function renderCurrent() {
   } catch (e) {
     setScreen(`<p class="error-banner">${esc(e.message || t("error_generic"))}</p><button class="btn" id="btn-retry">${esc(t("retry"))}</button>`);
     root.querySelector("#btn-retry").onclick = renderCurrent;
+  }
+  if (nav.stack.length === 1 && state.employee && nav.module) {
+    const first = tabDefsForRole(state.employee.role, nav.module)[0];
+    if (first && nav.section === first.key) insertSectionCards();
   }
   applyStagger();
   animateNumbers();
@@ -3154,7 +3184,9 @@ async function _bootstrap() {
   // Xodimning yagona moduli vaqtincha o'chirilgan (hozir "Fasad seh",
   // server `MEBEL_ENABLED`) — kiradigan joy yo'q.
   if (modules.length === 0) {
-    setScreen(`<p class="error-banner">${esc(t("module_disabled"))}</p>`);
+    // Fasad seh xodimi: Trello qismi yopiq, lekin vazifa/checklist bo'limlari ishlaydi.
+    setScreen(`<p class="error-banner">${esc(t("module_disabled"))}</p>${sectionCardsHtml()}`);
+    bindSectionCards();
     return;
   }
   if (modules.length === 1) {

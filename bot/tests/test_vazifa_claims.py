@@ -11,15 +11,15 @@ Trello o'rniga `trello.delivered_at` almashtiriladi (tarmoq yo'q).
 import asyncio
 from datetime import timedelta
 
-import test_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
+import test_vazifa_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
 from aiogram.methods import AnswerCallbackQuery, CopyMessages
 from sqlalchemy import select, text
 
-import db
-import handlers
-import service
-import trello
-from db import VazifaAssignee, VazifaClaim, VazifaTask, async_session
+from vazifa import db
+from vazifa import handlers
+from vazifa import service
+from vazifa import trello
+from vazifa.db import VazifaAssignee, VazifaClaim, VazifaTask, async_session
 
 fs, cb, msg, q, one, settle = tf.fs, tf.cb, tf.msg, tf.q, tf.one, tf.settle
 DELIVERED = [None]

@@ -364,6 +364,50 @@ also reads `packing_*` read-only to show who scanned the order).
   token matching exactly one) gets "100% zo'r / Kamchilik bor", once. Shown on the web panel's Montaj da'volari
   (`summarizeRatings`). Money (+500 so'm/kv.m) waits for tariffs.
 
+### One bot: Vazifa + Checklist inside the Trello bot (2026-12-11, user: "ishchilar 3 ta botdan ro'yxatdan o'tib yurmasin")
+
+The Vazifa bot (`Desktop/vazifa bot`, d348f71) and the Checklist bot (`Desktop/checklist bot`, 4eba2ca) were copied
+into `bot/vazifa/` and `bot/checklist/` (commit 3b125d9 = byte-for-byte copy, the next one = adaptation) and run
+**inside the Trello bot's process**, switched by two flags in `bot/utils/sections.py` (`CHECKLIST_ENABLED`,
+`VAZIFA_ENABLED`, both **False** until cutover). Code-level changes that matter:
+- **Chat routing** (`main.build_dispatcher()`): client_link, order_merge, kroy_group, packing_list, start, ball,
+  checklist, vazifa, then `start.fallback_router` (the "Mini App'ni oching" catch-all, moved out of `start.router`
+  so it runs LAST). Registration/`/start` is the Trello bot's only; its `_after_start()` calls each section's
+  `on_started()` (membership, undelivered vazifa tasks, pending checklist questions). A contact shared without
+  `/start` registers too (`on_contact_without_start`). Checklist owns a text only when it is an answer (reply to
+  the question — questions now carry a `ForceReply` — or a question is open); if the sender can also give tasks it
+  asks "javobmi yoki yangi vazifami?" (`cl:ans`/`cl:vz`), else `SkipHandler`. Vazifa with `handlers.MERGED = True`
+  passes non-creator/non-installer messages on (`SkipHandler`) instead of "Vazifani faqat admin…". A private
+  document with no order number in its name skips packing and reaches Vazifa. `/ball` (`handlers/common/ball.py`)
+  replaces both bots' `/ball` (Trello/Vazifa/Checklist/Qo'lda split, Vazifa so'm, oylik kuni).
+- **Mini Apps** are sub-apps of the Trello Mini App server (`miniapp/server.mount_sections`): `/vazifa/`,
+  `/checklist/` — same domain, as Bot API 10.2 blocks Mini App methods from foreign origins. Their `webapp.py`
+  strip the prefix (`rel_path`) before the `/api/` and `/api/internal/` auth checks; frontends use relative
+  `api`. Root `client_max_size` is 15 MB when Vazifa is on (task files). `/me.sections` drives two nav-cards
+  (Vazifa = everyone; Checklist = its own `scope()`), also on the mebel "ishlamayapti" screen.
+- **Removed from the copies:** each bot's own polling/`main.py`, its TCPSite, and every `set_chat_menu_button`
+  call (Checklist's `sync_menus` reset the *global* menu button — it would have removed the Trello Mini App button).
+  Each section keeps its own `AsyncIOScheduler` (`start_sections()`), its job ids and Sozlamalar re-scheduling.
+- **Web panel:** `web/src/routes/manage.js` `BOTS.vazifa/checklist.merged` — when true, panel calls go to the
+  Trello bot URL + `/vazifa` / `/checklist` (key unchanged: HMAC of DATABASE_URL). Flip it in the SAME commit as
+  the bot flag (`tests/test_bot_url.js`).
+- aiogram is pinned to **3.32.0** (Bot API 10.4): 3.33/3.34 crash on import under Python 3.11 (Railway).
+  Vazifa buttons use `style` (Qabul = success, Rad/Bekor = danger).
+
+**Cutover (not done yet), per section, outside 18:30–21:30 Tashkent, Checklist first:** (1) push the old bot's
+repo in "redirect" mode (replies "endi hammasi @melorestrellobot da", no jobs/webapp) — two bots must never run the
+same jobs; (2) `bot/_cutover_sections.py` (dry run, then `--write [--announce]`) — rebuilds
+`checklist_members`/`vazifa_members` for the **Trello** bot: an old member who never opened the Trello bot would
+otherwise be fined as "blocked" (Checklist's rule); it also lists `vazifa_groups` and whether the Trello bot is in
+each (add it as admin there — `/ulash` links stay valid, they are chat ids); (3) one commit: flag True +
+`manage.js` `merged: true`; push, verify deploy. Old vazifa messages/files are tied to the old bot (only 1 task
+existed). Not built: private-chat topics (needs a phone test on a test bot first), disabled buttons.
+
+Tests: `tests/test_sections_mount.py` (no DB), `tests/test_sections_routing.py` (needs `TEST_MERGED_DATABASE_URL`, a
+throwaway local Postgres — it DROPS the schema and runs `alembic upgrade head`), copied `test_vazifa_*.py` /
+`test_checklist_*.py` (Vazifa's need `TEST_DATABASE_URL`, also dropped each run — use a different DB from the
+merged one; `test_packing.py`'s DB flow needs an alembic-migrated DB).
+
 ### Nazorat Trello: 11 visible departments (2026-10-02)
 
 At the user's request only 11 `fasad_sex` departments show in the Mini App:
@@ -597,7 +641,7 @@ alembic upgrade head
 python main.py
 ```
 
-Web panel: `cd web && npm install && npm run build && npm start` (`npm run build` compiles `web/client/` into the git-ignored `web/dist/`, which `server.js` serves; for UI work run `npm run dev:client` (Vite, proxies `/api` to `WEB_PORT`) next to `npm start`). Tests: `node tests/test_analytics.js && node tests/test_orders.js && node tests/test_vazifa.js && node tests/test_checklist.js && node tests/test_packing.js && node tests/test_claims.js && node tests/test_employee_add.js && node tests/test_access.js && node tests/test_checklist_manage.js && node tests/test_titles.js && node tests/test_ball.js && node tests/test_login.js && node tests/test_csv.mjs`. Reads the **same root `.env`** as `bot/` (`dotenv.config({ path: '../.env' })`), plus its own `WEB_ADMIN_PASSWORD`/`WEB_SESSION_SECRET` — `server.js` exits immediately at startup if either is unset.
+Web panel: `cd web && npm install && npm run build && npm start` (`npm run build` compiles `web/client/` into the git-ignored `web/dist/`, which `server.js` serves; for UI work run `npm run dev:client` (Vite, proxies `/api` to `WEB_PORT`) next to `npm start`). Tests: `node tests/test_analytics.js && node tests/test_orders.js && node tests/test_vazifa.js && node tests/test_checklist.js && node tests/test_packing.js && node tests/test_claims.js && node tests/test_employee_add.js && node tests/test_access.js && node tests/test_checklist_manage.js && node tests/test_titles.js && node tests/test_ball.js && node tests/test_login.js && node tests/test_bot_url.js && node tests/test_csv.mjs`. Reads the **same root `.env`** as `bot/` (`dotenv.config({ path: '../.env' })`), plus its own `WEB_ADMIN_PASSWORD`/`WEB_SESSION_SECRET` — `server.js` exits immediately at startup if either is unset.
 
 **There is no test framework** — no pytest in `requirements.txt`. `bot/tests/` holds a small number of **plain runnable scripts** instead, each executed directly and asserting with bare `assert`, no fixtures, no DB, no network:
 
@@ -622,6 +666,8 @@ Web panel: `cd web && npm install && npm run build && npm start` (`npm run build
 .venv/Scripts/python tests/test_fasad_status.py        # fasad holati: FASAD kartalari ro'yxat bo'yicha, kun, muddat
 .venv/Scripts/python tests/test_kroy_group.py          # kroy guruhi: raqam olish, faqat ochiq zakaz, guruhda catch-all jim
 .venv/Scripts/python tests/test_internal_api.py          # web panel -> bot boshqarish: kalit, mebel himoyasi, set_active
+.venv/Scripts/python tests/test_sections_mount.py        # birlashgan bot: /vazifa/, /checklist/ sub-app, bayroqlar
+.venv/Scripts/python tests/test_sections_routing.py      # birlashgan bot: chat kimniki (TEST_MERGED_DATABASE_URL)
 
 # Run all (there is no runner — this loop is the whole "test suite"):
 for t in tests/test_*.py; do printf "%-42s " "$t"; .venv/Scripts/python "$t" >/dev/null 2>&1 && echo OK || echo FAIL; done

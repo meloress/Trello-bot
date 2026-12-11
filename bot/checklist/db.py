@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from config import settings
+from checklist.config import settings
 
 # pool_pre_ping: Railway proksisi bo'sh ulanishlarni jimgina uzadi (Trello botda
 # shu sabab so'rov abadiy osilib qolgan).

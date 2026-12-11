@@ -22,15 +22,23 @@ const router = express.Router();
 
 // Har bot: manzil (BOT_INTERNAL_URL kabi qo'lda yoki Railway'ning RAILWAY_SERVICE_*_URL'i) va kalit siri.
 // Trello bot — WEB_SESSION_SECRET; Vazifa/Checklist botlarida u yo'q, ularda DATABASE_URL (hamma servisda bir xil).
+// `merged: true` — bo'lim Trello botga ko'chgan (bot/utils/sections.py, 2026-12-11): manzil = Trello bot +
+// `/vazifa` yoki `/checklist`, kalit o'sha DATABASE_URL'dan. Botdagi bayroq bilan BIR commit'da yoqiladi.
 const BOTS = {
   trello: { url: 'BOT_INTERNAL_URL', railway: 'RAILWAY_SERVICE_TRELLO_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Trello bot' },
-  vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'DATABASE_URL', name: 'Vazifa bot' },
-  checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'DATABASE_URL', name: 'Checklist bot' },
+  vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'DATABASE_URL', name: 'Vazifa bot',
+    merged: false, prefix: '/vazifa' },
+  checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'DATABASE_URL', name: 'Checklist bot',
+    merged: false, prefix: '/checklist' },
 };
 
-function botUrl(b) {
-  if (process.env[b.url]) return process.env[b.url].replace(/\/$/, '');
-  if (process.env[b.railway]) return `https://${process.env[b.railway]}`;
+function botUrl(b, env = process.env) {
+  if (b.merged) {
+    const base = botUrl(BOTS.trello, env);
+    return base && base + b.prefix;
+  }
+  if (env[b.url]) return env[b.url].replace(/\/$/, '');
+  if (env[b.railway]) return `https://${env[b.railway]}`;
   return null;
 }
 
@@ -223,3 +231,5 @@ router.put('/ball/:id', async (req, res) => {
 
 module.exports = router;
 module.exports.callBot = callBot;
+module.exports.botUrl = botUrl;
+module.exports.BOTS = BOTS;

@@ -9,15 +9,15 @@ Baza noldan quriladi (test_claims.py kabi). Trello o'rniga `trello.list_moves` a
 
 import asyncio
 
-import test_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
+import test_vazifa_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
 from aiogram.methods import AnswerCallbackQuery
 from sqlalchemy import select, text
 
-import db
-import handlers
-import jobs
-import trello
-from db import VazifaRating, async_session
+from vazifa import db
+from vazifa import handlers
+from vazifa import jobs
+from vazifa import trello
+from vazifa.db import VazifaRating, async_session
 
 fs, cb = tf.fs, tf.cb
 MOVES = [[]]

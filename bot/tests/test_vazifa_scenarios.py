@@ -10,17 +10,17 @@ test_flow.py ning yordamchilari (soxta Telegram, soat) qayta ishlatiladi; baza y
 import asyncio
 from datetime import datetime, timedelta
 
-import test_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
+import test_vazifa_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
 from aiogram.methods import AnswerCallbackQuery, CopyMessages
 from aiogram.types import Chat, Contact, Document, Message, Update, Video, Voice
 from sqlalchemy import select, text
 
-import db
-import handlers
-import jobs
-import logic
-import service
-from db import Employee, VazifaGroup, VazifaMedia, VazifaTask, async_session
+from vazifa import db
+from vazifa import handlers
+from vazifa import jobs
+from vazifa import logic
+from vazifa import service
+from vazifa.db import Employee, VazifaGroup, VazifaMedia, VazifaTask, async_session
 
 fs, cb, msg, create, travel, q, one = tf.fs, tf.cb, tf.msg, tf.create, tf.travel, tf.q, tf.one
 NO = handlers.NO_RIGHT
@@ -652,7 +652,7 @@ async def main():
     assert await got(8, t_sil) == per(1)
     assert has(107, f"🔴 #{t_sil} muddati o'tdi.") == 1 and not any("Jarima" in t for t in fs.texts(107))
 
-    import webapp
+    from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
     cl = TestClient(TestServer(webapp.create_app(tf.bot, "testbot")))
     await cl.start_server()
@@ -823,7 +823,7 @@ async def main():
     service.CREATOR_TOPICS = {}
 
     # ---- O. Mini App: sahifa, statik, ruxsatlar -----------------------------------------------------
-    import webapp
+    from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
     client = TestClient(TestServer(webapp.create_app(tf.bot, "testbot")))
     await client.start_server()

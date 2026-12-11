@@ -15,10 +15,10 @@ os.environ.setdefault("DATABASE_URL", "postgresql://u:p@localhost:1/x")
 
 from datetime import time  # noqa: E402
 
-from logic import (applies, BLOCKED, DELIVERED, NEVER_STARTED, NOT_SENT, digest_block, digest_summary, is_real_answer,  # noqa: E402
+from checklist.logic import (applies, BLOCKED, DELIVERED, NEVER_STARTED, NOT_SENT, digest_block, digest_summary, is_real_answer,  # noqa: E402
                    fmt_ball, is_locked, is_past_deadline, open_day, payment_date, penalty_for, question_day,
                    reminder_times, window_start_utc)
-from webapp import verify_init_data  # noqa: E402
+from checklist.webapp import verify_init_data  # noqa: E402
 
 
 def utc(y, mo, d, h, mi=0):
@@ -54,7 +54,7 @@ assert reminder_times(time(13, 0), time(13, 10), 5) == [time(13), time(13, 5)]
 assert reminder_times(time(19), time(21), 0) == [time(19)]  # 0 = eslatma yo'q
 
 # Sozlamadan jadval: tekshiruv va qo'llash (oxirida standartga qaytariladi)
-import logic  # noqa: E402
+from checklist import logic  # noqa: E402
 for bad, key in (((time(21), time(19), 30, [1]), "schedule_order"), ((time(19), time(21), 300, [1]), "remind_every"),
                  ((time(19), time(21), 30, []), "points_list"), ((time(19), time(21), 30, [0, 1]), "points_list")):
     try:
@@ -89,7 +89,7 @@ assert not is_locked(date(2026, 11, 10), utc(2026, 11, 10, 13, 59))
 assert is_locked(date(2026, 11, 10), utc(2026, 11, 10, 14))
 assert not is_locked(date(2026, 11, 11), utc(2026, 11, 10, 15))  # ertangi savol hali ochiq
 # Dam olish (2026-11-28 shanba, 29 yakshanba): shanba savol yo'q, shanbaniki yakshanba 19:00–21:00
-from logic import checklist_day, current_day, day_title, send_date  # noqa: E402
+from checklist.logic import checklist_day, current_day, day_title, send_date  # noqa: E402
 SAT, SUN, MON, FRI = date(2026, 11, 28), date(2026, 11, 29), date(2026, 11, 30), date(2026, 11, 27)
 assert checklist_day(SAT) is None and checklist_day(SUN) == SAT and checklist_day(MON) == MON
 assert send_date(SAT) == SUN and send_date(FRI) == FRI

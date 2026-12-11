@@ -247,6 +247,7 @@ async def dispatch_checks():
         dp = Dispatcher()
         dp.include_router(packing_list.router)
         dp.include_router(start.router)
+        dp.include_router(start.fallback_router)
         bot = RecBot("42:TEST")
 
         def update(uid, kind, chat_type, chat_id=-100, **message):

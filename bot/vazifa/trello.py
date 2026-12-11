@@ -8,8 +8,8 @@ from datetime import datetime
 
 import aiohttp
 
-import logic
-from config import settings
+from vazifa import logic
+from vazifa.config import settings
 
 logger = logging.getLogger(__name__)
 API = "https://api.trello.com/1"

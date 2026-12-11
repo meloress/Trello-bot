@@ -6,10 +6,10 @@ from datetime import date, datetime, time, timedelta, timezone
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from db import (AppSetting, ChecklistAnswer, ChecklistDay, ChecklistMember, ChecklistQuestion,
+from checklist.db import (AppSetting, ChecklistAnswer, ChecklistDay, ChecklistMember, ChecklistQuestion,
                 ChecklistSettings, ChecklistViewer, Employee, KpiLog)
-import logic
-from logic import REASON_PREFIX, month_bounds, payment_date
+from checklist import logic
+from checklist.logic import REASON_PREFIX, month_bounds, payment_date
 
 
 async def load_schedule(session) -> None:

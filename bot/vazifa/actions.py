@@ -13,12 +13,12 @@ from datetime import datetime
 
 from aiogram import Bot
 
-import jobs
-import logic
-import service
-from db import Employee, VazifaTask, async_session
-from jobs import edit_markup, notify_group, send
-from logic import escape, fmt_dt, fmt_left
+from vazifa import jobs
+from vazifa import logic
+from vazifa import service
+from vazifa.db import Employee, VazifaTask, async_session
+from vazifa.jobs import edit_markup, notify_group, send
+from vazifa.logic import escape, fmt_dt, fmt_left
 
 logger = logging.getLogger(__name__)
 

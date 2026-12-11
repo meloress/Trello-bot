@@ -14,11 +14,11 @@ from datetime import datetime, timedelta, timezone
 from aiogram.types import BufferedInputFile
 from aiohttp import web
 
-import actions
-import jobs
-import logic
-import service
-from db import Employee, async_session
+from vazifa import actions
+from vazifa import jobs
+from vazifa import logic
+from vazifa import service
+from vazifa.db import Employee, async_session
 
 logger = logging.getLogger(__name__)
 routes = web.RouteTableDef()
@@ -149,7 +149,7 @@ async def _upload(bot, actor: Employee, file: dict, title: str) -> tuple[int, li
     """Faylni vazifa berganning o'z chatiga yuboradi — ijrochiga o'sha xabar nusxalanadi (chatdagidek)."""
     if not actor.telegram_id:
         return "Fayl ilova qilish uchun siz botni ochgan bo'lishingiz kerak (Telegram'da /start)"
-    from handlers import media_of  # chatdagi bilan bir xil media yozuvi
+    from vazifa.handlers import media_of  # chatdagi bilan bir xil media yozuvi
     caption = f"📎 Web paneldan berilgan vazifa fayli: {logic.escape(title)}"
     inp = BufferedInputFile(file["bytes"], filename=file["name"])
     try:

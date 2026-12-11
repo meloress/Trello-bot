@@ -1,5 +1,7 @@
 """Profil ekrani: joriy xodim ma'lumoti + til tanlash (uz/ru)."""
 
+import logging
+
 from aiohttp import web
 
 from core.database import async_session
@@ -10,6 +12,7 @@ from miniapp.util import err
 from services import employee_service
 from utils.enums import Role
 from utils.formatters import ROLE_LABELS
+from utils import sections
 from utils.modules import ENABLED_MODULES, MEBEL, MEBEL_ENABLED, NAZORAT_TRELLO
 
 routes = web.RouteTableDef()
@@ -84,8 +87,27 @@ async def get_me(request: web.Request) -> web.Response:
             "available_modules": [
                 m for m in _resolve_available_modules(employee, department) if m in ENABLED_MODULES
             ],
+            # Birlashgan bo'limlar (utils/sections.py): Mini App'da /vazifa/ va /checklist/ kartochkalari.
+            "sections": await _sections_for(employee),
         }
     )
+
+
+async def _sections_for(employee) -> dict:
+    """Vazifa — har bir xodimga (o'z vazifalari). Checklist paneli — faqat admin, Checklist rahbari
+    va nazoratchisiga (Checklist'ning o'z `scope()` qoidasi: bo'sh to'plam = ruxsat yo'q)."""
+    result = {"vazifa": sections.VAZIFA_ENABLED, "checklist": False}
+    if sections.CHECKLIST_ENABLED:
+        try:  # Checklist xatosi butun Mini App'ni (/me) yiqitmasin — faqat kartochka chiqmaydi
+            from checklist import service as cl_service  # noqa: PLC0415
+            from checklist.db import async_session as cl_session  # noqa: PLC0415
+            async with cl_session() as session:
+                cl_emp = await cl_service.employee_by_tg(session, employee.telegram_id)
+                allowed = await cl_service.scope(session, cl_emp) if cl_emp is not None else set()
+            result["checklist"] = allowed is None or bool(allowed)
+        except Exception:
+            logging.getLogger(__name__).exception("checklist scope xatosi (employee=%s)", employee.id)
+    return result
 
 
 @routes.post("/me/language")

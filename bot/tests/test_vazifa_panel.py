@@ -9,19 +9,19 @@ import asyncio
 import base64
 from datetime import timedelta
 
-import test_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
+import test_vazifa_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
 import aiohttp
 from aiogram.methods import CopyMessages
 from aiogram.types import PhotoSize
 from aiohttp import web
 from sqlalchemy import select, text
 
-import db
-import logic
-import panel
-import service
-import webapp
-from db import VazifaAssignee, VazifaTask
+from vazifa import db
+from vazifa import logic
+from vazifa import panel
+from vazifa import service
+from vazifa import webapp
+from vazifa.db import VazifaAssignee, VazifaTask
 
 fs = tf.fs
 
