@@ -307,7 +307,7 @@ operator posts 3 PDFs per order (`AA2661_…_Корпус.pdf`, `…_Шпон.pd
 NotoSans with Cyrillic missing from ToUnicode, so А..я (glyph id = code − 614) is added to the cmap in memory;
 `parse_pdf_text()` reads each "Листовой раскрой: <material>" section's "Поз: N Деталь: <name> <L> <W> <qty> Да|Нет"
 rows (cutting cards skipped), identical name+size+material merged, `block = 0` → manual marking only. A document the
-bot does not take is logged (`hujjat olinmadi: … file_id=…`) — that is how a posted file can be fetched for analysis. Lists also come from **groups**
+bot does not take is logged (`hujjat olinmadi: … file_id=…`) — that is how a posted file can be fetched for analysis. **The bot writes nothing to the channel/group** (2026-12-11, user) — a taken list or a refused file is only logged. Lists also come from **groups**
 now (same `PACKING_CHANNEL_IDS` allowlist; the bot must be a group admin to see
 documents). Mini App: opening an order asks "QR bilan / Qo'lda" (skipped when no part has
 a QR → straight to manual); manual mode = tap a row, one tap = one piece, no confirm

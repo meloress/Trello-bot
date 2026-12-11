@@ -255,7 +255,8 @@ async def dispatch_checks():
         lists = [h for h in handled if h[0] != "api"]
         assert lists == [("private", "AA2239.xlsx", False), ("channel", "AA2239.xlsx", True),
                          ("supergroup", "FASAD_2644.xlsx", True)], handled
-        assert sum(1 for h in handled if h == ("api", "SendMessage")) == 5, handled  # 3 javob + 2 catch-all
+        # Kanal/guruhga bot hech narsa yozmaydi (foydalanuvchi, 2026-12-11) — faqat shaxsiy javob + 2 catch-all
+        assert sum(1 for h in handled if h == ("api", "SendMessage")) == 3, handled
     finally:
         (packing_list.async_session, packing_list.EmployeeRepository, packing_list.handle_list_file,
          start.async_session, start.EmployeeRepository) = saved

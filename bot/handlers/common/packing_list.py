@@ -91,19 +91,20 @@ def allowed_channels() -> set[int]:
 
 
 async def _from_shared_chat(message: Message, bot: Bot) -> None:
-    """Kanal posti yoki guruh xabari: faqat ruxsat berilgan chatdan, nomida raqami bor fayl."""
+    """Kanal posti yoki guruh xabari: faqat ruxsat berilgan chatdan, nomida raqami bor fayl.
+    Bot u yerga HECH NARSA yozmaydi (foydalanuvchi, 2026-12-11: "kanalga xabar yuborma") — natija faqat logda."""
     if message.chat.id not in allowed_channels():
-        # Jim: begona chatga javob ham yozilmaydi. Haqiqiy chat bo'lsa — id shu logdan olinadi.
+        # Haqiqiy chat bo'lsa — id shu logdan olinadi.
         logger.warning("packing: ruxsatsiz chat %s (%s) — fayl olinmadi; o'zimizniki bo'lsa PACKING_CHANNEL_IDS'ga qo'shing",
                        message.chat.id, message.chat.title)
         return
     try:
         text = await handle_list_file(message, bot, quiet_unknown=True)
     except Exception:
-        logger.exception("packing: kanal fayli xatosi")
-        text = "⚠️ Ro'yxatni o'qishda kutilmagan xato — admin tekshiradi."
-    if text:
-        await message.reply(text)
+        logger.exception("packing: kanal fayli xatosi (%s)", message.document.file_name)
+        return
+    if text and text.startswith("⚠️"):
+        logger.warning("packing: kanal fayli olinmadi (%s): %s", message.document.file_name, text)
 
 
 @router.channel_post(F.document, _is_list_file)
