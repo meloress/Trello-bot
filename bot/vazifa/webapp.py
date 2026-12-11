@@ -153,6 +153,7 @@ async def me(request):
         brigades = await service.led_brigade_ids(session, m.id)
         silent = await service.is_silent(session, m.department_id)
         creator = await service.is_creator(session, m)
+        refuse_min = (await service.get_settings(session)).refuse_window_min
     return web.json_response({
         "id": m.id, "full_name": m.full_name, "role": m.role,
         "sees_all": m.role in logic.VIEWER_ROLES,
@@ -161,6 +162,7 @@ async def me(request):
         "is_brigadier": bool(brigades),
         "silent": silent and m.role not in logic.VIEWER_ROLES,
         "bot_username": request.config_dict.get("bot_username", ""),
+        "refuse_window": jobs._window(refuse_min) if refuse_min > 0 else "",
     })
 
 

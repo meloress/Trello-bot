@@ -106,7 +106,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         async with async_session() as session:
             employee = await EmployeeRepository(session).get_by_telegram_id(message.from_user.id)
 
-        if employee is not None:
+        if employee is not None and employee.is_active:  # bo'shagan — qaytadan ro'yxatdan o'tadi
             await _welcome(message, employee, f"Xush kelibsiz, {employee.full_name}!")
             return
 
@@ -165,7 +165,7 @@ async def on_contact_without_start(message: Message, state: FSMContext) -> None:
     kontakt handlerlari ro'yxatdan o'tkazib, bu yerdagi ilgaklarni chetlab o'tardi."""
     async with async_session() as session:
         employee = await EmployeeRepository(session).get_by_telegram_id(message.from_user.id)
-    if employee is not None:
+    if employee is not None and employee.is_active:
         await _welcome(message, employee, f"Xush kelibsiz, {employee.full_name}!")
         return
     await on_contact_received(message, state)
@@ -191,6 +191,6 @@ async def on_any_other_message(message: Message) -> None:
     handler `StateFilter(None)` tufayli ishga tushmaydi, oqim o'z holicha davom etadi.)"""
     async with async_session() as session:
         employee = await EmployeeRepository(session).get_by_telegram_id(message.from_user.id)
-    if employee is None:
-        return  # ro'yxatdan o'tmagan foydalanuvchi — /start orqali yo'naltiriladi
+    if employee is None or not employee.is_active:
+        return  # ro'yxatdan o'tmagan yoki bo'shagan — /start orqali yo'naltiriladi
     await message.answer(_OPEN_APP_TEXT, reply_markup=_miniapp_keyboard())

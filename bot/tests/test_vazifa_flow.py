@@ -697,6 +697,7 @@ async def main():
         return r.status, body
 
     st, body = await api(104, "GET", "/me")
+    assert body["refuse_window"] == "3 soat", body  # Profil: "N soat ichida rad eting" sozlamadan
     assert st == 200 and body["sees_all"] is False and body["role"] == "worker"
     r = await client.get(prefix + "/api/me")
     assert r.status == 401

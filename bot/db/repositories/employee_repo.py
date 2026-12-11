@@ -51,7 +51,7 @@ class EmployeeRepository(BaseRepository[Employee]):
         )
         return result.scalar_one_or_none()
 
-    async def find_by_normalized_phone(self, phone_number: str) -> Employee | None:
+    async def find_by_normalized_phone(self, phone_number: str, *, active_only: bool = False) -> Employee | None:
         """5.2-band: ro'yxatdan o'tishda Telegram kontakti orqali kelgan
         raqamni moslashtirish — admin turli formatda kiritgan bo'lishi mumkin
         (+998/998/bo'shliqlar), shuning uchun aniq satr solishtirish o'rniga
@@ -59,9 +59,10 @@ class EmployeeRepository(BaseRepository[Employee]):
         target = normalize_phone(phone_number)
         if not target:
             return None
-        result = await self.session.execute(
-            select(Employee).where(Employee.phone_number.is_not(None))
-        )
+        stmt = select(Employee).where(Employee.phone_number.is_not(None))
+        if active_only:
+            stmt = stmt.where(Employee.is_active.is_(True))
+        result = await self.session.execute(stmt)
         for employee in result.scalars().all():
             if normalize_phone(employee.phone_number) == target:
                 return employee

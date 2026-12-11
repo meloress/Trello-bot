@@ -593,7 +593,7 @@ async function screenProfile() {
     <div class="panel">
       <p class="hint" style="font-size:13px">${m.is_creator
         ? "Vazifa berish: botga rasm, video, ovoz yoki matn yuboring (forward ham bo'ladi) — bot bo'lim, ijrochi va muddatni so'raydi."
-        : "Sizga berilgan vazifa bot chatiga keladi: qabul qiling yoki 1 soat ichida sabab bilan rad eting. Tuzatgach «📷 Bajarildi» bosib rasm yuboring."}</p>
+        : `Sizga berilgan vazifa bot chatiga keladi: ${m.refuse_window ? `qabul qiling yoki ${esc(m.refuse_window)} ichida sabab bilan rad eting` : "qabul qiling"}. Tuzatgach «📷 Bajarildi» bosib rasm yuboring.`}</p>
     </div>
     ${m.is_admin ? `
       <p class="section-lbl">Boshqaruv</p>

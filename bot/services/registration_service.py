@@ -29,7 +29,9 @@ async def link_employee_to_telegram(phone_number: str, telegram_id: int) -> Empl
     async with async_session() as session:
         employee_repo = EmployeeRepository(session)
 
-        employee = await employee_repo.find_by_normalized_phone(phone_number)
+        # Faqat ishlayotganlar (2026-12-11, foydalanuvchi): bo'shagan xodimning eski yozuvi
+        # (boshqa formatdagi shu raqam) qayta ishga kirgan odamni o'ziga bog'lab olmasin.
+        employee = await employee_repo.find_by_normalized_phone(phone_number, active_only=True)
         if employee is None:
             raise EmployeeNotFoundError(f"'{phone_number}' raqami bilan xodim topilmadi")
 
@@ -37,6 +39,11 @@ async def link_employee_to_telegram(phone_number: str, telegram_id: int) -> Empl
             raise AlreadyLinkedError("Bu xodim allaqachon boshqa Telegram akkauntga bog'langan")
 
         if employee.telegram_id != telegram_id:
+            # Shu Telegram bo'shagan eski yozuvda qolgan bo'lsa (qayta ishga kirgan) — bo'shatamiz,
+            # telegram_id unique, aks holda bog'lash yiqiladi.
+            old = await employee_repo.get_by_telegram_id(telegram_id)
+            if old is not None and old.id != employee.id and not old.is_active:
+                await employee_repo.update(old, telegram_id=None)
             await employee_repo.update(employee, telegram_id=telegram_id)
             await session.commit()
 

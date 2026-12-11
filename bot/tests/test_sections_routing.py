@@ -259,6 +259,17 @@ async def main_test() -> None:
     await send(120, text="/start")
     assert await scalar("SELECT count(*) FROM checklist_members WHERE employee_id = 6") == 0
     assert await scalar("SELECT count(*) FROM vazifa_members WHERE employee_id = 6") == 0
+    assert "ro'yxatdan o'tishingiz kerak" in fs.texts(120)[-1], fs.texts(120)  # salom emas — telefon so'raladi
+    # 17b) Bo'shagan raqami bilan kontakt — topilmaydi (faqat ishlayotganlar orasidan qidiriladi)
+    await send(120, contact=Contact(phone_number="998900000120", first_name="B", user_id=120))
+    assert "topilmadi" in fs.texts(120)[-1], fs.texts(120)
+    # 17c) Qayta ishga kirdi: yangi yozuv (boshqa formatdagi shu raqam) — yangisiga bog'lanadi, Telegram eskisidan o'tadi
+    await sql("""INSERT INTO employees (id, full_name, phone_number, role, department_id, is_active)
+                 VALUES (7, 'Botir qaytdi', '90 000 01 20', 'worker', $1, true)""", dept)
+    await send(120, contact=Contact(phone_number="998900000120", first_name="B", user_id=120))
+    assert "Muvaffaqiyatli bog'landingiz, Botir qaytdi" in fs.texts(120)[-1], fs.texts(120)
+    assert await scalar("SELECT telegram_id FROM employees WHERE id = 7") == 120
+    assert await scalar("SELECT telegram_id FROM employees WHERE id = 6") is None
 
     # 18) Ertasi kun 19:00 — eslatma (savollar har kuni takrorlanadi): yetib bordi / bloklagan / hech ochmagan
     day2 = date(2026, 12, 11)  # juma
