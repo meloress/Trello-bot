@@ -4,8 +4,11 @@ const { botUrl, BOTS } = require('../src/routes/manage');
 
 const env = { RAILWAY_SERVICE_TRELLO_BOT_URL: 't.app', RAILWAY_SERVICE_VAZIFA_BOT_URL: 'v.app', VAZIFA_INTERNAL_URL: '' };
 assert.strictEqual(botUrl(BOTS.trello, env), 'https://t.app');
-assert.strictEqual(botUrl(BOTS.vazifa, env), 'https://v.app');           // hali alohida bot
-assert.strictEqual(botUrl(BOTS.checklist, env), null);                    // sozlanmagan -> 503
+assert.strictEqual(botUrl({ ...BOTS.vazifa, merged: false }, env), 'https://v.app');      // alohida bot bo'lsa
+assert.strictEqual(botUrl({ ...BOTS.checklist, merged: false }, env), null);               // sozlanmagan -> 503
+// 2026-12-12: ikkala bo'lim Trello botga ko'chdi (bot/utils/sections.py bayroqlari bilan bir commit'da)
+assert.strictEqual(botUrl(BOTS.vazifa, env), 'https://t.app/vazifa');
+assert.strictEqual(botUrl(BOTS.checklist, env), 'https://t.app/checklist');
 assert.strictEqual(botUrl({ ...BOTS.vazifa, merged: true }, env), 'https://t.app/vazifa');
 assert.strictEqual(botUrl({ ...BOTS.checklist, merged: true }, { BOT_INTERNAL_URL: 'http://x/' }), 'http://x/checklist');
 assert.strictEqual(botUrl({ ...BOTS.checklist, merged: true }, {}), null);

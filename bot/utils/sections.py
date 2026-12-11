@@ -11,5 +11,5 @@ IKKALA bot bir vaqtda ishlasa, savollar ikki marta boradi: yoqishdan OLDIN eski 
 `web/src/routes/manage.js` dagi `MERGED` bilan bir commit'da o'zgaradi.
 """
 
-CHECKLIST_ENABLED = False
-VAZIFA_ENABLED = False
+CHECKLIST_ENABLED = True
+VAZIFA_ENABLED = True

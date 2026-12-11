@@ -369,7 +369,7 @@ also reads `packing_*` read-only to show who scanned the order).
 The Vazifa bot (`Desktop/vazifa bot`, d348f71) and the Checklist bot (`Desktop/checklist bot`, 4eba2ca) were copied
 into `bot/vazifa/` and `bot/checklist/` (commit 3b125d9 = byte-for-byte copy, the next one = adaptation) and run
 **inside the Trello bot's process**, switched by two flags in `bot/utils/sections.py` (`CHECKLIST_ENABLED`,
-`VAZIFA_ENABLED`, both **False** until cutover). Code-level changes that matter:
+`VAZIFA_ENABLED`, both **True** since the 2026-12-12 cutover). Code-level changes that matter:
 - **Chat routing** (`main.build_dispatcher()`): client_link, order_merge, kroy_group, packing_list, start, ball,
   checklist, vazifa, then `start.fallback_router` (the "Mini App'ni oching" catch-all, moved out of `start.router`
   so it runs LAST). Registration/`/start` is the Trello bot's only; its `_after_start()` calls each section's
@@ -397,7 +397,10 @@ into `bot/vazifa/` and `bot/checklist/` (commit 3b125d9 = byte-for-byte copy, th
 - aiogram is pinned to **3.32.0** (Bot API 10.4): 3.33/3.34 crash on import under Python 3.11 (Railway).
   Vazifa buttons use `style` (Qabul = success, Rad/Bekor = danger).
 
-**Cutover (not done yet), per section, outside 18:30–21:30 Tashkent, Checklist first:** (1) push the old bot's
+**Cutover — DONE 2026-12-12 ~02:40 Tashkent, both sections at once** (old bots: `redirect.py` in each repo, on while
+Railway variable `REDIRECT_TO=melorestrellobot` is set — removing it brings the old bot back as it was, the way to
+roll back together with flags False + `merged: false`; `--write` ran without `--announce`; 2 checklist members had
+never opened the Trello bot and get no questions until they /start it). The steps, for reference: (1) push the old bot's
 repo in "redirect" mode (replies "endi hammasi @melorestrellobot da", no jobs/webapp) — two bots must never run the
 same jobs; (2) `bot/_cutover_sections.py` (dry run, then `--write [--announce]`) — rebuilds
 `checklist_members`/`vazifa_members` for the **Trello** bot: an old member who never opened the Trello bot would

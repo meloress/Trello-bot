@@ -27,9 +27,9 @@ const router = express.Router();
 const BOTS = {
   trello: { url: 'BOT_INTERNAL_URL', railway: 'RAILWAY_SERVICE_TRELLO_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Trello bot' },
   vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'DATABASE_URL', name: 'Vazifa bot',
-    merged: false, prefix: '/vazifa' },
+    merged: true, prefix: '/vazifa' },
   checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'DATABASE_URL', name: 'Checklist bot',
-    merged: false, prefix: '/checklist' },
+    merged: true, prefix: '/checklist' },
 };
 
 function botUrl(b, env = process.env) {
