@@ -70,7 +70,7 @@ function summarizePacking(orders, scans, range, now = Date.now(), slaHours = 24)
     },
     // ish navbati: muddati o'tgan tepada, keyin muddati yaqini; ro'yxati yo'qlari oxirida emas — ular ham kutyapti
     open: open.sort((a, b) => (b.overdue - a.overdue) || ((a.left_h ?? 1e9) - (b.left_h ?? 1e9))),
-    packed: packed.sort((a, b) => b.packed_at.localeCompare(a.packed_at)),
+    packed: packed.sort((a, b) => Date.parse(b.packed_at) - Date.parse(a.packed_at)), // pg Date qaytaradi, satr emas
     people: [...people.values()].map((p) => ({ id: p.id, name: p.name, pieces: p.pieces, manual: p.manual, orders: p.orders.size, days: p.days.size,
       per_day: Math.round((p.pieces / p.days.size) * 10) / 10 })).sort((a, b) => b.pieces - a.pieces),
     daily: [...daily.values()].sort((a, b) => a.day.localeCompare(b.day)),

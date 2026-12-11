@@ -9,7 +9,7 @@ const API_BASE = "api";
 const root = document.getElementById("app");
 const tabbarRoot = document.getElementById("tabbar");
 const state = { me: null };
-const nav = { stack: [], section: null, transition: null };
+const nav = { stack: [], section: null, transition: null, gen: 0 };
 let mainButtonHandler = null;
 const ACCENT = "#4f3ff0";
 
@@ -41,6 +41,8 @@ const ERRORS = {
   window_open: "Hozir savollar ketgan va javob kutilmoqda — jadvalni muddatdan keyin o'zgartiring.",
   day: "Sana noto'g'ri.",
   month: "Oy noto'g'ri.",
+  bad_json: "So'rov noto'g'ri.",
+  not_found: "Topilmadi.",
 };
 
 /* Pastki tab-bar. Admin — hammasi; nazoratchi (o'ziga xodim biriktirilgan
@@ -127,23 +129,37 @@ function scoreSigned(value) {
   return (value > 0 ? "+" : "") + String(Math.round(value * 100) / 100).replace(".", ",");
 }
 
+/* Kod yo'q javob (404/500, tarmoq) — "HTTP 500" yoki "Failed to fetch" emas, oddiy gap. */
+function httpError(status, code) {
+  const text = ERRORS[code] || code
+    || (status === 404 ? "Topilmadi." : status === 403 ? "Bu ma'lumotni ko'rishga ruxsat yo'q."
+      : status >= 500 ? "Serverda xatolik — birozdan keyin qayta urinib ko'ring." : `Xatolik (${status}).`);
+  const error = new Error(text);
+  error.status = status;
+  return error;
+}
+
 async function api(path, opts = {}) {
   const app = tg();
+  const gen = nav.gen;
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
   if (app && app.initData) headers["X-Telegram-Init-Data"] = app.initData;
-  const res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  let res;
+  try {
+    res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  } catch (e) {
+    throw new Error("Internet aloqasi yo'q — qayta urinib ko'ring.");
+  }
   let body = null;
   try {
     body = await res.json();
   } catch (e) {
     /* bo'sh javob */
   }
-  if (!res.ok) {
-    const code = body && body.error;
-    const error = new Error(ERRORS[code] || code || `HTTP ${res.status}`);
-    error.status = res.status;
-    throw error;
-  }
+  // Ekran yuklanayotganda boshqa tabga o'tilgan bo'lsa, eski ekran yangisining ustiga
+  // chizilmasin (va uning MainButton'i qolib ketmasin) — renderCurrent buni jim yutadi.
+  if (!opts.method && gen !== nav.gen) throw Object.assign(new Error("stale"), { stale: true });
+  if (!res.ok) throw httpError(res.status, body && body.error);
   return body;
 }
 
@@ -213,6 +229,7 @@ async function replaceTop(renderFn, ...args) {
 }
 
 async function renderCurrent() {
+  const gen = ++nav.gen;
   const app = tg();
   if (app) {
     app.BackButton.show();  // bosh ekranda ham: umumiy Mini App'ga qaytaradi (goBack)
@@ -222,9 +239,11 @@ async function renderCurrent() {
   try {
     await fn(...args);
   } catch (e) {
+    if (gen !== nav.gen) return;
     setScreen(`<p class="error-banner">${esc(e.message || "Xatolik yuz berdi")}</p><button class="btn" id="btn-retry">Qayta urinish</button>`);
-    root.querySelector("#btn-retry").onclick = renderCurrent;
+    root.querySelector("#btn-retry").onclick = () => renderCurrent();
   }
+  if (gen !== nav.gen) return;
   applyStagger();
   animateNumbers();
   if (nav.transition) {
@@ -248,7 +267,7 @@ function applyStagger() {
 function animateNumbers() {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   root.querySelectorAll(".hero-tile .num, .chart-head .big").forEach((el) => {
-    const m = el.textContent.match(/^([+-]?)(\d+)(.*)$/);
+    const m = el.textContent.match(/^([+-]?)(\d+)(\D*|[,/%].*)$/);
     if (!m) return;
     const [, sign, digits, suffix] = m;
     const target = Number(digits);
@@ -288,11 +307,21 @@ function bindEmpRows(list) {
 
 function bindSearch() {
   const input = root.querySelector("#f-search");
+  if (!input) return;
+  const none = document.createElement("p");
+  none.className = "empty-state";
+  none.textContent = "Hech narsa topilmadi";
+  none.hidden = true;
+  input.closest(".field").after(none);
   input.oninput = () => {
     const term = input.value.trim().toLowerCase();
+    let shown = 0;
     root.querySelectorAll("[data-name]").forEach((el) => {
-      el.style.display = el.dataset.name.includes(term) ? "" : "none";
+      const ok = el.dataset.name.includes(term);
+      el.style.display = ok ? "" : "none";
+      shown += ok;
     });
+    none.hidden = shown > 0;
   };
 }
 
@@ -722,12 +751,12 @@ async function screenViewerPick(leader) {
   setScreen(`
     <p class="page-title">${leader ? "Rahbar" : "Nazoratchi"} tanlang</p>
     <div class="field"><input id="f-search" placeholder="Ism bo'yicha qidirish..." /></div>
-    ${candidates.map((e, i) => `
+    ${candidates.length ? candidates.map((e, i) => `
       <button class="emp-row" data-i="${i}" data-name="${esc(e.full_name.toLowerCase())}">
         <span class="grow"><div class="name">${esc(e.full_name)}</div><div class="role">${esc(ROLE_LABELS[e.role] || e.role)}</div></span>
         <span class="chev">›</span>
       </button>
-    `).join("")}
+    `).join("") : `<p class="empty-state">Tanlaydigan xodim qolmadi</p>`}
   `);
   bindSearch();
   root.querySelectorAll(".emp-row").forEach((el) => {
@@ -780,13 +809,13 @@ async function screenViewerEdit(viewerId) {
 
 async function screenProfile() {
   const me = state.me;
-  const initials = me.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("");
+  const initials = me.full_name.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join("");
   setScreen(`
     <p class="page-title">Profil</p>
     <div class="profile-head">
       <div class="avatar-circle">${esc(initials)}</div>
       <p class="greet" style="margin:2px 0 0">${esc(me.full_name)}</p>
-      <p class="greet-wave" style="margin:0">${esc(ROLE_LABELS[me.role] || me.role)}${me.panel_role && me.panel_role !== "admin" ? ` · ${me.panel_role}` : ""}</p>
+      <p class="greet-wave" style="margin:0">${esc(ROLE_LABELS[me.role] || me.role)}${me.panel_role && me.panel_role !== "admin" ? ` · ${esc(cap(me.panel_role))}` : ""}</p>
     </div>
     <div class="panel">
       <div class="kv-row"><span class="k">Savollar keladi</span><span class="v">${state.me.start}</span></div>
@@ -854,6 +883,9 @@ function applyTheme(scheme) {
   document.documentElement.setAttribute("data-theme", scheme === "dark" ? "dark" : "light");
 }
 
+// iOS WebView viewport'dagi user-scalable=no'ni e'tiborsiz qoldiradi — pinch-zoom shu yerda to'xtaydi.
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+
 async function bootstrap() {
   const splash = window.MeloresSplash;
   await Promise.all([_bootstrap(), splash ? splash.ready : Promise.resolve()]);
@@ -868,6 +900,7 @@ async function _bootstrap() {
     applyTheme(app.colorScheme);
     app.onEvent("themeChanged", () => applyTheme(app.colorScheme));
     app.BackButton.onClick(goBack);
+    app.BackButton.show();  // /me xato bersa ham umumiy Mini App'ga qaytish yo'li qolsin
     app.MainButton.hide();  // Trello Mini App'dan o'tilganda uning tugmasi qolib ketmasin
   } else {
     applyTheme("light");

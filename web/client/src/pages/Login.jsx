@@ -178,7 +178,7 @@ export default function Login({ onDone, expired }) {
           </form>
 
           <p className="mt-6 text-[12.5px] leading-relaxed text-faint">
-            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuterda ishlagach, chap menyudagi "Chiqish"ni bosing.
+            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuter yoki telefonda ishlagach, menyudagi «Chiqish» tugmasini bosing.
           </p>
         </div>
       </main>

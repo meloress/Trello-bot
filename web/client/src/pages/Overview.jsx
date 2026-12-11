@@ -214,7 +214,7 @@ export default function Overview({ period }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <PeopleList
           title="Eng ko'p ball yo'qotganlar"
-          hint="Davrdagi jami ball (Trello + Checklist + Vazifa)"
+          hint="Davrdagi jami ball (Trello, Checklist, Vazifa va qo'lda)"
           rows={data.worst}
           empty="Bu davrda jarima olgan xodim yo'q."
           value={(e) => <span className={cx('num text-[14px] font-semibold', ballTone(e.total))}>{fmtBall(e.total)}</span>}

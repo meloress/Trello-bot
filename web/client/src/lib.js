@@ -102,7 +102,7 @@ export const fmtNum = (v) => (v === null || v === undefined ? '—' : nf1.format
 export function fmtHours(h) {
   if (h === null || h === undefined) return '—';
   const total = Math.round(Number(h) * 60);
-  if (total < 60) return `${total} daq`;
+  if (total < 60) return `${total} daqiqa`;
   const days = Math.floor(total / 1440);
   const hours = Math.floor((total % 1440) / 60);
   if (!days) return `${hours} soat`;

@@ -212,6 +212,7 @@ function tg() {
 }
 
 function showError(message) {
+  if (message === STALE) return;
   const app = tg();
   if (app && app.showAlert) app.showAlert(message);
   else window.alert(message);
@@ -223,6 +224,11 @@ function formatDt(iso) {
   const tash = new Date(d.getTime() + 5 * 3600 * 1000);
   const pad = (n) => String(n).padStart(2, "0");
   return `${pad(tash.getUTCDate())}.${pad(tash.getUTCMonth() + 1)}.${tash.getUTCFullYear()} ${pad(tash.getUTCHours())}:${pad(tash.getUTCMinutes())}`;
+}
+
+/* Soat: "12,5 soat" / "12,5 ч" — o'nlik vergul bilan (ball kabi). */
+function hoursText(h) {
+  return `${String(h).replace(".", ",")} ${t("hourShort")}`;
 }
 
 function daysUntil(iso) {
@@ -267,14 +273,31 @@ function statusLabel(status) {
   return t({ active: "statusActive", overdue: "statusOverdue", stopped: "statusStopped", completed: "statusCompleted", pending_setup: "statusPendingSetup" }[status] || "statusActive");
 }
 
+/* Har ekran chizilishi o'z raqamini oladi. Sekin tarmoqda foydalanuvchi boshqa tabga o'tib
+   ulgursa, eski ekranning GET javobi kelganda u yangi ekran (va uning MainButton'i) ustidan
+   chizilmasin — shu so'rov "eskirgan" deb to'xtatiladi. */
+let renderSeq = 0;
+const STALE = "__stale_render__";
+
 async function api(path, opts = {}) {
+  const seq = renderSeq;
   const app = tg();
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
   if (app && app.initData) headers["X-Telegram-Init-Data"] = app.initData;
   // Ikkala modul (Fasad seh / Nazorat Trello) ma'lumoti aralashmasligi uchun
   // backend joriy modulni SHU sarlavhadan biladi (`miniapp/util.module_scope`).
   if (nav.module) headers["X-Module"] = nav.module;
-  const res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  let res;
+  try {
+    res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  } catch (e) {
+    throw new Error(t("err_network")); // "Failed to fetch" inglizcha chiqmasin
+  }
+  if (!opts.method && seq !== renderSeq) {
+    const stale = new Error(STALE);
+    stale.stale = true;
+    throw stale;
+  }
   let body = null;
   try {
     body = await res.json();
@@ -282,7 +305,12 @@ async function api(path, opts = {}) {
     /* bo'sh javob */
   }
   if (!res.ok) {
-    const error = new Error((body && body.error) || `HTTP ${res.status}`);
+    // Server ba'zan xom kod qaytaradi ("not_found", "forbidden") — foydalanuvchiga oddiy so'z bilan.
+    let msg = body && body.error;
+    if (!msg || /^[a-z_]+$/.test(msg)) {
+      msg = t(res.status === 404 ? "err_not_found" : res.status === 403 ? "err_forbidden" : "error_generic");
+    }
+    const error = new Error(msg);
     error.status = res.status;
     throw error;
   }
@@ -309,7 +337,9 @@ function setMainButton(text, onClick, color) {
   if (mainButtonHandler) app.MainButton.offClick(mainButtonHandler);
   mainButtonHandler = onClick;
   app.MainButton.setText(text);
-  if (color) app.MainButton.setParams({ color });
+  // Rang berilmasa — Telegram mavzusi rangi. Avval oldingi ekranning rangi qolib ketardi
+  // (to'xtatgandan keyin "Davom ettirish" qizil chiqardi).
+  app.MainButton.setParams({ color: color || (app.themeParams && app.themeParams.button_color) || "#4f3ff0" });
   app.MainButton.onClick(mainButtonHandler);
   app.MainButton.show();
 }
@@ -352,7 +382,7 @@ function sectionCardsHtml() {
   const cards = [];
   if (s.vazifa) cards.push(`<button class="nav-card" data-section-url="/vazifa/"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("section_vazifa"))}</span><span class="chev">›</span></button>`);
   if (s.checklist) cards.push(`<button class="nav-card" data-section-url="/checklist/"><span class="ic">${icon("check")}</span><span class="grow">${esc(t("section_checklist"))}</span><span class="chev">›</span></button>`);
-  return cards.length ? `<div class="section-cards" style="margin-bottom:12px">${cards.join("")}</div>` : "";
+  return cards.length ? `<div class="section-cards">${cards.join("")}</div>` : "";
 }
 
 function bindSectionCards() {
@@ -364,13 +394,14 @@ function bindSectionCards() {
 function insertSectionCards() {
   const html = sectionCardsHtml();
   if (!html || root.querySelector(".section-cards")) return;
-  const title = root.querySelector(".page-title");
+  const title = root.querySelector(".page-title, .greet");
   if (title) title.insertAdjacentHTML("afterend", html);
   else root.insertAdjacentHTML("afterbegin", html);
   bindSectionCards();
 }
 
 async function renderCurrent() {
+  const seq = ++renderSeq;
   const app = tg();
   if (app) {
     if (nav.stack.length > 1) app.BackButton.show();
@@ -381,9 +412,11 @@ async function renderCurrent() {
   try {
     await fn(...args);
   } catch (e) {
+    if (e && e.stale) return;
     setScreen(`<p class="error-banner">${esc(e.message || t("error_generic"))}</p><button class="btn" id="btn-retry">${esc(t("retry"))}</button>`);
     root.querySelector("#btn-retry").onclick = renderCurrent;
   }
+  if (seq !== renderSeq) return;
   if (nav.stack.length === 1 && state.employee && nav.module) {
     const first = tabDefsForRole(state.employee.role, nav.module)[0];
     if (first && nav.section === first.key) insertSectionCards();
@@ -447,17 +480,18 @@ async function screenWorkerOrders() {
     ? openTasks.reduce((a, b) => (new Date(a.deadline) < new Date(b.deadline) ? a : b))
     : null;
   const nearestDays = nearest ? daysUntil(nearest.deadline) : null;
+  const nearestPast = nearest ? new Date(nearest.deadline) < new Date() : false;
   // Muddati o'tgan bo'lsa bu OGOHLANTIRISH emas, KRITIK holat — avval sariq
   // "warn" rangida va "⚠️" belgisi bilan ko'rsatilardi, ya'ni muddati bugun
   // tugaydigan vazifadan farq qilmasdi. Kechikish kunini `daysLate()` bilan
   // hisoblaymiz (`daysUntil()`ni manfiylash 1 kunga yuqoriga yaxlitlaydi).
-  const nearestTone = nearestDays === null ? "" : nearestDays <= 0 ? "critical" : nearestDays <= 1 ? "warn" : "";
+  const nearestTone = nearestDays === null ? "" : nearestPast ? "critical" : nearestDays <= 1 ? "warn" : "";
   const nearestText =
     nearestDays === null
       ? "—"
-      : nearestDays <= 0
-        ? esc(t("lateUnitShort", daysLate(nearest.deadline)))
-        : `${nearestDays}${esc(t("dayUnitShort"))}`;
+      : nearestPast
+        ? esc(daysLate(nearest.deadline) ? t("lateUnitShort", daysLate(nearest.deadline)) : t("statusOverdue"))
+        : nearestDays > 0 ? `${nearestDays} ${esc(t("dayUnitShort"))}` : esc(t("daysLeft", 0));
 
   setScreen(`
     <p class="greet-wave">${esc(t("greeting"))}</p>
@@ -675,7 +709,7 @@ async function screenAdminHome() {
     </div>
     <div class="hero-row">
       <div class="hero-tile ${heroTone(d.avg_score)}"><span class="num">${scoreSigned(d.avg_score)}</span><span class="lbl">${esc(t("avgScore"))}</span></div>
-      <div class="hero-tile"><span class="num" style="font-size:15px">${esc(d.top_performer || "—")}</span><span class="lbl">${esc(t("topPerformer"))}</span></div>
+      <div class="hero-tile"><span class="num" style="font-size:15px;font-family:var(--font)">${esc(d.top_performer || "—")}</span><span class="lbl">${esc(t("topPerformer"))}</span></div>
     </div>
     <button class="nav-card accent" id="nav-newtask"><span class="ic">${icon("plus")}</span><span class="grow">${esc(t("newTaskCta"))}</span><span class="chev">›</span></button>
     ${pendingSetup.length ? `<button class="alert-card" id="nav-pending-setup"><span class="ic">${icon("clock")}</span><span class="grow">${esc(t("pendingSetupAlert", pendingSetup.length))}</span><span class="chev">›</span></button>` : ""}
@@ -1292,7 +1326,7 @@ async function screenSupervisorOrderDetail(order) {
     <p class="page-title">${order.is_urgent ? "🔥 " : ""}${esc(order.title)}</p>
     <p class="page-sub">${esc(order.department || "—")}</p>
     <div class="hero-row">
-      <div class="hero-tile"><span class="num" style="font-size:15px">${taskStatusLine(order)}</span><span class="lbl">${esc(t("statusLbl"))}</span></div>
+      <div class="hero-tile"><span class="num" style="font-size:15px;font-family:var(--font)">${taskStatusLine(order)}</span><span class="lbl">${esc(t("statusLbl"))}</span></div>
       <div class="hero-tile"><span class="num" style="font-size:15px">${esc(formatDt(order.deadline))}</span><span class="lbl">${esc(t("deadline"))}</span></div>
     </div>
     <p class="section-lbl">${esc(t("assigneeLbl"))}</p>
@@ -1350,7 +1384,7 @@ function statRowsHtml(stats) {
   return stats.map((s, i) => `
     <div class="stat-row">
       <span class="rank">${i + 1}</span>
-      <span class="nm">${esc(s.full_name)}<div class="completed">${s.completed_tasks} ${esc(t("completedThisMonth"))} · ${s.penalty_count} ${esc(t("penaltyCountLbl")).toLowerCase()}${s.avg_completion_hours ? ` · ~${s.avg_completion_hours}${esc(t("hourShort"))}` : ""}</div></span>
+      <span class="nm">${esc(s.full_name)}<div class="completed">${esc(t("completedTasksLbl"))}: ${s.completed_tasks} · ${esc(t("penaltyCountLbl"))}: ${s.penalty_count}${s.avg_completion_hours ? ` · ~${hoursText(s.avg_completion_hours)}` : ""}</div></span>
       <span class="score ${scoreClass(s.total_score)}">${scoreSigned(s.total_score)}</span>
     </div>
   `).join("");
@@ -1397,7 +1431,8 @@ async function screenFullStats() {
   // SPEC.md §11: CSV chatga hujjat sifatida yuboriladi (WebView'da yuklab
   // olish ishonchsiz) — ekran o'zgarmaydi, faqat tasdiq ko'rsatiladi.
   root.querySelector("#nav-export").onclick = async (ev) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget;
+    btn.disabled = true;
     try {
       await api("/admin/stats/export", { method: "POST" });
       tg().HapticFeedback && tg().HapticFeedback.notificationOccurred("success");
@@ -1405,7 +1440,7 @@ async function screenFullStats() {
     } catch (e) {
       showError(e.message);
     } finally {
-      ev.currentTarget.disabled = false;
+      btn.disabled = false;
     }
   };
   const capacityBtn = root.querySelector("#nav-capacity");
@@ -1490,12 +1525,12 @@ async function screenBottlenecks() {
       // Reja belgilanmagan bo'lsa taqqoslash umuman ko'rsatilmaydi — soxta
       // "muddatida/kechikdi" xulosasi chiqmasligi uchun.
       const over = s.planned_hours != null && s.avg_hours > s.planned_hours;
-      const plan = s.planned_hours != null ? ` / ${t("planLabel")} ${s.planned_hours}${t("hourShort")}` : "";
+      const plan = s.planned_hours != null ? ` / ${t("planLabel")} ${hoursText(s.planned_hours)}` : "";
       return `
         <div class="stat-row">
           <span class="rank">${icon("clock")}</span>
           <span class="nm">${esc(s.department)}<div class="completed">${s.completed_tasks} ${esc(t("taskCountShort"))}</div></span>
-          <span class="score ${over ? "neg" : ""}">${s.avg_hours}${esc(t("hourShort"))}${esc(plan)}</span>
+          <span class="score ${over ? "neg" : ""}">${esc(hoursText(s.avg_hours))}${esc(plan)}</span>
         </div>`;
     }).join("") : `<p class="empty-state">${esc(t("noStats"))}</p>`}
   `);
@@ -1510,7 +1545,7 @@ async function screenStopStats() {
     ${periodPickerHtml()}
     <div class="hero-row">
       <div class="hero-tile"><span class="num">${s.task_count}</span><span class="lbl">${esc(t("stopTaskCountLabel"))}</span></div>
-      <div class="hero-tile"><span class="num">${s.total_hours}</span><span class="lbl">${esc(t("stopHoursLabel"))}</span></div>
+      <div class="hero-tile"><span class="num">${esc(String(s.total_hours).replace(".", ","))}</span><span class="lbl">${esc(t("stopHoursLabel"))}</span></div>
     </div>
     <p class="section-lbl">${esc(t("stopReasonsLabel"))} (${s.stop_count})</p>
     ${s.reasons.length ? s.reasons.map((r) => `
@@ -1529,8 +1564,8 @@ async function screenStoppedOrders() {
     ${orders.length ? orders.map((o) => `
       <div class="stat-row">
         <span class="rank">${icon("stop")}</span>
-        <span class="nm">${esc(o.title)}<div class="completed">${esc(o.department || "—")} · ${esc(o.reason)}</div></span>
-        <span class="score neg">${o.stopped_hours}${esc(t("hourShort"))}</span>
+        <span class="nm">${esc(o.title)}<div class="completed">${esc([o.department || "—", o.reason].filter(Boolean).join(" · "))}</div></span>
+        <span class="score neg">${esc(hoursText(o.stopped_hours))}</span>
       </div>
     `).join("") : `<p class="empty-state">${esc(t("noStoppedOrders"))}</p>`}
   `);
@@ -1538,7 +1573,7 @@ async function screenStoppedOrders() {
 
 async function screenStatsByRole(role) {
   setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
-  const stats = (await api("/admin/stats")).filter((s) => s.role === role);
+  const stats = (await api(`/admin/stats?${periodQuery()}`)).filter((s) => s.role === role);
   setScreen(`
     <p class="page-title">${esc(ROLE_LABELS[state.lang][role])} (${stats.length})</p>
     ${stats.length ? statRowsHtml(stats) : `<p class="empty-state">${esc(t("noStats"))}</p>`}
@@ -1598,7 +1633,7 @@ async function screenSettings() {
     <p class="page-title">${esc(t("settingsTitle"))}</p>
     ${SETTING_FIELDS.map((field) => `
       <button class="settings-row" data-field="${field}">
-        <span class="lbl">${esc(t("setting_" + field))}</span><span class="val">${esc(snapshot[field])}</span>
+        <span class="lbl">${esc(t("setting_" + field))}</span><span class="val">${esc(snapshot[field] ?? "—")}</span>
       </button>
     `).join("")}
     ${BOOLEAN_SETTING_FIELDS.map((field) => `
@@ -1804,7 +1839,7 @@ async function screenAutoreassign() {
     ${departments.map((d, i) => `
       <button class="toggle-row" data-i="${i}">
         <span>${esc(d.name)}</span>
-        <span class="toggle-pill ${d.auto_reassign_after_48h ? "on" : ""}">${d.auto_reassign_after_48h ? "ON" : "OFF"}</span>
+        <span class="toggle-pill ${d.auto_reassign_after_48h ? "on" : ""}">${esc(t(d.auto_reassign_after_48h ? "stateOn" : "stateOff"))}</span>
       </button>
     `).join("")}
   `);
@@ -1833,8 +1868,8 @@ async function screenDepartments() {
       <button class="fin-card" data-i="${i}" style="cursor:pointer;text-align:left;font:inherit;color:inherit;">
         <div class="top"><span class="task">${esc(d.name)}</span><span class="chev">›</span></div>
         <div class="amount-row">
-          <span class="status-pill ${d.auto_reassign_after_48h ? "positive" : "neutral"}">${esc(t("autoreassignNav"))}: ${d.auto_reassign_after_48h ? "ON" : "OFF"}</span>
-          <span class="status-pill ${d.starts_stopped ? "positive" : "neutral"}">${esc(t("startsStoppedField"))}: ${d.starts_stopped ? "ON" : "OFF"}</span>
+          <span class="status-pill ${d.auto_reassign_after_48h ? "positive" : "neutral"}">${esc(t("autoreassignNav"))}: ${esc(t(d.auto_reassign_after_48h ? "stateOn" : "stateOff"))}</span>
+          <span class="status-pill ${d.starts_stopped ? "positive" : "neutral"}">${esc(t("startsStoppedField"))}: ${esc(t(d.starts_stopped ? "stateOn" : "stateOff"))}</span>
         </div>
       </button>
     `).join("") : `<p class="empty-state">${esc(t("noDepartments"))}</p>`}
@@ -2278,6 +2313,7 @@ async function screenBrigadierHome(brigadeId) {
   try {
     brigade = await api(`/brigadier/brigade${brigadeId ? `?brigade_id=${brigadeId}` : ""}`);
   } catch (e) {
+    if (e.stale) throw e;
     setScreen(`<p class="empty-state">${esc(t("noBrigade"))}</p>`);
     return;
   }
@@ -2562,7 +2598,7 @@ async function screenLeadDetail(leadId) {
     <span class="status-pill positive">${esc(t("stage_" + lead.stage))}</span>
     <div class="panel">
       <div class="kv-row"><span class="k">${esc(t("phone"))}</span><span class="v">${esc(lead.client_phone || "—")}</span></div>
-      <div class="kv-row"><span class="k">${esc(t("lastContact"))}</span><span class="v">${lead.last_contacted_at ? esc(t("daysAgo", Math.max(0, -daysUntil(lead.last_contacted_at)))) : "—"}</span></div>
+      <div class="kv-row"><span class="k">${esc(t("lastContact"))}</span><span class="v">${lead.last_contacted_at ? esc(t("daysAgo", daysLate(lead.last_contacted_at))) : "—"}</span></div>
     </div>
     <button class="btn" id="btn-call">${icon("phone")} ${esc(t("addCall"))}</button>
     ${isOpen ? `<button class="btn danger" id="btn-close-lost">${icon("x")} ${esc(t("closeLost"))}</button><button class="btn primary" id="btn-close-won">${icon("check")} ${esc(t("closeWon"))}</button>` : ""}
@@ -3048,7 +3084,7 @@ function startPackingScanner(orderId) {
 
 async function screenProfile() {
   const me = state.employee;
-  const initials = me.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("");
+  const initials = me.full_name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   setScreen(`
     <p class="page-title">${esc(t("profile"))}</p>
     <div class="profile-head">
@@ -3211,5 +3247,8 @@ async function _bootstrap() {
   nav.section = null;
   resetTo(screenModuleChooser);
 }
+
+// iOS Safari/WebView viewport'dagi user-scalable=no'ni ba'zan e'tiborsiz qoldiradi — pinch'ni shu yerda to'xtatamiz.
+document.addEventListener("gesturestart", (e) => e.preventDefault());
 
 bootstrap();

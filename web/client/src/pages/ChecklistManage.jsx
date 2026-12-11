@@ -227,8 +227,8 @@ export function QuestionsCard({ onChanged }) {
                       {x.day > today && <Status tone="warn">{fmtDay(x.day)} dan boshlanadi</Status>}
                     </span>
                     <span className="flex shrink-0 gap-1">
-                      {i > 0 && <button type="button" onClick={() => up(x)} aria-label="Bitta yuqoriga" title="Bitta yuqoriga" className="rounded-lg p-1.5 text-soft hover:bg-panel hover:text-ink"><ArrowUp size={15} /></button>}
-                      <button type="button" onClick={() => setDialog({ kind: 'edit', q: x })} aria-label="O'zgartirish" title="O'zgartirish" className="rounded-lg p-1.5 text-soft hover:bg-panel hover:text-ink"><Pencil size={15} /></button>
+                      {i > 0 && <button type="button" onClick={() => up(x)} aria-label="Bitta yuqoriga" title="Bitta yuqoriga" className="rounded-lg p-2.5 sm:p-1.5 text-soft hover:bg-panel hover:text-ink"><ArrowUp size={15} /></button>}
+                      <button type="button" onClick={() => setDialog({ kind: 'edit', q: x })} aria-label="O'zgartirish" title="O'zgartirish" className="rounded-lg p-2.5 sm:p-1.5 text-soft hover:bg-panel hover:text-ink"><Pencil size={15} /></button>
                     </span>
                   </li>
                 ))}

@@ -14,11 +14,11 @@ export function Dialog({ title, sub, onClose, children, footer, error }) {
     <dialog ref={ref} onClose={onClose} aria-labelledby="set-title"
       className="m-auto max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
-        <div>
+        <div className="min-w-0">
           <h2 id="set-title" className="font-display text-[16px] font-semibold">{title}</h2>
           {sub && <p className="mt-0.5 text-[12.5px] text-soft">{sub}</p>}
         </div>
-        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
       <div className="space-y-3.5 px-5 py-4">{children}</div>
       <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-panel px-5 py-3">

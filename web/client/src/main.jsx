@@ -252,7 +252,7 @@ function App() {
             <p className="font-display text-[17px] font-semibold tracking-tight">Melores</p>
             <p className="text-[12.5px] text-rail-soft">Ishlab chiqarish nazorati</p>
           </a>
-          <button className="rounded-lg p-1.5 text-rail-soft lg:hidden" onClick={() => setMenu(false)} aria-label="Menyuni yopish">
+          <button className="rounded-lg p-2.5 text-rail-soft lg:hidden" onClick={() => setMenu(false)} aria-label="Menyuni yopish">
             <X size={18} />
           </button>
         </div>
@@ -304,7 +304,7 @@ function App() {
 
       <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
-          <button className="relative rounded-lg border border-line bg-panel p-1.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
+          <button className="relative rounded-lg border border-line bg-panel p-2.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
             <Menu size={18} />
             {Object.values(badges).some(Boolean) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-canvas" aria-hidden />}
           </button>
@@ -320,7 +320,7 @@ function App() {
           )}
           <div className={cx('flex items-center', noPeriod && 'ml-auto')}>
             <button onClick={refresh} title="Ma'lumotni yangilash" aria-label="Ma'lumotni yangilash"
-              className="rounded-lg border border-line bg-panel p-1.5 text-soft hover:text-ink">
+              className="rounded-lg border border-line bg-panel p-2.5 text-soft hover:text-ink lg:p-1.5">
               <RefreshCw size={16} />
             </button>
           </div>

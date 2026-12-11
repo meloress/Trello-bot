@@ -108,9 +108,9 @@ function ClaimDialog({ claim, onClose }) {
           <p className="mt-0.5 text-[13px] text-soft">{claim.installer} yubordi {fmtDt(claim.created_at)}{claim.delivered_at ? ` · dostavka ${fmtDt(claim.delivered_at)}` : ''}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2"><ClaimState c={claim} /><Late c={claim} /></div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-4 text-[13.5px]">
+      <div className="space-y-5 px-5 py-4 text-[13.5px]">
         <section>
           {claim.text ? <p className="whitespace-pre-line text-ink">{claim.text}</p> : <p className="text-faint">Matn yozilmagan.</p>}
           {claim.media > 0 && <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-soft"><Image size={13} aria-hidden />{claim.media} ta rasm/video — Vazifa botida ko'riladi</p>}

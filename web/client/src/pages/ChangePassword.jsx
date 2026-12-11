@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, KeyRound } from 'lucide-react';
-import { api, newPasswordState } from '../lib';
+import { api, getMe, newPasswordState } from '../lib';
 import { Button, PasswordInput, cx } from '../components/ui';
 import { Field } from './Employees';
 
@@ -43,6 +43,8 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-3.5">
+      {/* parol saqlovchi (brauzer) yangi parolni qaysi loginga yozishni bilsin */}
+      <input type="text" name="username" autoComplete="username" value={getMe()?.login || ''} readOnly hidden />
       <Field label="Hozirgi parol" error={err('old_password')}>
         <PasswordInput aria-label="Hozirgi parol" autoComplete="current-password" value={f.old} onChange={on('old')} onCaps={setCaps}
           wrapClassName="mt-1.5" className={input(err('old_password'))} aria-invalid={Boolean(err('old_password'))} />

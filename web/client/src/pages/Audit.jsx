@@ -89,7 +89,7 @@ export default function Audit({ period }) {
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <Segmented label="Nima" value={kind} onChange={setKind} options={KINDS.map((k) => ({ id: k.id, label: `${k.label} (${counts[k.id]})` }))} />
           <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Kim"
-            className="rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none">
+            className="w-full min-w-0 rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-[13px] text-ink focus:border-brand focus:outline-none sm:w-auto sm:max-w-[260px]">
             <option value="">Hamma odamlar</option>
             {people.map((p) => <option key={p.key} value={p.key}>{p.who} ({p.n})</option>)}
           </select>

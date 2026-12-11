@@ -42,6 +42,8 @@
   }
 }
 :root[data-theme="dark"] {
+  /* Native elementlar (select ro'yxati, sana tanlagich ikonkasi, scrollbar) ham qorong'i bo'lsin. */
+  color-scheme: dark;
   --bg: #0b0b12; --bg-tint: #111018; --surface: #16151f; --surface-sunken: #1d1c28;
   --ink: #edecf5; --ink-soft: #a5a2b5; --ink-faint: #6d6a7d;
   --line: #29283a; --line-strong: #37354a;
@@ -52,6 +54,7 @@
   --critical: #ff7691; --critical-bg: #34141c;
 }
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: #f4f4f9; --bg-tint: #ecebf7; --surface: #ffffff; --surface-sunken: #edecf5;
   --ink: #15151f; --ink-soft: #63616f; --ink-faint: #9997a3;
   --line: #e3e1ec; --line-strong: #cfccdd;
@@ -63,7 +66,14 @@
 }
 
 * { box-sizing: border-box; min-width: 0; }
-html, body { margin: 0; overflow-x: hidden; }
+/* `html`da hidden (viewport'ga o'tadi), `body`da clip: body'ga hidden berilsa u
+   o'zi scroll-konteyner bo'lib qoladi va ichidagi `position: sticky` (upakovka
+   guruh sarlavhasi) ishlamay qoladi. */
+html { margin: 0; overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; overflow-x: clip; }
+/* Telefonda ikki marta tez bosish sahifani kattalashtirmasin (pinch ham — index.html viewport). */
+html, body, button, a, input, select, textarea, label { touch-action: manipulation; }
+button, label, [role="tab"] { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Mikro-animatsiya: kirish (stagger), tactile bosish, sirg'anuvchi pill ---------- */
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -101,22 +111,32 @@ body {
   color: var(--ink);
   font-family: var(--font);
   padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 90px); /* tab-bar + Telegram MainButton joyi */
+  /* Uzun bo'shliqsiz matn (zakaz nomi, fayl nomi) qutidan chiqib ketmasin — kerak bo'lsagina bo'linadi. */
+  overflow-wrap: anywhere;
 }
 /* `min-width: 0` on every element (above) stops any single unshrinkable child
    (a long unbroken title, a row of buttons that don't fit) from pushing the
    whole flex/grid layout — and with it the page's horizontal scroll — wider
    than the screen; `overflow-x: hidden` is the last-resort backstop for
    anything that still manages to overflow. */
-#app { padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+#app { padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 12px; max-width: 680px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+/* Bo'limlar kartochkalari (Vazifa/Checklist) — boshqa kartochkalar orasidagi oraliq bilan bir xil. */
+.section-cards { display: flex; flex-direction: column; gap: 12px; }
 
 /* ---------- Pastki tab-bar (doimiy navigatsiya) ---------- */
 .tab-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
   display: flex; background: var(--surface); border-top: 1px solid var(--line);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  /* Planshet/kompyuterda tugmalar ekran bo'ylab cho'zilmasin — kontent bilan bir xil kenglikda, o'rtada. */
+  padding-left: max(4px, env(safe-area-inset-left, 0px), calc((100% - 680px) / 2));
+  padding-right: max(4px, env(safe-area-inset-right, 0px), calc((100% - 680px) / 2));
   box-shadow: var(--shadow-md);
 }
 .tab-bar .pill-bg { top: 4px; bottom: 4px; }
+/* Klaviatura ochilganda (maydon tanlangan) tab-bar klaviatura ustiga chiqib maydonni yopmasin. */
+body:has(input:not([type="checkbox"]):focus, textarea:focus) .tab-bar { display: none; }
 .tab-item {
   position: relative; z-index: 1;
   flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -125,7 +145,7 @@ body {
 }
 .ic-svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.15em; flex: 0 0 auto; }
 .tab-item .tab-ic { font-size: 19px; line-height: 1; }
-.tab-item .tab-lbl { font-size: 10.5px; font-weight: 600; }
+.tab-item .tab-lbl { font-size: 10.5px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab-item[aria-selected="true"] { color: var(--accent); }
 
 .page-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; margin: 4px 0 2px; }
@@ -161,9 +181,11 @@ body {
   padding: 13px 14px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer;
 }
 .nav-card.accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.nav-card.accent .chev { color: inherit; opacity: .75; }
 .nav-card .ic { font-size: 18px; }
 .nav-card .grow { flex: 1; min-width: 0; }
 .badge {
+  flex: 0 0 auto; white-space: nowrap;
   background: var(--accent-soft); color: var(--accent-strong); font-family: var(--font-mono);
   font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; min-width: 20px; text-align: center;
 }
@@ -196,16 +218,16 @@ body {
 .kv-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .kv-row:last-child { border-bottom: none; }
 .kv-row .k { color: var(--ink-soft); flex: 0 0 auto; }
-.kv-row .v { font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.kv-row .v { min-width: 0; font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 
 .chart-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
-.chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 /* Rang ISHORAGA qarab beriladi — bu yerda avval `color: var(--positive)`
    shartsiz yozilgan edi, ya'ni ishchining oylik JAMI bali manfiy bo'lsa ham
    yashil ko'rinardi (jarima ballni yutuq kabi ko'rsatib). */
-.chart-head .big { font-family: var(--font-mono); font-size: 20px; font-weight: 800; }
+.chart-head .big { white-space: nowrap; font-family: var(--font-mono); font-size: 20px; font-weight: 800; }
 .chart-head .big.pos { color: var(--positive); }
 .chart-head .big.neg { color: var(--critical); }
 .chart-head .big.zero { color: var(--ink-soft); }
@@ -221,7 +243,7 @@ body {
 .kpi-list-item { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .kpi-list-item .d { color: var(--ink-faint); font-family: var(--font-mono); width: 46px; flex: 0 0 auto; }
 .kpi-list-item .why { color: var(--ink-soft); flex: 1; }
-.kpi-list-item .amt { font-family: var(--font-mono); font-weight: 700; }
+.kpi-list-item .amt { white-space: nowrap; font-family: var(--font-mono); font-weight: 700; }
 .kpi-list-item.pos .amt { color: var(--positive); }
 .kpi-list-item.neg .amt { color: var(--critical); }
 /* 0 ball amalda yozilmaydi (penalty_service uni o'tkazib yuboradi), lekin
@@ -232,14 +254,17 @@ body {
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
 .field input, .field textarea, .field select {
-  font: inherit; font-size: 14px; background: var(--surface); border: 1px solid var(--line-strong);
+  /* 16px'dan kichik bo'lsa iPhone maydonga bosilganda sahifani kattalashtiradi. */
+  font: inherit; font-size: 16px; background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: 10px; padding: 11px 12px; color: var(--ink); width: 100%;
 }
 .field textarea { resize: vertical; min-height: 64px; }
+/* Bo'lim belgilash qatorlari `.field` ichida — `.field label`ning kichik kulrang yozuvini olmasin. */
+.field .check-row { font-size: 14px; font-weight: 400; color: var(--ink); }
 .hint { font-size: 11.5px; color: var(--ink-faint); margin: 0; }
 
 .check-row { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
-.check-row input { width: 18px; height: 18px; }
+.check-row input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
 
 .btn { font: inherit; font-size: 14px; font-weight: 600; padding: 12px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); width: 100%; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -268,19 +293,19 @@ body {
 .member-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; border-left: 4px solid var(--line-strong); display: flex; flex-direction: column; gap: 8px; }
 .member-card.low { border-left-color: var(--critical); }
 .member-card.high { border-left-color: var(--positive); }
-.member-top { display: flex; justify-content: space-between; align-items: center; }
+.member-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .member-top .nm { font-size: 14.5px; font-weight: 700; }
-.member-top .score { font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; }
+.member-top .score { flex: 0 0 auto; white-space: nowrap; font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; }
 .member-top .score.pos { color: var(--positive); }
 /* `.neg` avval `.zero` bilan birga kulrang edi — brigadirning ishchisi manfiy
    ballda bo'lsa ham "neytral" ko'rinardi. Manfiy = qizil, 0 = kulrang. */
 .member-top .score.neg { color: var(--critical); }
 .member-top .score.zero { color: var(--ink-soft); }
 .member-actions { display: flex; gap: 8px; }
-.member-actions button { flex: 1; font: inherit; font-size: 12.5px; font-weight: 600; padding: 8px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-sunken); color: var(--ink); cursor: pointer; }
+.member-actions button { flex: 1; min-height: 40px; font: inherit; font-size: 12.5px; font-weight: 600; padding: 8px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-sunken); color: var(--ink); cursor: pointer; }
 
-.lead-brand-row { display: flex; align-items: center; gap: 8px; }
-.brand-pill { font: inherit; font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+.lead-brand-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.brand-pill { flex: 0 1 auto; max-width: 100%; min-height: 40px; font: inherit; color: var(--ink); font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
 .brand-pill[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .stage-lbl { font-size: 13px; font-weight: 700; margin: 4px 0 -2px; display: flex; align-items: center; gap: 6px; }
 .stage-lbl .cnt { color: var(--ink-faint); font-weight: 600; font-family: var(--font-mono); }
@@ -310,7 +335,7 @@ body {
 .stat-row .rank { font-family: var(--font-mono); font-weight: 700; color: var(--ink-faint); text-align: center; }
 .stat-row .nm { font-size: 13.5px; font-weight: 600; }
 .stat-row .completed { font-size: 11.5px; color: var(--ink-soft); }
-.stat-row .score { font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; text-align: right; }
+.stat-row .score { overflow-wrap: normal; white-space: normal; font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; text-align: right; }
 .stat-row .score.pos { color: var(--positive); }
 .stat-row .score.neg { color: var(--critical); }
 
@@ -336,19 +361,19 @@ body {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   padding: 12px 13px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow-wrap: anywhere; flex-wrap: wrap;
 }
 .radio-row[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
-.radio-row .hint { flex: 0 0 auto; }
+.radio-row .hint { flex: 0 1 auto; }
 
 .segmented { display: flex; background: var(--surface-sunken); border-radius: 11px; padding: 3px; gap: 3px; }
-.segmented button { flex: 1; font: inherit; font-size: 13px; font-weight: 700; padding: 8px; border-radius: 8px; border: none; background: none; color: var(--ink-soft); cursor: pointer; }
+.segmented button { flex: 1; min-height: 38px; font: inherit; font-size: 13px; font-weight: 700; padding: 8px; border-radius: 8px; border: none; background: none; color: var(--ink-soft); cursor: pointer; }
 .segmented button[aria-selected="true"] { background: var(--surface); color: var(--accent-strong); box-shadow: var(--shadow-sm); }
 
 .profile-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 8px; text-align: center; }
 .avatar-circle { width: 58px; height: 58px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; }
 .lang-row { display: flex; gap: 8px; }
-.lang-pill { flex: 1; font: inherit; font-size: 13.5px; font-weight: 600; padding: 10px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
+.lang-pill { flex: 1; min-height: 44px; font: inherit; font-size: 13.5px; font-weight: 600; padding: 10px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
 .lang-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
 /* Upakovka (korpus/fasad): detal qatori (kod, nom, o'lcham, belgilangan/jami) */
@@ -358,7 +383,7 @@ body {
 .pk-code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--accent-strong); }
 .pk-sub { margin: 2px 0 0; font-size: 12px; color: var(--ink-soft); }
 .pk-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; white-space: nowrap; }
-.pk-row .btn { width: auto; padding: 8px 10px; font-size: 12.5px; flex: 0 0 auto; }
+.pk-row .btn { width: auto; min-height: 40px; padding: 8px 10px; font-size: 12.5px; flex: 0 0 auto; }
 .pk-done { opacity: .55; }
 /* Qo'lda rejim: butun qator — tugma (bosilsa bir dona belgilanadi), o'lcham kattaroq — solishtirish uchun */
 button.pk-row { width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
@@ -369,6 +394,7 @@ button.pk-row:disabled { opacity: .6; }
 .pk-done .pk-count { color: var(--positive); }
 .pk-row[hidden], .pk-group[hidden] { display: none; }
 .pk-group { display: flex; flex-direction: column; gap: 8px; }
+.pk-group-head .grow { flex: 1; }
 .pk-group-head { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; margin: 6px 0 0; padding: 8px 2px; background: var(--bg); font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .pk-big { margin: 0; font-size: 19px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 .pk-tap .pk-count { font-size: 16px; }
@@ -377,8 +403,15 @@ button.pk-row:disabled { opacity: .6; }
 .pk-photo p { margin: 0; font-size: 14px; font-weight: 600; }
 .pk-photo img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
 .pk-photo label.btn { display: block; text-align: center; }
-.pk-toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
-.pk-toast .btn { width: auto; padding: 8px 14px; }
+.pk-toast { position: fixed; left: 12px; right: 12px; max-width: 656px; margin: 0 auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pk-toast .grow { flex: 1; }
+.pk-toast .btn { width: auto; min-height: 40px; padding: 8px 14px; flex: 0 0 auto; }
 
 /* Fasad qayerda (3-modul): guruhdagi muddati o'tganlar soni */
 .nav-card small.neg { color: var(--critical); font-weight: 600; }
+
+/* Ball yozuvi `.fin-card` ichida ham (jarima jadvali) rangsiz qolmasin. */
+.score { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.score.pos { color: var(--positive); }
+.score.neg { color: var(--critical); }
+.score.zero { color: var(--ink-soft); }

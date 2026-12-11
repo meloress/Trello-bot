@@ -83,7 +83,7 @@ function OrderDialog({ order, onClose }) {
         <div className="min-w-0">
           <h2 className="text-[16px] font-semibold">{title(order)}</h2>
           <p className="mt-0.5 text-[13px] text-soft">
-            Raspildan chiqdi {fmtDt(order.arrived_at)} · muddat {order.due ? fmtDt(order.due) : '—'}
+            {order.arrived_at ? `Raspildan chiqdi ${fmtDt(order.arrived_at)}` : 'Raspildan hali chiqmagan'} · muddat {order.due ? fmtDt(order.due) : 'yo\'q'}
             {order.packed_at ? ` · qadoqlandi ${fmtDt(order.packed_at)} (${fmtHours(order.hours)}da)` : ''}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -91,9 +91,9 @@ function OrderDialog({ order, onClose }) {
             {order.total > 0 && <span className="text-[13px] text-soft">{order.done} / {order.total} detal belgilandi</span>}
           </div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="max-h-[70vh] overflow-y-auto">
+      <div>
         {d === null ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p> : (
           <>
             <h3 className="px-5 pb-2 pt-4 text-[14px] font-semibold">{missing.length ? `Hali belgilanmagan detallar (${missing.reduce((t, p) => t + p.quantity - p.scanned, 0)} dona)` : 'Detallar'}</h3>
@@ -107,9 +107,9 @@ function OrderDialog({ order, onClose }) {
                     {d.parts.map((p) => (
                       <tr key={p.id} className={cx('border-t border-line', p.scanned < p.quantity && 'bg-warn/[0.06]')}>
                         <td className="num whitespace-nowrap px-4 py-2 font-medium">{code(p)}</td>
-                        <td className="px-4 py-2">{p.name || '—'}</td>
+                        <td className="min-w-[140px] px-4 py-2">{p.name || '—'}</td>
                         <td className="num whitespace-nowrap px-4 py-2 text-soft">{dims(p) || '—'}</td>
-                        <td className="px-4 py-2 text-soft">{p.material || '—'}</td>
+                        <td className="min-w-[180px] px-4 py-2 text-soft">{p.material || '—'}</td>
                         <td className="num whitespace-nowrap px-4 py-2">{p.scanned >= p.quantity ? <Status tone="good">{p.scanned} / {p.quantity}</Status> : <Status tone="warn">{p.scanned} / {p.quantity}</Status>}</td>
                       </tr>
                     ))}
@@ -168,7 +168,7 @@ export default function Packing({ period }) {
                 <button onClick={() => setPicked(o)} className="grid w-full gap-x-5 gap-y-1.5 px-5 py-3 text-left hover:bg-sunken/70 sm:grid-cols-[1fr_170px_220px] sm:items-center">
                   <span className="min-w-0">
                     <span className="block truncate text-[14px] font-medium text-ink">{title(o)}</span>
-                    <span className="block text-[12.5px] text-soft">raspildan chiqdi {fmtDt(o.arrived_at)} · {fmtHours(o.hours)}dan beri</span>
+                    <span className="block text-[12.5px] text-soft">{o.arrived_at ? `raspildan chiqdi ${fmtDt(o.arrived_at)} · ${fmtHours(o.hours)}dan beri` : 'raspildan hali chiqmagan'}</span>
                   </span>
                   <span className="block">{o.total ? <><PctBar pct={o.progress} tone={o.overdue ? 'bad' : 'good'} /><span className="block text-[12px] text-faint">{o.done} / {o.total} detal</span></> : <span className="text-[12.5px] text-faint">ro'yxat yo'q</span>}</span>
                   <span className="sm:justify-self-end"><Due o={o} /></span>

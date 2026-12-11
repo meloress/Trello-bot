@@ -126,7 +126,7 @@ function Inactive({ id, onDone }) {
       </button>
       <section className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-panel px-5 py-5">
         <Avatar name={data.full_name} size={56} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1">
           <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">{data.full_name}</h1>
           <p className="mt-1 flex items-center gap-1.5 text-[14px] text-soft">
             <UserX size={15} className="text-faint" aria-hidden />
@@ -147,7 +147,12 @@ export default function EmployeeDetail({ period, param }) {
   const [task, setTask] = useState(null);
   const [editing, setEditing] = useState(false);
   const [ball, setBall] = useState(null); // { log? } — qo'lda ball oynasi (faqat admin/rahbar)
-  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  const back = (
+    <a href="#/employees" className="mb-4 inline-flex items-center gap-1.5 text-[13.5px] text-soft hover:text-ink">
+      <ArrowLeft size={15} aria-hidden /> Xodimlar
+    </a>
+  );
+  if (error) return <>{back}<ErrorBox error={error} onRetry={reload} /></>;
   if (!data) return <Loading />;
   const e = data.employee;
   if (!e) return can('employee.edit') ? <Inactive id={param} onDone={reload} /> : <ErrorBox error="Bu xodim ishdan bo'shatilgan yoki topilmadi" />;
@@ -315,7 +320,7 @@ export default function EmployeeDetail({ period, param }) {
               // Vazifa/Checklist ballari o'z botiga bog'langan — ular o'sha sahifadagi «Jarimani bekor qilish» bilan
               render: (r) => (['vazifa', 'checklist'].includes(r.source) ? null : (
                 <button type="button" onClick={() => setBall({ log: r })} aria-label="Ballni o'zgartirish" title="Ballni o'zgartirish"
-                  className="rounded-md p-1.5 text-soft hover:bg-sunken hover:text-ink"><Pencil size={14} aria-hidden /></button>
+                  className="-my-1.5 rounded-md p-2.5 text-soft hover:bg-sunken hover:text-ink sm:my-0 sm:p-1.5"><Pencil size={14} aria-hidden /></button>
               )),
             }] : []),
           ]}

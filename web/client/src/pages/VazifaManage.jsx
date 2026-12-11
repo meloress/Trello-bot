@@ -184,7 +184,7 @@ export function NewTaskDialog({ onClose, onDone }) {
             hint="Fayl avval sizning Telegram chatingizga boradi, bot uni ijrochiga o'sha yerdan yuboradi">
             <label className={cx(inputCls(errors.file), 'flex cursor-pointer items-center gap-2')}>
               <Paperclip size={15} className="text-faint" aria-hidden />
-              <span className={cx('min-w-0 flex-1 truncate', !file && 'text-faint')}>{file ? `${file.name} · ${(file.size / 1048576).toFixed(1)} MB` : 'Tanlash'}</span>
+              <span className={cx('min-w-0 flex-1 truncate', !file && 'text-faint')}>{file ? `${file.name} · ${(file.size / 1048576).toFixed(1).replace('.', ',')} MB` : 'Tanlash'}</span>
               <input type="file" className="sr-only" onChange={(e) => { setFile(e.target.files[0] || null); setErrors((x) => ({ ...x, file: null })); }} />
             </label>
             {file && <button type="button" className="mt-1 text-[12.5px] text-soft underline" onClick={() => setFile(null)}>Faylni olib tashlash</button>}

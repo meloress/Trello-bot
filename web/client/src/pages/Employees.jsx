@@ -236,7 +236,7 @@ export default function Employees({ period }) {
     <div className={cx('space-y-5', loading && 'opacity-60')}>
       <PageHeader
         title="Xodimlar"
-        sub="Har bir xodim: zakaz bosqichlari (bot tahlili), checklist intizomi va uchala botdan kelgan ball"
+        sub="Har bir xodim: zakaz bosqichlari (bot tahlili), checklist intizomi va ball (uchala botdan va qo'lda yozilgani)"
         actions={can('employee.add') && <Button variant="primary" onClick={() => setAdding(true)}><UserPlus size={15} aria-hidden /> Xodim qo'shish</Button>}
       />
 
@@ -285,7 +285,7 @@ export default function Employees({ period }) {
       </Card>
       <p className="text-[12.5px] leading-relaxed text-faint">
         "Zakaz bosqichlari" — botning ertalabki zakaz tahlilida shu xodim "Kim" deb yozilgan bosqichlar (zakaz rasmlaridagi bilan bir xil).
-        "Rejada" — tugatgan bosqichlarining rejadagi sanagacha yopilgan ulushi. Ball — Trello, Checklist va Vazifa botlari yozgan jarima va bonuslar.
+        "Rejada" — tugatgan bosqichlarining rejadagi sanagacha yopilgan ulushi. Ball — Trello, Checklist va Vazifa botlari hamda panelda qo'lda yozilgan jarima va bonuslar.
       </p>
       {adding && <EmployeeForm onClose={() => setAdding(false)} onSaved={reload} />}
     </div>
@@ -431,13 +431,13 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
     <dialog ref={ref} onClose={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="add-title"
       className="m-auto max-h-[calc(100dvh-32px)] w-[min(600px,calc(100vw-32px))] overflow-y-auto rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel px-5 py-4">
-        <div>
+        <div className="min-w-0">
           <h2 id="add-title" className="font-display text-[16px] font-semibold">{editId ? 'Xodimni tahrirlash' : 'Yangi xodim'}</h2>
           <p className="mt-0.5 text-[12.5px] text-soft">{editId
             ? "O'zgarishlar Trello bot orqali saqlanadi — brigada bog'lanishlarini bot o'z qoidasi bilan qayta hisoblaydi."
             : "Bot xodimni telefon raqami orqali taniydi, Trello'dagi ishini esa Trello akkaunti orqali."}</p>
         </div>
-        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
 
       {saved ? (

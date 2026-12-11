@@ -173,9 +173,9 @@ export function TaskDialog({ task, onClose, onChanged }) {
           </p>
           <div className="mt-2"><TaskState t={task} /></div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+      <div className="px-5 py-4">
         {task.description && <p className="mb-4 whitespace-pre-line text-[13.5px] text-ink">{task.description}</p>}
         <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
           <div>
@@ -210,7 +210,7 @@ export function TaskDialog({ task, onClose, onChanged }) {
               {task.penalties.filter((p) => p.ball < 0 || p.amount > 0).map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-[13px]">
                   <Avatar name={p.name} size={22} />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-[10rem] flex-1">
                     <span className={cx('font-medium', p.cancelled && 'text-faint line-through')}>{p.name}</span>
                     <span className={cx('ml-2', p.cancelled ? 'text-faint line-through' : 'text-bad')}>{fmtBall(p.ball)}{p.amount ? ` · ${fmtSum(p.amount)}` : ''}</span>
                     {p.hours > 0 && <span className="ml-2 text-[12px] text-faint">{fmtHours(p.hours)} kech</span>}

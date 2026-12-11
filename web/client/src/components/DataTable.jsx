@@ -82,7 +82,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                     >
                       <button
                         onClick={() => toggle(c.key)}
-                        className={cx('inline-flex items-center gap-1 hover:text-ink', active && 'text-ink')}
+                        className={cx('-my-2.5 inline-flex items-center gap-1 py-2.5 hover:text-ink', active && 'text-ink')}
                       >
                         {c.label}
                         {active && (sort.dir === 1 ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />)}
@@ -103,12 +103,14 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}
                 >
-                  {visible.map((c) => (
+                  {visible.map((c, j) => (
                     <td
                       key={c.key}
                       className={cx(
                         'px-4 py-2.5 align-top',
-                        c.wrap ? 'min-w-[260px] max-w-[460px]' : 'whitespace-nowrap',
+                        c.wrap ? 'min-w-[220px] max-w-[460px] [overflow-wrap:anywhere]' : 'whitespace-nowrap',
+                        // telefonda birinchi ustun (odatda ism) o'raladi — qolgan ustunlar ham ekranga sig'sin
+                        j === 0 && !c.wrap && 'max-sm:min-w-[160px] max-sm:max-w-[200px] max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]',
                         c.align === 'right' && 'num text-right'
                       )}
                     >

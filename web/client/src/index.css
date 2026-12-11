@@ -41,9 +41,24 @@
 }
 
 html, body { background: rgb(var(--canvas)); color: rgb(var(--ink)); }
+/* Telefonda ikki marta bosish sahifani kattalashtirmasin (viewport maximum-scale=1 bilan birga) */
+html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Uzun so'z (havola, fayl nomi) qutidan chiqib ketmasin */
+body { overflow-wrap: break-word; }
+/* iOS 16px dan kichik maydonga bosganda sahifani kattalashtiradi — telefonda hamma maydon 16px */
+@media (max-width: 1023px), (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+}
+select { max-width: 100%; text-overflow: ellipsis; }
+/* Oynalar: ekrandan baland bo'lsa ichida aylanadi, sarlavha (yopish tugmasi) har doim ko'rinib turadi */
+dialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overscroll-behavior: contain; }
+dialog > header:first-child { position: sticky; top: 0; z-index: 10; background: rgb(var(--panel)); }
+dialog h2 { overflow-wrap: anywhere; }
 body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 'tnum' 1; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 .num { font-variant-numeric: tabular-nums; }
 .recharts-tooltip-cursor { fill: rgb(var(--ink) / 0.05); }
+/* Shrift kech yuklansa recharts yorliq enini eski shrift bilan o'lchaydi — chetdan chiqqan harf kesilmasin */
+.recharts-surface { overflow: visible; }

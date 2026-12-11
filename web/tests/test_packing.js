@@ -32,4 +32,10 @@ assert.deepStrictEqual(s.daily, [
   { day: '2026-12-05', pieces: 2, packed: 1 },
   { day: '2026-12-06', pieces: 1, packed: 0 },
 ]);
+// Prod'da node-pg timestamptz'ni Date qilib beradi (satr emas) — 2 ta qadoqlangan zakaz bilan yiqilmasin
+const asDate = summarizePacking([
+  O({ id: 4, order_number: '2680', arrived_at: new Date(h(-50)), packed_at: new Date(h(-30)), done: 10 }),
+  O({ id: 5, order_number: '2681', arrived_at: new Date(h(-80)), packed_at: new Date(h(-40)), done: 10 }),
+], [], range, NOW, 24);
+assert.deepStrictEqual(asDate.packed.map((o) => o.id), [4, 5]);
 console.log('test_packing: OK');

@@ -8,7 +8,7 @@ const API_BASE = "api";
 const root = document.getElementById("app");
 const tabbarRoot = document.getElementById("tabbar");
 const state = { me: null };
-const nav = { stack: [], section: null, transition: null };
+const nav = { stack: [], section: null, transition: null, gen: 0 };
 let mainButtonHandler = null;
 const ACCENT = "#4f3ff0";
 
@@ -123,23 +123,37 @@ function scoreSigned(value) {
   return (value > 0 ? "+" : "") + String(Math.round(value * 100) / 100).replace(".", ",");
 }
 
+/* Kod yo'q javob (404/500, tarmoq) — "HTTP 500" yoki "Failed to fetch" emas, oddiy gap. */
+function httpError(status, code) {
+  const text = ERRORS[code] || code
+    || (status === 404 ? "Topilmadi." : status === 403 ? "Bu ma'lumotni ko'rishga ruxsat yo'q."
+      : status >= 500 ? "Serverda xatolik — birozdan keyin qayta urinib ko'ring." : `Xatolik (${status}).`);
+  const error = new Error(text);
+  error.status = status;
+  return error;
+}
+
 async function api(path, opts = {}) {
   const app = tg();
+  const gen = nav.gen;
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
   if (app && app.initData) headers["X-Telegram-Init-Data"] = app.initData;
-  const res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  let res;
+  try {
+    res = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  } catch (e) {
+    throw new Error("Internet aloqasi yo'q — qayta urinib ko'ring.");
+  }
   let body = null;
   try {
     body = await res.json();
   } catch (e) {
     /* bo'sh javob */
   }
-  if (!res.ok) {
-    const code = body && body.error;
-    const error = new Error(ERRORS[code] || code || `HTTP ${res.status}`);
-    error.status = res.status;
-    throw error;
-  }
+  // Ekran yuklanayotganda boshqa tabga o'tilgan bo'lsa, eski ekran yangisining ustiga
+  // chizilmasin (va uning MainButton'i qolib ketmasin) — renderCurrent buni jim yutadi.
+  if (!opts.method && gen !== nav.gen) throw Object.assign(new Error("stale"), { stale: true });
+  if (!res.ok) throw httpError(res.status, body && body.error);
   return body;
 }
 
@@ -209,6 +223,7 @@ async function replaceTop(renderFn, ...args) {
 }
 
 async function renderCurrent() {
+  const gen = ++nav.gen;
   const app = tg();
   if (app) {
     app.BackButton.show();  // bosh ekranda ham: umumiy Mini App'ga qaytaradi (goBack)
@@ -218,9 +233,11 @@ async function renderCurrent() {
   try {
     await fn(...args);
   } catch (e) {
+    if (gen !== nav.gen) return;
     setScreen(`<p class="error-banner">${esc(e.message || "Xatolik yuz berdi")}</p><button class="btn" id="btn-retry">Qayta urinish</button>`);
-    root.querySelector("#btn-retry").onclick = renderCurrent;
+    root.querySelector("#btn-retry").onclick = () => renderCurrent();
   }
+  if (gen !== nav.gen) return;
   applyStagger();
   animateNumbers();
   if (nav.transition) {
@@ -244,7 +261,7 @@ function applyStagger() {
 function animateNumbers() {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   root.querySelectorAll(".hero-tile .num, .chart-head .big").forEach((el) => {
-    const m = el.textContent.match(/^([+-]?)(\d+)(.*)$/);
+    const m = el.textContent.match(/^([+-]?)(\d+)(\D*|[,/%].*)$/);
     if (!m) return;
     const [, sign, digits, suffix] = m;
     const target = Number(digits);
@@ -307,7 +324,8 @@ function taskStatusText(t) {
 
 /* Ball: silent bo'limda (ball === null) ko'rsatilmaydi (TZ §7.6). */
 function fmtSum(n) {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+  // Bo'lmaydigan bo'sh joy: "12 500 000 so'm" qator oxirida bo'linib ketmasin.
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") + "\u00a0so'm";
 }
 
 function ballBadge(ball) {
@@ -336,11 +354,20 @@ function bindTaskCards() {
 function bindSearch() {
   const input = root.querySelector("#f-search");
   if (!input) return;
+  const none = document.createElement("p");
+  none.className = "empty-state";
+  none.textContent = "Hech narsa topilmadi";
+  none.hidden = true;
+  input.closest(".field").after(none);
   input.oninput = () => {
     const term = input.value.trim().toLowerCase();
+    let shown = 0;
     root.querySelectorAll("[data-name]").forEach((el) => {
-      el.style.display = el.dataset.name.includes(term) ? "" : "none";
+      const ok = el.dataset.name.includes(term);
+      el.style.display = ok ? "" : "none";
+      shown += ok;
     });
+    none.hidden = shown > 0;
   };
 }
 
@@ -438,7 +465,7 @@ function assigneeHtml(a) {
     a.accepted_text ? `qabul ${a.accepted_text}` : "",
     a.refused_text ? `❌ rad etdi ${a.refused_text}${a.refuse_reason ? ` — ${a.refuse_reason}` : ""}` : "",
     !a.active && !a.refused_text && a.removed_text ? `olib tashlandi ${a.removed_text}` : "",
-    a.hours ? `${a.hours} soat kechikish` : "",
+    a.hours ? `${a.hours} soat kechikdi` : "",
   ].filter(Boolean);
   const ball = a.ball === null ? "" : `<span class="score ${scoreClass(a.ball)}">${scoreSigned(a.ball)}</span>`;
   return `
@@ -485,7 +512,7 @@ async function screenTaskDetail(taskId) {
       ${items.map((m) => `<div class="panel" data-media="${m.id}" data-type="${esc(m.file_type)}"><p class="hint">Yuklanmoqda...</p></div>`).join("")}
     `).join("")}
     <p class="section-lbl">Ijrochilar</p>
-    ${t.assignees.map(assigneeHtml).join("") || `<p class="empty-state">—</p>`}
+    ${t.assignees.map(assigneeHtml).join("") || `<p class="empty-state">Ijrochi yo'q</p>`}
     ${t.penalties.length ? `
       <p class="section-lbl">Jarima</p>
       <div class="panel">
@@ -497,10 +524,10 @@ async function screenTaskDetail(taskId) {
           ${p.can_cancel ? `<div class="member-actions"><button data-cancel="${p.id}">Jarimani bekor qilish</button></div>` : ""}
         `).join("")}
       </div>` : ""}
-    <p class="section-lbl">Tarix</p>
+    ${t.events.length ? `<p class="section-lbl">Tarix</p>
     <div class="panel">
       ${t.events.map((e) => `<div class="kpi-list-item"><span class="d" style="width:78px">${esc(e.at_text)}</span><span class="why">${esc(e.text)}<br><span class="hint">${esc(e.actor)}</span></span></div>`).join("")}
-    </div>
+    </div>` : ""}
   `);
   root.querySelectorAll("[data-cancel]").forEach((btn) => {
     btn.onclick = async () => {
@@ -557,7 +584,7 @@ async function screenStats(month) {
       <div class="hero-tile ${heroTone(total)}"><span class="num">${scoreSigned(total)}</span><span class="lbl">Jami vazifa jarimasi</span></div>
       <div class="hero-tile ${late ? "warn" : ""}"><span class="num">${late}</span><span class="lbl">Kechikib yopilgan</span></div>
     </div>
-    ${amount ? `<div class="hero-row"><div class="hero-tile warn"><span class="num">${fmtSum(amount)}</span><span class="lbl">Jarima summasi</span></div></div>` : ""}
+    ${amount ? `<div class="hero-row one"><div class="hero-tile warn"><span class="num">${fmtSum(amount)}</span><span class="lbl">Jarima summasi</span></div></div>` : ""}
     <p class="hint">Shu oyda yaratilgan vazifalar (rad etganlari hisobga kirmaydi). Eng ko'p jarima tepada.</p>
     <p class="section-lbl">Xodimlar</p>
     ${data.people.length ? data.people.map((p, i) => `
@@ -582,7 +609,7 @@ async function screenStats(month) {
 
 async function screenProfile() {
   const m = state.me;
-  const initials = m.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("");
+  const initials = m.full_name.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 2).join("");
   setScreen(`
     <p class="page-title">Profil</p>
     <div class="profile-head">
@@ -593,7 +620,7 @@ async function screenProfile() {
     <div class="panel">
       <p class="hint" style="font-size:13px">${m.is_creator
         ? "Vazifa berish: botga rasm, video, ovoz yoki matn yuboring (forward ham bo'ladi) — bot bo'lim, ijrochi va muddatni so'raydi."
-        : `Sizga berilgan vazifa bot chatiga keladi: ${m.refuse_window ? `qabul qiling yoki ${esc(m.refuse_window)} ichida sabab bilan rad eting` : "qabul qiling"}. Tuzatgach «📷 Bajarildi» bosib rasm yuboring.`}</p>
+        : `Sizga berilgan vazifa bot chatiga keladi: ${m.refuse_window ? `qabul qiling yoki ${esc(m.refuse_window)} ichida sabab bilan rad eting` : "qabul qiling"}. Ishni bajargach «📷 Bajarildi» tugmasini bosib, rasm yuboring.`}</p>
     </div>
     ${m.is_admin ? `
       <p class="section-lbl">Boshqaruv</p>
@@ -670,6 +697,9 @@ function applyTheme(scheme) {
   document.documentElement.setAttribute("data-theme", scheme === "dark" ? "dark" : "light");
 }
 
+// iOS WebView viewport'dagi user-scalable=no'ni e'tiborsiz qoldiradi — pinch-zoom shu yerda to'xtaydi.
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+
 async function bootstrap() {
   const splash = window.MeloresSplash;
   await Promise.all([_bootstrap(), splash ? splash.ready : Promise.resolve()]);
@@ -684,6 +714,7 @@ async function _bootstrap() {
     applyTheme(app.colorScheme);
     app.onEvent("themeChanged", () => applyTheme(app.colorScheme));
     app.BackButton.onClick(goBack);
+    app.BackButton.show();  // /me xato bersa ham umumiy Mini App'ga qaytish yo'li qolsin
     app.MainButton.hide();  // Trello Mini App'dan o'tilganda uning tugmasi qolib ketmasin
   } else {
     applyTheme("light");

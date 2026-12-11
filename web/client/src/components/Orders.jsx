@@ -37,7 +37,7 @@ export function OrdersHero({ o, onPick }) {
             <div key={s.key} style={{ width: `${(o.states[s.key] / total) * 100}%`, background: s.color }} title={`${s.label}: ${o.states[s.key]}`} />
           ))}
         </div>
-        <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
           {STATES.map((s) => (
             <li key={s.key}>
               <button onClick={() => onPick(s.key)} className="group text-left" title={s.hint}>
@@ -79,7 +79,7 @@ function HeroFact({ label, value, sub, tone, onClick }) {
 export function Pipeline({ o }) {
   return (
     <Card title="Ishlab chiqarish oqimi" hint="Hozir har bosqichda nechta zakaz turibdi va davrda bosqichlar rejaga qanchalik amal qildi">
-      <ol className="grid gap-2 sm:grid-cols-5">
+      <ol className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {o.pipeline.map((p, i) => (
           <li key={p.key} className="relative">
             <div className={cx('h-full rounded-xl border px-4 py-3.5', p.now_late ? 'border-bad/40 bg-bad/[0.04]' : 'border-line bg-sunken/50')}>
@@ -96,12 +96,12 @@ export function Pipeline({ o }) {
               <div className="mt-3 border-t border-line pt-2.5 text-[12.5px] text-soft">
                 {p.done ? (
                   <>
-                    <p className="flex justify-between gap-2"><span>Davrda tugatildi</span><span className="num font-medium text-ink">{p.done}</span></p>
+                    <p className="flex justify-between gap-2"><span>Davrda tugatildi</span><span className="num whitespace-nowrap font-medium text-ink">{p.done}</span></p>
                     <p className="flex justify-between gap-2"><span>O'z vaqtida</span>
-                      <span className={cx('num font-medium', p.on_time_pct !== null && p.on_time_pct < 60 ? 'text-bad' : 'text-ink')}>{fmtPct(p.on_time_pct)}</span></p>
-                    <p className="flex justify-between gap-2"><span>O'rtacha davomiylik</span><span className="num font-medium text-ink">{p.avg_days !== null ? days(fmtNum(p.avg_days)) : '—'}</span></p>
+                      <span className={cx('num whitespace-nowrap font-medium', p.on_time_pct !== null && p.on_time_pct < 60 ? 'text-bad' : 'text-ink')}>{fmtPct(p.on_time_pct)}</span></p>
+                    <p className="flex justify-between gap-2"><span>O'rtacha davomiylik</span><span className="num whitespace-nowrap font-medium text-ink">{p.avg_days !== null ? days(fmtNum(p.avg_days)) : '—'}</span></p>
                     {p.avg_late_days !== null && (
-                      <p className="flex justify-between gap-2"><span>Kechikkanda o'rtacha</span><span className="num font-medium text-bad">+{days(fmtNum(p.avg_late_days))}</span></p>
+                      <p className="flex justify-between gap-2"><span>Kechikkanda o'rtacha</span><span className="num whitespace-nowrap font-medium text-bad">+{days(fmtNum(p.avg_late_days))}</span></p>
                     )}
                   </>
                 ) : (
@@ -123,7 +123,7 @@ export function Pipeline({ o }) {
               )}
             </div>
             {i < o.pipeline.length - 1 && (
-              <ChevronRight size={16} className="absolute -right-[13px] top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-panel text-faint sm:block" aria-hidden />
+              <ChevronRight size={16} className="absolute -right-[13px] top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-panel text-faint xl:block" aria-hidden />
             )}
           </li>
         ))}
@@ -188,7 +188,7 @@ export function OrderDialog({ order, onClose }) {
           </p>
           <div className="mt-2"><OrderState v={order} /></div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
       <div className="overflow-x-auto">
         <table className="w-full text-[13.5px]">
@@ -206,7 +206,7 @@ export function OrderDialog({ order, onClose }) {
                 <td className="whitespace-nowrap px-4 py-2.5">
                   {s.late_days === null ? '—' : s.late_days > 0 ? <Status tone="bad">+{days(s.late_days)}</Status> : <Status tone="good">o'z vaqtida</Status>}
                 </td>
-                <td className="px-4 py-2.5 text-soft">{s.who || '—'}</td>
+                <td className="min-w-[160px] px-4 py-2.5 text-soft">{s.who || "—"}</td>
               </tr>
             ))}
           </tbody>

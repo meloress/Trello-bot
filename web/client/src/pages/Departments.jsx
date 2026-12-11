@@ -76,7 +76,7 @@ function DeptDialog({ d, staff, open, onClose }) {
   return (
     <dialog ref={ref} onClose={onClose} className="m-auto w-[min(820px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-[17px] font-semibold">{d.name}</h2>
           <p className="mt-0.5 text-[13px] text-soft">
             Reja (SLA): {d.default_sla_hours ? fmtHours(d.default_sla_hours) : 'belgilanmagan'} · {staff.length} xodim
@@ -84,9 +84,9 @@ function DeptDialog({ d, staff, open, onClose }) {
           </p>
           <div className="mt-1.5"><Delta {...ballDelta(d.ball, d.prev_ball)} /></div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="max-h-[70vh] overflow-y-auto">
+      <div>
         <h3 className="px-5 pb-2 pt-4 text-[14px] font-semibold">Xodimlar</h3>
         {staff.length ? (
           <ul className="divide-y divide-line border-y border-line">
@@ -245,7 +245,7 @@ export default function Departments({ period }) {
       <p className="text-[12.5px] leading-relaxed text-faint">
         "Ishlab chiqarish oqimi" — botning ertalabki zakaz tahlili (zakaz rasmlari bilan bir xil). Bo'lim kartalari va jadval — Trello'da kartaga
         a'zo qilingan xodimlarning bosqichlari: o'z vaqtida foizi faqat muddati bor va 10 daqiqadan uzoq bosqichlardan hisoblanadi.
-        Ball — bo'lim xodimlariga uchala botdan yozilgan jarima va bonuslar yig'indisi.
+        Ball — bo'lim xodimlariga uchala botdan va qo'lda yozilgan jarima va bonuslar yig'indisi.
       </p>
       <DeptDialog d={picked} staff={picked ? staffOf(picked.id) : []} open={picked ? openOf(picked.id) : []} onClose={() => setPicked(null)} />
     </div>

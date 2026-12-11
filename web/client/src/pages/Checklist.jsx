@@ -127,9 +127,9 @@ export function AnswersDialog({ person, period, onClose, onChanged }) {
   return (
     <dialog ref={ref} onClose={onClose} className="m-auto w-[min(760px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Avatar name={person.name} size={40} />
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[16px] font-semibold">{person.name}</h2>
             <p className="text-[13px] text-soft">
               {person.pct !== undefined ? `javob ${fmtPct(person.pct)} · ${person.full_days} / ${person.days} kun to'liq` : 'javoblari'}
@@ -137,9 +137,9 @@ export function AnswersDialog({ person, period, onClose, onChanged }) {
             </p>
           </div>
         </div>
-        <button onClick={() => ref.current.close()} aria-label="Yopish" className="rounded-lg p-1 text-soft hover:bg-sunken"><X size={18} /></button>
+        <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+      <div className="px-5 py-4">
         {answers === null ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : (days.length ? days : [...byDay.keys()]).map((d) => {
           const c = person.cells?.[d];
           const list = byDay.get(d) || [];

@@ -52,8 +52,8 @@ export default function Profile({ onLoggedOut }) {
       <PageHeader title="Profil" />
       <section className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-panel px-5 py-5">
         <Avatar name={me.full_name} size={56} />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-[20px] font-semibold tracking-tight text-ink">{me.full_name}</h2>
+        <div className="min-w-[12rem] flex-1">
+          <h2 className="font-display text-[20px] font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">{me.full_name}</h2>
           <p className="mt-1 text-[14px] text-soft">
             Login: <b className="font-medium text-ink">{me.login}</b>
             {me.employee && <> · {ROLE[me.employee.role] || me.employee.role}</>}
