@@ -48,11 +48,7 @@ async def claim(cid):
 
 
 async def main():
-    async with db.engine.begin() as conn:
-        for stmt in tf.TRELLO_DDL.split(";"):
-            if stmt.strip():
-                await conn.execute(text(stmt))
-    await db.init_db()
+    await tf.setup_db()
     await sql("INSERT INTO departments (id, name, module) VALUES (9, 'Ustanovka', 'fasad_sex')")
     await sql("INSERT INTO employees (id, telegram_id, full_name, phone_number, role, department_id) VALUES "
               "(20, 120, 'Montajchi Mansur', '+998930000120', 'worker', 9), "
@@ -128,12 +124,19 @@ async def main():
     assert alerts() == ["Bu da'vo allaqachon ko'rib chiqilgan."] * 2
 
     # ---- 3. Ustanovka brigadiri (vazifa ham bera oladi): raqamsiz da'vo, upakovka ma'lumoti bilan ------
-    await sql("CREATE TABLE packing_orders (id serial PRIMARY KEY, order_number varchar(10), packed_at timestamptz);"
-              "CREATE TABLE packing_parts (id serial PRIMARY KEY, order_id int);"
-              "CREATE TABLE packing_scans (id serial PRIMARY KEY, part_id int, employee_id int, manual boolean);"
-              "INSERT INTO packing_orders (id, order_number, packed_at) VALUES (1, '2240', now());"
-              "INSERT INTO packing_parts (id, order_id) VALUES (1, 1), (2, 1);"
-              "INSERT INTO packing_scans (part_id, employee_id, manual) VALUES (1, 6, false), (2, 6, true), (2, 5, false)")
+    if tf.MERGED:  # birlashgan: Trello botning haqiqiy upakovka jadvallari (alembic)
+        await sql("INSERT INTO packing_orders (id, order_number, packed_at) VALUES (1, '2240', now());"
+                  "INSERT INTO packing_parts (id, order_id, block, position, name, quantity) VALUES "
+                  "(1, 1, 1, 1, 'a', 1), (2, 1, 1, 2, 'b', 2);"
+                  "INSERT INTO packing_scans (part_id, employee_id, manual, code, scanned_at) VALUES "
+                  "(1, 6, false, 'x', now()), (2, 6, true, '', now()), (2, 5, false, 'y', now())")
+    else:
+        await sql("CREATE TABLE packing_orders (id serial PRIMARY KEY, order_number varchar(10), packed_at timestamptz);"
+                  "CREATE TABLE packing_parts (id serial PRIMARY KEY, order_id int);"
+                  "CREATE TABLE packing_scans (id serial PRIMARY KEY, part_id int, employee_id int, manual boolean);"
+                  "INSERT INTO packing_orders (id, order_number, packed_at) VALUES (1, '2240', now());"
+                  "INSERT INTO packing_parts (id, order_id) VALUES (1, 1), (2, 1);"
+                  "INSERT INTO packing_scans (part_id, employee_id, manual) VALUES (1, 6, false), (2, 6, true), (2, 5, false)")
     summary = await service.packing_summary("2240")
     assert summary.startswith("📦 Upakovka: qadoqlangan") and "Vali Sardorov — 2, Ali Valiyev — 1" in summary
     assert "qo'lda belgilar bor" in summary and await service.packing_summary("2239") is None
@@ -183,7 +186,7 @@ async def main():
 
     # ---- 6. O'zgarmagan yo'llar: oddiy ishchi, oddiy rahbar ----------------------------------------------
     await msg(104, text="salom")
-    assert "Vazifani faqat admin, rahbar" in fs.texts(104)[-1]
+    assert tf.NOT_CREATOR in fs.texts(104)[-1]
     await msg(101, text="Oddiy vazifa")
     assert fs.texts(101)[-1] == "Bundan vazifa yaratamizmi?"
     await cb(101, "vz:new:yes")

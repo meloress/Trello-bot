@@ -48,20 +48,16 @@ def check_pure(now):
 
 
 async def main():
-    async with db.engine.begin() as conn:
-        for stmt in tf.TRELLO_DDL.split(";"):
-            if stmt.strip():
-                await conn.execute(text(stmt))
-    await db.init_db()
+    await tf.setup_db()
     now = service.utcnow()
     check_pure(now)
 
-    app = webapp.create_app(bot=tf.bot)
+    app, prefix = tf.mini_app(tf.bot)  # birlashgan: web panel -> Trello bot + /vazifa
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, host="127.0.0.1", port=0)
     await site.start()
-    url = f"http://127.0.0.1:{runner.addresses[0][1]}/api/internal"
+    url = f"http://127.0.0.1:{runner.addresses[0][1]}{prefix}/api/internal"
     key = {webapp.INTERNAL_HEADER: webapp.internal_key(tf.URL)}
     later = lambda **kw: (now + timedelta(**kw)).isoformat()  # noqa: E731
     base = {"actor_id": 2, "title": "Stol yig'ish", "text": "Stol yig'ish\n2 ta", "dep": "kroy", "assignee_id": 5,

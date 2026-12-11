@@ -8,6 +8,7 @@ bo'limi bilan bir xil (`penalty_service.month_bounds`, UTC). `departments.silent
 """
 
 from datetime import date, datetime, timezone
+from html import escape
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -34,8 +35,13 @@ def source_of(reason: str | None) -> str:
     return "Trello"
 
 
-def ball_text(month: int, rows: list[tuple[float, str | None]], pay_day: date | None, vazifa_sum: int) -> str:
-    """Sof: (score, reason) qatorlaridan matn. Jarimalar manba bo'yicha, bonus alohida."""
+VAZIFA_LINES = 10  # eski Vazifa botining /ball'idagidek — har vazifa jarimasi alohida qator
+
+
+def ball_text(month: int, rows: list[tuple[float, str | None]], pay_day: date | None, vazifa_sum: int,
+              vazifa_rows: list[tuple[float, str]] = ()) -> str:
+    """Sof: (score, reason) qatorlaridan matn. Jarimalar manba bo'yicha, bonus alohida.
+    `vazifa_rows` — qaysi vazifa uchun (yangisi oldin): eski Vazifa botining /ball'i ko'rsatardi."""
     minus: dict[str, float] = {}
     plus = 0.0
     for score, reason in rows:
@@ -50,6 +56,11 @@ def ball_text(month: int, rows: list[tuple[float, str | None]], pay_day: date | 
         if name in minus:
             label = "Trello (muddat)" if name == "Trello" else name
             lines.append(f"{label}: {fmt_ball(minus[name])}")
+            if name == "Vazifa":
+                lines += [f"  • {fmt_ball(score)} — {escape((reason or '')[len('Vazifa:'):].strip())}"
+                          for score, reason in vazifa_rows[:VAZIFA_LINES]]
+                if len(vazifa_rows) > VAZIFA_LINES:
+                    lines.append(f"  … va yana {len(vazifa_rows) - VAZIFA_LINES} ta")
     if plus:
         lines.append(f"Bonus: {fmt_ball(plus)}")
     total = plus + sum(minus.values())
@@ -76,15 +87,21 @@ async def cmd_ball(message: Message) -> None:
             if silent:
                 await message.answer("Bu bo'limda ball ko'rsatilmaydi.")
                 return
-        rows = list(await session.execute(
+        rows = [(float(score), reason) for score, reason in await session.execute(
             select(KpiLog.score, KpiLog.reason).where(
-                KpiLog.employee_id == employee.id, KpiLog.created_at >= start, KpiLog.created_at < end)))
+                KpiLog.employee_id == employee.id, KpiLog.created_at >= start, KpiLog.created_at < end))]
         pay_day = employee.next_payment_date
-    vazifa_sum = 0
+    vazifa_sum, vazifa_rows = 0, []
     from utils import sections  # noqa: PLC0415
     if sections.VAZIFA_ENABLED:
         from vazifa import service as vz  # noqa: PLC0415
         from vazifa.db import async_session as vz_session  # noqa: PLC0415
         async with vz_session() as session:
             vazifa_sum = await vz.month_amount(session, employee.id, now)
-    await message.answer(ball_text(now.month, rows, pay_day, vazifa_sum), parse_mode="HTML")
+            penalties = await vz.month_task_penalties(session, employee.id, now)
+        # Yashirin bo'limning (raspil) vazifasidagi jarima ko'rsatilmaydi — eski Vazifa /ball'i kabi
+        for score, reason, _, silent in penalties:
+            if silent and (score, reason) in rows:
+                rows.remove((score, reason))
+        vazifa_rows = [(score, reason) for score, reason, _, silent in penalties if not silent and score]
+    await message.answer(ball_text(now.month, rows, pay_day, vazifa_sum, vazifa_rows), parse_mode="HTML")

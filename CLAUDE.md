@@ -403,10 +403,16 @@ each (add it as admin there — `/ulash` links stay valid, they are chat ids); (
 `manage.js` `merged: true`; push, verify deploy. Old vazifa messages/files are tied to the old bot (only 1 task
 existed). Not built: private-chat topics (needs a phone test on a test bot first), disabled buttons.
 
-Tests: `tests/test_sections_mount.py` (no DB), `tests/test_sections_routing.py` (needs `TEST_MERGED_DATABASE_URL`, a
-throwaway local Postgres — it DROPS the schema and runs `alembic upgrade head`), copied `test_vazifa_*.py` /
-`test_checklist_*.py` (Vazifa's need `TEST_DATABASE_URL`, also dropped each run — use a different DB from the
-merged one; `test_packing.py`'s DB flow needs an alembic-migrated DB).
+Tests: `tests/test_sections_mount.py` (no DB), `tests/test_sections_routing.py` (21 scenarios — routing, registration,
+inactive employee, checklist remind/blocked/never-opened/21:00/digest link/catch_up, Mini App + internal API under
+`/checklist/` and `/vazifa/`; needs `TEST_MERGED_DATABASE_URL`, a throwaway local Postgres — it DROPS the schema and
+runs `alembic upgrade head`), copied `test_vazifa_*.py` / `test_checklist_*.py` (Vazifa's need `TEST_DATABASE_URL`,
+also dropped each run — use a different DB from the merged one; `test_packing.py`'s DB flow needs an alembic-migrated
+DB). **`VAZIFA_MERGED=1`** runs the old Vazifa bot's whole scenario set (`flow`, `scenarios`, `claims`, `ratings`,
+`panel`) through `main.build_dispatcher()` (both sections on), the alembic schema and the Trello Mini App server's
+`/vazifa/` path — only the deliberately changed replies differ (`tf.NOT_CREATOR`, /start, registration, /ball). Run
+both modes after touching either bot's code. Merged `/ball` keeps the old Vazifa per-task lines (10, silent-department
+tasks hidden); `_after_start()` skips inactive employees (the old bots didn't recognise them).
 
 ### Nazorat Trello: 11 visible departments (2026-10-02)
 

@@ -5,7 +5,8 @@ to'liq Trello sxemasi (alembic upgrade head) va soxta Telegram. Tekshiriladi:
 ro'yxatdan o'tish (/start va /start'siz kontakt) bo'limlar a'zoligini yozadi; savoli ochiq ishchining
 matni — javob, savoli yo'qniki — Trello'ning "Mini App" javobi; vazifa bera oladigan odam savolga javob
 qilmay yozsa — "javobmi yoki vazifami?"; Vazifa qadami kutilayotganda matn Checklist'ga ketmaydi;
-raqamsiz hujjat upakovkaga emas, vazifaga; /ball bitta; 21:00 da hech ochmaganga jarima yo'q.
+raqamsiz hujjat upakovkaga emas, vazifaga; /ball bitta; 21:00 da hech ochmaganga jarima yo'q;
+eslatma/bloklagan/yig'ma/catch_up; Mini App API /checklist/ va /vazifa/ ostida, web panel kaliti.
 
     set TEST_MERGED_DATABASE_URL=postgresql://postgres:@127.0.0.1:PORT/vz_test_merged
     python tests/test_sections_routing.py
@@ -62,6 +63,7 @@ DAY = date(2026, 12, 10)
 cl_handlers.open_day = lambda now=None: DAY  # savollar oynasi ochiq (soat 19:00 dan keyin)
 cl_jobs.SEND_GAP = cl_jobs.PER_CHAT_GAP = vz_jobs.SEND_GAP = 0
 BOT_ID = 123456
+BLOCKED = {109, 110}  # botni bloklagan / hech ochmagan — Telegram "Forbidden" qaytaradi
 
 
 class FakeSession(BaseSession):
@@ -71,8 +73,11 @@ class FakeSession(BaseSession):
         self.mid = 1000
 
     async def make_request(self, bot, method, timeout=None):
-        self.calls.append(method)
         name = type(method).__name__
+        if name.startswith("Send") and getattr(method, "chat_id", None) in BLOCKED:
+            from aiogram.exceptions import TelegramForbiddenError  # noqa: PLC0415
+            raise TelegramForbiddenError(method=method, message="Forbidden: bot was blocked by the user")
+        self.calls.append(method)
         if name.startswith("Send") or name == "EditMessageText":
             self.mid += 1
             return Message(message_id=self.mid, date=datetime.now(),
@@ -146,9 +151,12 @@ async def main_test() -> None:
                  VALUES (1, 100, 'Admin Adminov', '+998900000100', 'admin', NULL, true),
                         (2, 104, 'Ali Valiyev', '+998900000104', 'worker', $1, true),
                         (3, NULL, 'Yangi Xodim', '+998 90 111-22-33', 'worker', $1, true),
-                        (4, 110, 'Ochmagan Odil', '+998900000110', 'worker', $1, true)""", dept)
+                        (4, 110, 'Ochmagan Odil', '+998900000110', 'worker', $1, true),
+                        (5, 109, 'Bloklagan Bobur', '+998900000109', 'worker', $1, true),
+                        (6, 120, 'Bo''shagan Botir', '+998900000120', 'worker', $1, false)""", dept)
     await sql("SELECT setval('employees_id_seq', 10)")
-    for emp, texts in ((2, ["Bugun nima qildingiz?", "Ertaga reja?"]), (1, ["A1?", "A2?", "A3?"]), (4, ["O1?"])):
+    for emp, texts in ((2, ["Bugun nima qildingiz?", "Ertaga reja?"]), (1, ["A1?", "A2?", "A3?"]), (4, ["O1?"]),
+                       (5, ["B1?"])):
         for i, t in enumerate(texts):
             await sql("""INSERT INTO checklist_questions (employee_id, day, text, position, points, reader_ids, is_active,
                          created_at) VALUES ($1, $2, $3, $4, 0.5, $5, true, now())""",
@@ -236,6 +244,7 @@ async def main_test() -> None:
     await send(104, text="/ball")
     ball = fs.texts(104)[-1]
     assert "Trello (muddat): -1,5" in ball and "Vazifa: -1" in ball and "Checklist: -0,5" in ball and "Jami: -3" in ball, ball
+    assert "  • -1 — #1 «x» — muddatdan 2 soat kech" in ball, ball  # qaysi vazifa uchun (eski Vazifa /ball'i)
     # 15) /vazifalar — Vazifa bo'limi
     await send(104, text="/vazifalar")
     assert "Ochiq vazifalarim" in fs.texts(104)[-1]
@@ -246,9 +255,92 @@ async def main_test() -> None:
     assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 4") == 0
     assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 2 AND reason LIKE 'Checklist:%'") == 1  # faqat qo'lda qo'yilgani
 
+    # 17) Ishdan bo'shagan xodim /start — bo'limlarga a'zo bo'lmaydi (eski botlar uni tanimasdi)
+    await send(120, text="/start")
+    assert await scalar("SELECT count(*) FROM checklist_members WHERE employee_id = 6") == 0
+    assert await scalar("SELECT count(*) FROM vazifa_members WHERE employee_id = 6") == 0
+
+    # 18) Ertasi kun 19:00 — eslatma (savollar har kuni takrorlanadi): yetib bordi / bloklagan / hech ochmagan
+    day2 = date(2026, 12, 11)  # juma
+    await sql("INSERT INTO checklist_members (employee_id) VALUES (5)")  # avval ochgan, keyin bloklagan
+    from checklist import logic as cl_logic  # noqa: PLC0415
+    cl_jobs.local_now = lambda: datetime(2026, 12, 11, 19, 0, tzinfo=cl_logic.TZ)
+    fs.calls.clear()
+    await cl_jobs.remind(bot)
+    note = fs.last(104)
+    assert note.text.startswith("📝 <b>") and "2 ta savol" in note.text, note.text
+    assert note.reply_markup.inline_keyboard[0][0].callback_data == "cl:start"
+    days = {r["employee_id"]: r for r in await sql("SELECT * FROM checklist_days WHERE day = $1", day2)}
+    assert days[2]["delivered_at"] and days[5]["blocked_at"] and not days[5]["delivered_at"]
+    assert not days[4]["delivered_at"]
+    # 19) 21:00 yopish: bloklagan a'zo — jarima, hech ochmagan — yo'q; yig'ma adminga, Mini App havolasi /checklist/
+    await cl_jobs.close_day(bot, day2)
+    assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 5 AND reason LIKE 'Checklist:%'") == 1
+    assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 4") == 0
+    digest = [m for m in fs.calls if type(m).__name__ == "SendMessage" and m.chat_id == 100
+              and (m.text or "").startswith("📋 <b>Kunlik checklist")][-1]
+    url = digest.reply_markup.inline_keyboard[0][0].web_app.url
+    assert url == "https://bot.example/checklist/?screen=answers&day=2026-12-11", url
+    # 20) catch_up (deploydan keyin): yopilgan kun qayta jarima yozmaydi
+    before = await scalar("SELECT count(*) FROM kpi_logs")
+    await cl_jobs.catch_up(bot)
+    assert await scalar("SELECT count(*) FROM kpi_logs") == before
+
+    # 21) Mini App: Trello domenida /checklist/ va /vazifa/ API, /me.sections, web panel kaliti
+    import hashlib  # noqa: PLC0415
+    import hmac  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    import time  # noqa: PLC0415
+    from urllib.parse import urlencode  # noqa: PLC0415
+    from aiohttp.test_utils import TestClient, TestServer  # noqa: PLC0415
+    from checklist import webapp as cl_webapp  # noqa: PLC0415
+    from miniapp import server  # noqa: PLC0415
+
+    def init_data(tg):
+        pairs = {"auth_date": str(int(time.time())), "user": json.dumps({"id": tg})}
+        check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+        secret = hmac.new(b"WebAppData", f"{BOT_ID}:TEST".encode(), hashlib.sha256).digest()
+        pairs["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+        return urlencode(pairs)
+
+    client = TestClient(TestServer(server.create_app(bot, "testbot")))
+    await client.start_server()
+    try:
+        async def get(path, tg=None, headers=None):
+            h = dict(headers or {})
+            if tg:
+                h["X-Telegram-Init-Data"] = init_data(tg)
+            r = await client.get(path, headers=h)
+            return r.status, (await r.json() if r.content_type == "application/json" else await r.text())
+
+        for path in ("/checklist/", "/vazifa/"):
+            st, html = await get(path)
+            assert st == 200 and "<html" in html.lower(), (path, st)
+        st, me = await get("/api/miniapp/me", 100)
+        assert st == 200 and me["sections"] == {"vazifa": True, "checklist": True}, me
+        st, me = await get("/api/miniapp/me", 104)
+        assert st == 200 and me["sections"] == {"vazifa": True, "checklist": False}, me
+        for path in ("/me", "/employees", "/answers?day=2026-12-11", "/stats", "/employees/2", "/viewers",
+                     "/settings"):
+            st, body = await get("/checklist/api" + path, 100)
+            assert st == 200, (path, st, body)
+        assert (await get("/checklist/api/me"))[0] == 401
+        assert (await get("/checklist/api/employees", 104))[0] == 403  # oddiy ishchi — panel yo'q
+        assert (await get("/checklist/api/internal/settings"))[0] == 403
+        key = {cl_webapp.INTERNAL_HEADER: cl_webapp.internal_key(URL)}
+        assert (await get("/checklist/api/internal/settings", headers=key))[0] == 200
+        r = await client.post("/checklist/api/internal/questions", headers=key,
+                              json={"actor_id": 1, "text": "Web paneldan savol?", "points": 0.5, "employee_ids": [2]})
+        assert r.status == 200, await r.text()
+        assert await scalar("SELECT count(*) FROM checklist_questions WHERE text = 'Web paneldan savol?'") == 1
+        st, body = await get("/vazifa/api/me", 104)
+        assert st == 200 and body["role"] == "worker", body
+    finally:
+        await client.close()
+
     for s in (cl_jobs.SCHEDULER, vz_jobs.SCHEDULER):
         s.shutdown(wait=False)
-    print("test_sections_routing: OK (16 ssenariy)")
+    print("test_sections_routing: OK (21 ssenariy)")
 
 
 asyncio.run(main_test())

@@ -61,7 +61,10 @@ async def _section_hints(employee) -> str:
 async def _after_start(message: Message, employee) -> None:
     """Birlashgan bo'limlarning "botni ochdi" ilgaklari: a'zolik (Checklist jarimasi va Vazifa
     yetkazilishi shunga qaraydi), ochmagan paytda yetmay qolgan vazifalar, kutilayotgan savollar.
-    Xatosi /start'ni buzmasin — faqat logga."""
+    Xatosi /start'ni buzmasin — faqat logga. Ishdan bo'shagan xodim — hech biriga (eski botlar ham
+    faqat faol xodimni tanirdi)."""
+    if not employee.is_active:
+        return
     if sections.CHECKLIST_ENABLED:
         try:
             from checklist import handlers as cl_handlers  # noqa: PLC0415

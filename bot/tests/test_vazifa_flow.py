@@ -7,6 +7,12 @@ Baza HAR SAFAR noldan quriladi (public sxema o'chiriladi) — shuning uchun faqa
 `vz_test*` nomli baza qabul qilinadi (prod bazaga adashib ulanib qolmasin). Trello jadvallari —
 Trello bot modellaridagi NOT NULL/UNIQUE cheklovlari bilan nusxa (2026-11-29).
 O'zgaruvchi berilmasa — SKIP (bazasiz tekshiruv: tests/test_logic.py).
+
+Birlashgan bot (2026-12-11): `VAZIFA_MERGED=1` bilan HAMMA shu ssenariylar (va ularni import
+qiladigan test_vazifa_scenarios/claims/ratings/panel) Trello botning haqiqiy dispetcheri
+(`main.build_dispatcher()`, Checklist + Vazifa yoqilgan), to'liq alembic sxemasi va Trello
+Mini App serverining `/vazifa/` yo'li orqali o'tadi. Faqat ataylab o'zgargan javoblar
+(/start salomi, ro'yxatdan o'tish, vazifa bermaydigan odamning xabari) boshqacha tekshiriladi.
 """
 
 import asyncio
@@ -26,7 +32,12 @@ assert _u.hostname in ("127.0.0.1", "localhost") and _u.path.lstrip("/").startsw
 os.environ["DATABASE_URL"] = URL
 os.environ["BOT_TOKEN"] = "123456:TEST"
 os.environ["MINIAPP_BASE_URL"] = "https://vz.example"
+os.environ.setdefault("TRELLO_API_KEY", "x")
+os.environ.setdefault("TRELLO_TOKEN", "x")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+MERGED = os.environ.get("VAZIFA_MERGED") == "1"
+# Vazifa bermaydigan odamning xabariga javob: birlashgan botda Trello'ning "Mini App" javobi
+NOT_CREATOR = "Mini App ichida" if MERGED else "Vazifani faqat admin, rahbar"
 
 from aiogram import Bot, Dispatcher  # noqa: E402
 from aiogram.client.session.base import BaseSession  # noqa: E402
@@ -147,8 +158,15 @@ class FakeSession(BaseSession):
 
 fs = FakeSession()
 bot = Bot(token="123456:TEST", session=fs)
-dp = Dispatcher(storage=MemoryStorage())
-dp.include_router(handlers.router)
+if MERGED:
+    from utils import sections  # noqa: E402
+    sections.CHECKLIST_ENABLED = sections.VAZIFA_ENABLED = True
+    import main as trello_main  # noqa: E402
+    dp = trello_main.build_dispatcher()
+    handlers.MERGED = True  # main.start_sections() shunday qiladi (jadvallarsiz)
+else:
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.include_router(handlers.router)
 jobs.BOT_USERNAME = "testbot"
 UID = iter(range(1, 10 ** 6))
 # oy o'rtasidan boshlanadi: test vaqtni ~3 kun suradi, oy almashib ball ikkiga bo'linmasin (oy almashishi — 7-bo'limda)
@@ -239,22 +257,65 @@ async def create(creator_tg, content, dep, pick, preset=0, photo=False, ball=0, 
     return tid
 
 
-async def main():
+async def build_schema() -> None:
+    """Oddiy rejim: Trello jadvallarining nusxasi. Birlashgan: haqiqiy alembic sxemasi + o'sha ma'lumotlar."""
+    if not MERGED:
+        async with db.engine.begin() as conn:
+            for stmt in TRELLO_DDL.split(";"):
+                if stmt.strip():
+                    await conn.execute(text(stmt))
+        return
+    import subprocess
     async with db.engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=Path(__file__).resolve().parent.parent,
+                   check=True, capture_output=True, env={**os.environ, "DATABASE_URL": URL})
+    async with db.engine.begin() as conn:
+        # Test bazasi: nusxa jadvallardagi defaultlar (ilova bu ustunlarni har doim o'zi yozadi)
+        await conn.execute(text("ALTER TABLE employees ALTER COLUMN is_active SET DEFAULT true"))
+        await conn.execute(text("ALTER TABLE departments ALTER COLUMN module SET DEFAULT 'fasad_sex'"))
+        await conn.execute(text("DELETE FROM penalty_rules"))  # alembic urug'i o'rniga testniki
+        await conn.execute(text("UPDATE app_settings SET default_penalty_multiplier = 1.0, balls_per_day_shift = 5, "
+                                "brigade_share_ratio = 0.5"))
         for stmt in TRELLO_DDL.split(";"):
-            if stmt.strip():
+            head = stmt.strip().upper()
+            if head.startswith(("INSERT", "UPDATE", "SELECT")) and not head.startswith("INSERT INTO APP_SETTINGS"):
                 await conn.execute(text(stmt))
+
+
+def mini_app(bot_):
+    """(ilova, yo'l prefiksi): birlashgan botda Vazifa Mini App'i Trello serverining /vazifa/ ostida."""
+    if MERGED:
+        from miniapp import server  # noqa: PLC0415
+        return server.create_app(bot_, "testbot"), "/vazifa"
+    from vazifa import webapp  # noqa: PLC0415
+    return webapp.create_app(bot_, "testbot"), ""
+
+
+async def setup_db() -> None:
+    """Sxema + bo'lim jadvallari (boshqa test_vazifa_* ham shuni chaqiradi)."""
+    await build_schema()
+    if MERGED:  # main.start_sections() kabi: Checklist jadvallari va jadvali
+        from checklist import db as cl_db, service as cl_service  # noqa: PLC0415
+        await cl_db.init_db()
+        async with cl_db.async_session() as session:
+            await cl_service.load_schedule(session)
     await db.init_db()
+
+
+async def main():
+    await setup_db()
     await db.init_db()  # idempotent
 
     # ---- /start: Trello'da ro'yxatdan o'tganlar darhol taniladi --------------------------
     for tg in (100, 101, 102, 103, 104, 105, 107, 108):
         await msg(tg, text="/start")
-        assert "Assalomu alaykum" in fs.texts(tg)[-1], fs.texts(tg)
+        assert ("Xush kelibsiz" if MERGED else "Assalomu alaykum") in "".join(fs.texts(tg)), fs.texts(tg)
     await msg(999, text="/start")
     assert "telefon" in fs.texts(999)[-1]
     await msg(104, text="salom")  # oddiy ishchi vazifa ocholmaydi
-    assert "Vazifani faqat admin, rahbar" in fs.texts(104)[-1]
+    assert NOT_CREATOR in fs.texts(104)[-1], fs.texts(104)[-1:]
 
     # ---- 1. Rasmli vazifa: yaratish -> yetkazish -> qabul -> kechikish -> ball ------------------
     fs.clear()
@@ -626,19 +687,20 @@ async def main():
     # ---- 12. Mini App API (TZ §10) -------------------------------------------------------------
     from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
-    client = TestClient(TestServer(webapp.create_app(bot, "testbot")))
+    app_, prefix = mini_app(bot)
+    client = TestClient(TestServer(app_))
     await client.start_server()
 
     async def api(tg, method, path, **kw):
-        r = await client.request(method, "/api" + path, headers={"X-Telegram-Init-Data": init_data(tg)}, **kw)
+        r = await client.request(method, prefix + "/api" + path, headers={"X-Telegram-Init-Data": init_data(tg)}, **kw)
         body = await (r.read() if path.startswith("/media") else r.json())
         return r.status, body
 
     st, body = await api(104, "GET", "/me")
     assert st == 200 and body["sees_all"] is False and body["role"] == "worker"
-    r = await client.get("/api/me")
+    r = await client.get(prefix + "/api/me")
     assert r.status == 401
-    r = await client.get("/api/me", headers={"X-Telegram-Init-Data": init_data(104).replace("hash=", "hash=0")})
+    r = await client.get(prefix + "/api/me", headers={"X-Telegram-Init-Data": init_data(104).replace("hash=", "hash=0")})
     assert r.status == 401
     st, mine = await api(104, "GET", "/tasks?status=done")
     assert st == 200 and [t["id"] for t in mine] == [t1.id] and mine[0]["ball"] == -0.63

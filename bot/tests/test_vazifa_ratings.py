@@ -52,11 +52,7 @@ async def ratings():
 
 
 async def main():
-    async with db.engine.begin() as conn:
-        for stmt in tf.TRELLO_DDL.split(";"):
-            if stmt.strip():
-                await conn.execute(text(stmt))
-    await db.init_db()
+    await tf.setup_db()
     await sql("INSERT INTO departments (id, name, module) VALUES (9, 'Ustanovka', 'fasad_sex')")
     await sql("INSERT INTO employees (id, telegram_id, full_name, phone_number, role, department_id) VALUES "
               "(21, 121, 'Mirodilla Karimov', '+998930000121', 'brigadier', NULL), "

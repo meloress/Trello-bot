@@ -83,11 +83,7 @@ async def media(t, purpose):
 
 
 async def main():
-    async with db.engine.begin() as conn:
-        for stmt in tf.TRELLO_DDL.split(";"):
-            if stmt.strip():
-                await conn.execute(text(stmt))
-    await db.init_db()
+    await tf.setup_db()
     # 4-bo'lim: 10 ta xodim (sahifalash uchun), hech biri botni ochmagan
     await sql("INSERT INTO departments (id, name) VALUES (4, 'Ko''p kishilik')")
     await sql("INSERT INTO employees (full_name, phone_number, role, department_id) SELECT 'Ishchi ' || g, "
@@ -162,7 +158,7 @@ async def main():
     assert fs.texts(101)[-1].startswith("Bunday buyruq yo'q")
     for tg in (102, 103):  # kuzatuvchi, (Ustanovka bo'lmagan) brigadir — vazifa bera olmaydi
         await msg(tg, text="Vazifa bor")
-        assert "Vazifani faqat admin, rahbar" in fs.texts(tg)[-1], tg
+        assert tf.NOT_CREATOR in fs.texts(tg)[-1], tg
     await msg(999, text="salom")
     assert fs.texts(999)[-1] == handlers.NOT_REGISTERED
 
@@ -444,7 +440,7 @@ async def main():
     await msg(104, text="/bekor")
     assert fs.texts(104)[-1] == "Bekor qilindi." and await status(th) == "sent"
     await msg(104, photo=True)  # holatsiz rasm — isbot emas
-    assert "Vazifani faqat admin, rahbar" in fs.texts(104)[-1] and await status(th) == "sent"
+    assert tf.NOT_CREATOR in fs.texts(104)[-1] and await status(th) == "sent"
     await cb(104, f"vz:done:{th}")
     await raw(104, video=Video(file_id="pv", file_unique_id="pvu", width=1, height=1, duration=1))
     assert await status(th) == "review" and [m.file_type for m in await media(th, "proof")] == ["video"]
@@ -498,11 +494,14 @@ async def main():
 
     # ---- J. /ball -------------------------------------------------------------------------------
     await msg(105, text="/ball")
-    assert fs.texts(105)[-1].startswith("📉 <b>") and f"#{tc} " in fs.texts(105)[-1], fs.texts(105)[-1]
+    head = "📊 <b>" if tf.MERGED else "📉 <b>"  # birlashgan: bitta /ball (handlers/common/ball.py)
+    assert fs.texts(105)[-1].startswith(head) and f"• " in fs.texts(105)[-1] and f"#{tc} " in fs.texts(105)[-1], \
+        fs.texts(105)[-1]
     await msg(102, text="/ball")
-    assert fs.texts(102)[-1].endswith("vazifa bo'yicha jarima yo'q. ✅")
+    assert fs.texts(102)[-1].endswith("Bu oy ball yozilmagan. ✅" if tf.MERGED else "vazifa bo'yicha jarima yo'q. ✅")
     await msg(999, text="/ball")
-    assert fs.texts(999)[-1] == handlers.NOT_REGISTERED
+    assert fs.texts(999)[-1] == ("Siz hali ro'yxatdan o'tmagansiz. /start bosing." if tf.MERGED
+                                 else handlers.NOT_REGISTERED)
 
     # ---- K. Bekor qilish — yozilgan ball qoladi (S9), ijrochiga jami aytiladi -----------------------
     tk = await create(101, "Bekor va ball", "kroy", "vz:emp:5", preset=0)
@@ -566,13 +565,17 @@ async def main():
     await sql("UPDATE vazifa_settings SET refuse_window_min = 180, warn_before_min = 60, overdue_repeat_hours = 3")
 
     # ---- N. Ro'yxatdan o'tish chekkalari ------------------------------------------------------------
+    # birlashgan botda ro'yxatdan o'tish — Trello'niki (handlers/common/start.py): mazmuni bir xil
     await msg(998, contact=Contact(phone_number="+998 99 999 99 99", first_name="X", user_id=998))
-    assert fs.texts(998)[-1].startswith("Bu raqam ro'yxatda yo'q.")
+    assert ("xodim bazada topilmadi" if tf.MERGED else "Bu raqam ro'yxatda yo'q.") in fs.texts(998)[-1]
     await msg(997, contact=Contact(phone_number="+998900000104", first_name="X", user_id=997))
-    assert fs.texts(997)[-1] == "Bu raqam boshqa Telegram akkauntga ulangan. Adminga murojaat qiling."
+    assert fs.texts(997)[-1] == ("Bu xodim allaqachon boshqa Telegram akkauntga bog'langan. Administratorga murojaat "
+                                 "qiling." if tf.MERGED else
+                                 "Bu raqam boshqa Telegram akkauntga ulangan. Adminga murojaat qiling.")
     assert (await one(Employee, 5)).telegram_id == 104
-    await msg(104, text=f"/start v{tl}")
-    assert fs.texts(104)[-1].startswith("Assalomu alaykum, Ali Valiyev!")
+    await msg(104, text=f"/start v{tl}")  # vazifa havolasi (t.me/bot?start=v12) — oddiy /start
+    assert ("Xush kelibsiz, Ali Valiyev!" if tf.MERGED else "Assalomu alaykum, Ali Valiyev!") in "".join(
+        fs.texts(104)[-3:]), fs.texts(104)[-3:]
     await msg(997, text="/vazifalar")
     assert fs.texts(997)[-1] == handlers.NOT_REGISTERED
 
@@ -609,7 +612,8 @@ async def main():
     assert has(104, f"🔴 #{tp} hali yopilmagan") and all(
         "Hozircha jarima: -" in t for t in fs.texts(104) if t.startswith(f"🔴 #{tp} hali"))
     await msg(104, text="/ball")
-    assert "💰 Jarima summasi: <b>" in fs.texts(104)[-1], fs.texts(104)[-1]
+    assert ("💰 Vazifa jarima summasi: " if tf.MERGED else "💰 Jarima summasi: <b>") in fs.texts(104)[-1], \
+        fs.texts(104)[-1]
     await cb(101, f"vz:chd:{tp}")  # muddat uzaytirildi — kechikish yo'q: ball ham, summa ham olinadi (S8)
     await cb(101, "vz:dl:1")
     assert await got(5, tp) == (0.0, 0)
@@ -654,11 +658,12 @@ async def main():
 
     from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
-    cl = TestClient(TestServer(webapp.create_app(tf.bot, "testbot")))
+    app_, prefix = tf.mini_app(tf.bot)
+    cl = TestClient(TestServer(app_))
     await cl.start_server()
 
     async def api_p(tg, method, path):
-        r = await cl.request(method, "/api" + path, headers={"X-Telegram-Init-Data": tf.init_data(tg)})
+        r = await cl.request(method, prefix + "/api" + path, headers={"X-Telegram-Init-Data": tf.init_data(tg)})
         return r.status, await r.json()
 
     st, card = await api_p(104, "GET", f"/tasks/{tp}")
@@ -703,7 +708,7 @@ async def main():
     tu = await create(136, "Ustanovkadan", "kroy", "vz:emp:6", old=False)
     assert (await one(VazifaTask, ts)).creator_id == 9 and (await one(VazifaTask, tu)).creator_id == 36
     await msg(103, text="Kroychi brigadiri vazifa bermoqchi")
-    assert fs.texts(103)[-1].startswith("Vazifani faqat admin, rahbar")
+    assert tf.NOT_CREATOR in fs.texts(103)[-1]
     await msg(108, text="/ulash", chat_type="group", chat_id=-700)  # guruhni faqat admin/rahbar ulaydi
     assert fs.texts(-700) == []
 
@@ -825,11 +830,12 @@ async def main():
     # ---- O. Mini App: sahifa, statik, ruxsatlar -----------------------------------------------------
     from vazifa import webapp
     from aiohttp.test_utils import TestClient, TestServer
-    client = TestClient(TestServer(webapp.create_app(tf.bot, "testbot")))
+    app_, prefix = tf.mini_app(tf.bot)
+    client = TestClient(TestServer(app_))
     await client.start_server()
 
     async def api(tg, method, path, **kw):
-        r = await client.request(method, "/api" + path, headers={"X-Telegram-Init-Data": tf.init_data(tg)}, **kw)
+        r = await client.request(method, prefix + "/api" + path, headers={"X-Telegram-Init-Data": tf.init_data(tg)}, **kw)
         return r.status, await r.json()
 
     r = await client.get("/")
