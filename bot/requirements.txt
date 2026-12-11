@@ -1,4 +1,6 @@
-aiogram==3.22.0
+aiogram==3.32.0
+# aiogram 3.33+ Python 3.11 da import paytida yiqiladi (rich_text_union: FailFast unhashable) — 3.32 = Bot API 10.4
+pydantic==2.14.*
 aiohttp==3.12.*
 SQLAlchemy[asyncio]==2.0.*
 asyncpg==0.30.*
