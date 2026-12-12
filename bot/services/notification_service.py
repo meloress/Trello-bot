@@ -757,6 +757,16 @@ async def _collect_assignees(session, task_id: int) -> dict[int, int | None]:
     return recipients
 
 
+def _left_text(deadline: datetime | None, now: datetime | None = None) -> str:
+    """Muddatgacha qolgan vaqt so'z bilan: "3 soat 20 daqiqa", "45 daqiqa", "1 kun 2 soat"."""
+    if deadline is None:
+        return "oz"
+    minutes = max(0, int((deadline - (now or datetime.now(timezone.utc))).total_seconds() // 60))
+    days, hours, mins = minutes // 1440, minutes % 1440 // 60, minutes % 60
+    parts = [f"{days} kun"] * bool(days) + [f"{hours} soat"] * bool(hours) + [f"{mins} daqiqa"] * (not days and bool(mins))
+    return " ".join(parts) or "1 daqiqadan kam"
+
+
 async def notify_deadline_approaching(bot: Bot, task_id: int) -> None:
     """7.2-band: "Muddatga 1 kun qoldi" — Xodim(lar), Brigadir, Nazoratchi.
     `overdue_watch_job` faqat bitta marta chaqiradi (`day_left_notified_at`
@@ -781,8 +791,12 @@ async def notify_deadline_approaching(bot: Bot, task_id: int) -> None:
                         recipients[brigadier.id] = brigadier.telegram_id
 
         await _add_supervisors(session, recipients, task.current_department_id)
+        mebel = await _is_mebel(session, task.current_department_id)
 
-    text = f"⏳ \"{task.title}\" vazifasiga muddatga 1 kun qoldi!\nMuddat: {_format_dt(task.deadline)}"
+    # Mebel — har doim 24 soat oldin ("1 kun qoldi", o'zgarmaydi). Nazorat Trello'da oyna
+    # `deadline_warning_hours` (4 soat) — "1 kun qoldi" deyish noto'g'ri edi (2026-12-12 audit).
+    left = "1 kun" if mebel else _left_text(task.deadline)
+    text = f"⏳ \"{task.title}\" vazifasiga muddatga {left} qoldi!\nMuddat: {_format_dt(task.deadline)}"
     for telegram_id in recipients.values():
         await _send(bot, telegram_id, text)
 

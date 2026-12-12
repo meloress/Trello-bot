@@ -348,10 +348,14 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                     logger.exception("order_topics: topic %s nomi o'zgarmadi", row.thread_id)
         for row, _ in members:
             if changes[row.id]:
-                async with async_session() as session:
-                    repo = OrderTopicRepository(session)
-                    await repo.update(await repo.get_by_id(row.id), **changes[row.id])
-                    await session.commit()
+                try:  # saqlash xatosi butun aylanishni to'xtatib, ertalabki rasmlarni qayta yubortirmasin
+                    async with async_session() as session:
+                        repo = OrderTopicRepository(session)
+                        await repo.update(await repo.get_by_id(row.id), **changes[row.id])
+                        await session.commit()
+                except Exception:
+                    logger.exception("order_topics: zakaz %s holati saqlanmadi", number)
+                    continue
                 if "finished_at" in changes[row.id]:
                     finished_threads.add(row.thread_id)
 

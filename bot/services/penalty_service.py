@@ -579,7 +579,8 @@ async def update_payment_date_if_needed(employee_id: int) -> Employee:
         # round: kasr ballar float'da 3.00 o'rniga 2.9999... bo'lib, bir kun kam surardi.
         total_minus = round(sum(-log.score for log in logs if log.score < 0), 2)
         balls_per_day_shift = (await settings_service.get_settings()).balls_per_day_shift
-        shift_days = int(total_minus // balls_per_day_shift)
+        # 0 — "surilmaydi" (Checklist/Vazifa'dagi nusxalar ham shunday), ZeroDivisionError emas
+        shift_days = int(total_minus // balls_per_day_shift) if balls_per_day_shift > 0 else 0
 
         new_payment_date = date(month_start.year, month_start.month, BASE_PAYMENT_DAY) + timedelta(
             days=shift_days

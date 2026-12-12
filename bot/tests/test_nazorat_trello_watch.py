@@ -387,6 +387,50 @@ async def _job_checks():
             ("move", "korpus raspilda tayyor 100% tayyor", "ustanovka stop"),
         ], store["log"]
         store["start_holds"].clear()
+
+        # 2026-12-12 audit: karta o'chirildi / boshqa doskaga ko'chdi — holdlar ballsiz yopiladi (abadiy ochiq qolmaydi)
+        store["log"].clear()
+        saved_gone = holds.close_card_unscored
+
+        async def gone(card_id, *, at):
+            store["log"].append(("gone", card_id))
+        holds.close_card_unscored = gone
+        try:
+            away = [act("deleteCard", t0 + timedelta(hours=600)),
+                    act("moveCardFromBoard", t0 + timedelta(hours=601), card={"id": "c2"})]
+            assert await job.run(None, lambda: FakeTrello(away)) == 2
+            assert store["log"] == [("gone", "c1"), ("gone", "c2")], store["log"]
+            assert "deleteCard" in job._FILTER and "moveCardFromBoard" in job._FILTER
+        finally:
+            holds.close_card_unscored = saved_gone
+
+        # Vaqtinchalik xato (Trello 503): hodisa tashlanmaydi — kursor joyida, keyingi yurishda qayta ishlanadi.
+        # Doimiy xato (masalan ValueError) — o'tkazib yuboriladi, navbat to'xtamaydi.
+        from trello.client import TrelloAPIError
+        store["log"].clear()
+        store["holds"].clear()
+        fails = {"n": 1}
+        real_open = holds.open_hold
+
+        async def flaky_open(**kw):
+            if fails["n"]:
+                fails["n"] -= 1
+                raise TrelloAPIError(503, "busy")
+            return await real_open(**kw)
+        holds.open_hold = flaky_open
+        before = store["cursor"]
+        retry = [act("addMemberToCard", t0 + timedelta(hours=700), "m-a")]
+        assert await job.run(None, lambda: FakeTrello(retry)) == 0 and store["cursor"] == before, store["cursor"]
+        assert await job.run(None, lambda: FakeTrello(retry)) == 1 and store["cursor"] == retry[0]["date"]
+        assert [e for e in store["log"] if e[0] == "open"] == [("open", 1, due)], store["log"]
+        holds.open_hold = real_open
+
+        async def broken(**kw):
+            raise ValueError("buzuq karta")
+        holds.open_hold = broken
+        bad = [act("addMemberToCard", t0 + timedelta(hours=710), "m-b")]
+        assert await job.run(None, lambda: FakeTrello(bad)) == 0 and store["cursor"] == bad[0]["date"]
+        holds.open_hold = real_open
     finally:
         holds.start_list_departments, holds.start_list_hold_ids, job.packing_service.card_arrived = saved_packing
         (holds.label_departments, holds.open_label_hold, holds.close_label_holds,

@@ -31,11 +31,15 @@ ko'p yig'ilsa, eng eskilari o'tkazib yuboriladi — kerak bo'lsa `before` bilan
 sahifalash qo'shiladi.
 """
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+import aiohttp
+
 from aiogram import Bot
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 
 from config import settings
 from core.database import async_session
@@ -43,13 +47,27 @@ from db.models.department import Department
 from db.repositories import DepartmentRepository, EmployeeRepository
 from services import notification_service, packing_service, settings_service, task_service, trello_hold_service as holds
 from services.order_template import card_created
-from trello.client import TrelloClient
+from trello.client import TrelloAPIError, TrelloClient
 from utils.modules import NAZORAT_TRELLO
 
 logger = logging.getLogger(__name__)
 
 _FILTER = ("addMemberToCard,removeMemberFromCard,updateCard:closed,updateCard:due,updateCard:idList,"
-           "addLabelToCard,removeLabelFromCard")
+           "addLabelToCard,removeLabelFromCard,deleteCard,moveCardFromBoard")
+
+# Vaqtinchalik xato (tarmoq, Trello 429/5xx, DB ulanishi) — hodisa tashlab ketilmaydi, keyingi daqiqada
+# qayta urinadi (avval kursor baribir oldinga o'tib, hold ochilmay/yopilmay qolardi — 2026-12-12 audit).
+# Bir hodisa MAX_RETRIES martadan ko'p yiqilsa — o'tkazib yuboriladi (navbat abadiy to'xtamasin).
+MAX_RETRIES = 5
+_retries: dict[str, int] = {}
+
+
+def _transient(exc: Exception) -> bool:
+    if isinstance(exc, TrelloAPIError):
+        return exc.status == 429 or exc.status >= 500
+    if isinstance(exc, DBAPIError):
+        return bool(exc.connection_invalidated) or isinstance(exc, (OperationalError, InterfaceError))
+    return isinstance(exc, (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError))
 
 _board_id: str | None = None
 
@@ -62,8 +80,12 @@ async def _resolve_board_id(trello) -> str | None:
     async with async_session() as session:
         list_id = (
             await session.execute(
+                # faqat ko'rinadigan bo'limlar (real doskada tekshirilgan, 2026-10-06), tartib bilan —
+                # aks holda Postgres yashirin, demo doskaga ulangan bo'limni qaytarishi mumkin edi
                 select(Department.trello_list_id)
-                .where(Department.module == NAZORAT_TRELLO, Department.trello_list_id.isnot(None))
+                .where(Department.module == NAZORAT_TRELLO, Department.trello_list_id.isnot(None),
+                       Department.is_hidden.is_(False))
+                .order_by(Department.id)
                 .limit(1)
             )
         ).scalar()
@@ -144,6 +166,9 @@ async def _handle(bot, trello, action) -> None:
     if not card_id:
         return
     at = _parse_dt(action["date"])
+    if kind in ("deleteCard", "moveCardFromBoard"):
+        await holds.close_card_unscored(card_id, at=at)  # karta yo'q — Trello so'rovisiz
+        return
     old = data.get("old") or {}
     if kind == "updateCard" and "idList" in old:
         after = (data.get("listAfter") or {}).get("name", "")
@@ -259,12 +284,19 @@ async def run(bot: Bot, trello_factory=None) -> int:
         for action in sorted(actions or [], key=lambda a: a["date"]):
             if action["date"] <= cursor:
                 continue
+            action_id = action.get("id") or action["date"]
             try:
                 await _handle(bot, trello, action)
                 handled += 1
-            except Exception:
-                logger.exception("nazorat_trello_watch_job: hodisa xatosi (%s)", action.get("id"))
-            # Xato bo'lsa ham oldinga: bitta buzuq karta butun navbatni to'xtatmasin.
+            except Exception as exc:
+                if _transient(exc) and _retries.get(action_id, 0) < MAX_RETRIES:
+                    _retries[action_id] = _retries.get(action_id, 0) + 1
+                    logger.warning("nazorat_trello_watch_job: vaqtinchalik xato, hodisa %s keyinroq qayta (%s/%s): %s",
+                                   action_id, _retries[action_id], MAX_RETRIES, exc)
+                    break  # kursor shu hodisadan oldinda qoladi
+                logger.exception("nazorat_trello_watch_job: hodisa xatosi (%s)", action_id)
+            # Doimiy xato bo'lsa ham oldinga: bitta buzuq karta butun navbatni to'xtatmasin.
+            _retries.pop(action_id, None)
             cursor = action["date"]
             await settings_service.set_trello_cursor(cursor)
     if handled:

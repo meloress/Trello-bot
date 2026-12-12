@@ -262,7 +262,9 @@ async def finish_task(task_id: int, employee_id: int | None = None, finished_at:
         task_repo = TaskRepository(session)
         assignment_repo = TaskAssignmentRepository(session)
 
-        task = await task_repo.get_by_id(task_id)
+        # Qator qulfi: ikki yopuvchi (masalan upakovka tugashi va karta arxivi) bir vaqtda kelsa,
+        # ikkinchisi birinchisining COMPLETED'ini ko'radi — ikki marta ball yozilmaydi (2026-12-12 audit)
+        task = await session.get(Task, task_id, with_for_update=True)
         if task is None:
             raise TaskNotFoundError(f"Task {task_id} topilmadi")
         if task.status == TaskStatus.COMPLETED:

@@ -61,6 +61,7 @@ from vazifa import jobs as vz_jobs  # noqa: E402
 
 DAY = date(2026, 12, 10)
 cl_handlers.open_day = lambda now=None: DAY  # savollar oynasi ochiq (soat 19:00 dan keyin)
+cl_handlers.is_past_deadline = lambda day, now=None: False  # o'sha oyna: 21:00 hali o'tmagan
 cl_jobs.SEND_GAP = cl_jobs.PER_CHAT_GAP = vz_jobs.SEND_GAP = 0
 BOT_ID = 123456
 BLOCKED = {109, 110}  # botni bloklagan / hech ochmagan — Telegram "Forbidden" qaytaradi
@@ -230,6 +231,14 @@ async def main_test() -> None:
     await send(100, text="Yana bir ish")
     assert await scalar("SELECT count(*) FROM checklist_answers WHERE employee_id = 1") == 2
     assert fs.texts(100)[-1] == "Bundan vazifa yaratamizmi?"
+    # 12b) 2026-12-12 audit: o'sha yarim qolgan vazifa qadami ochiq turganda SAVOLGA JAVOB QILIB yozilsa —
+    #      javob Checklist'niki (avval vazifa qadamiga ketib, saqlanmay, 21:00 da jarima bo'lardi); qadam yopiladi
+    q3 = Message(message_id=next(N), date=datetime.now(), chat=Chat(id=100, type="private"),
+                 from_user=_user(BOT_ID, True), text="Savol 3/3")
+    await send(100, text="A3 javobi", reply_to_message=q3)
+    assert await scalar("SELECT count(*) FROM checklist_answers WHERE employee_id = 1") == 3, fs.texts(100)[-3:]
+    await send(100, text="Yana bir ish")  # qadam yopilgan: endi oddiy xabar — vazifa taklifi qaytadan
+    assert fs.texts(100)[-1] == "Bundan vazifa yaratamizmi?", fs.texts(100)[-1]
     await send(100, text="/bekor")
     # 13) Raqamsiz Excel — upakovka ro'yxati emas, vazifa taklifi (admin — upakovka fayl yuboruvchisi ham)
     await send(100, document=Document(file_id="d", file_unique_id="d", file_name="hisobot.xlsx"))
@@ -249,9 +258,10 @@ async def main_test() -> None:
     await send(104, text="/vazifalar")
     assert "Ochiq vazifalarim" in fs.texts(104)[-1]
 
-    # 16) 21:00: savolga javob bermagan admin — jarima; hech ochmagan Odil — jarima yo'q
+    # 16) 21:00: admin 3 savolning hammasiga javob berdi (3-si 12b'da, vazifa qadami ochiq paytda) — jarima yo'q;
+    #     hech ochmagan Odil — jarima yo'q (javob bermagan uchun jarima — 21-qadam, Bobur)
     await cl_jobs.close_day(bot, DAY)
-    assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 1 AND reason LIKE 'Checklist:%'") == 1
+    assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 1 AND reason LIKE 'Checklist:%'") == 0
     assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 4") == 0
     assert await scalar("SELECT count(*) FROM kpi_logs WHERE employee_id = 2 AND reason LIKE 'Checklist:%'") == 1  # faqat qo'lda qo'yilgani
 

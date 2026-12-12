@@ -14,7 +14,10 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 
+from sqlalchemy import update
+
 from core.database import async_session
+from db.models.task import Task
 from db.repositories import DepartmentRepository, StopLogRepository, TaskClaimRepository, TaskRepository
 from services import notification_service, settings_service, timer_service
 from utils.enums import TaskStatus
@@ -55,8 +58,13 @@ async def _process_newly_overdue(bot: Bot, now: datetime) -> int:
         tasks = await task_repo.list_newly_overdue(now=now)
         task_ids = []
         for task in tasks:
-            await task_repo.update(task, status=TaskStatus.OVERDUE)
-            task_ids.append(task.id)
+            # Shartli: o'qish va yozish orasida Trello jobi holdni yopgan bo'lsa (COMPLETED), uni OVERDUE qilib
+            # "tiriltirmaydi" — aks holda keyingi hodisada qayta yopilib, ikkinchi jarima yozilardi (2026-12-12 audit)
+            result = await session.execute(
+                update(Task).where(Task.id == task.id, Task.status == task.status)
+                .values(status=TaskStatus.OVERDUE).execution_options(synchronize_session=False))
+            if result.rowcount:
+                task_ids.append(task.id)
         await session.commit()
 
     for task_id in task_ids:

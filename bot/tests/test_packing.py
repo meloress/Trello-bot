@@ -393,6 +393,9 @@ async def flow_checks():
     assert (await ps.order_detail(oid))["done"] == 5 and not bot.sent
     # Boshqa odam (Adham) ham shu zakazga video kutayotgan edi — zakaz yopilgach kutish o'chadi
     ps._video_wait[adham.id] = (oid, by_code["02-01"]["id"], datetime.now(timezone.utc))
+    # Karta 2 soatdan beri stop listida — pauzada yopilgan upakovka holdi stop vaqti uchun jarima olmasin (2026-12-12 audit)
+    from services import trello_hold_service as holds
+    await holds.pause_hold(task_id, at=datetime.now(timezone.utc) - timedelta(hours=2))
     last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "V0"))
     assert ps.pending_video(adham.id) is None
     assert last.result == "ok" and last.packed_now and last.progress == {"total": 6, "done": 6}, last
@@ -400,6 +403,7 @@ async def flow_checks():
     async with async_session() as s:
         task = await s.get(Task, task_id)
         assert task.status == TaskStatus.COMPLETED, task.status
+        assert task.stopped_seconds_total >= 7190, task.stopped_seconds_total  # pauza muddatga qo'shildi
         assigned = set(await s.scalars(select(TaskAssignment.employee_id).where(TaskAssignment.task_id == task_id)))
         assert assigned == {rinat.id}, assigned
         logs = (await s.scalars(select(KpiLog))).all()

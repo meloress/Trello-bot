@@ -295,6 +295,11 @@ async def pause_hold(task_id: int, *, at: datetime) -> None:
         if task is None or task.status not in (TaskStatus.ACTIVE, TaskStatus.OVERDUE):
             return
         assignments = await TaskAssignmentRepository(session).list_by_task(task_id)
+        if not assignments:
+            # ponytail: bo'limda xodim yo'q holat (stop_logs.employee_id NOT NULL) — pauza yozilmaydi, vaqt yuraveradi;
+            # avval IndexError bilan shu kartaning boshqa holdlari ham pauza/yopilmay qolardi (2026-12-12 audit)
+            logger.warning("trello hold pauza qilinmadi — ijrochisi yo'q: task=%s", task_id)
+            return
         await repo.update(task, status=TaskStatus.STOPPED)
         await StopLogRepository(session).create(
             task_id=task_id,
@@ -344,10 +349,13 @@ async def _staff_names() -> dict[int, str]:
 async def card_moved(bot, card_id: str, *, before: str, after: str, at: datetime, due, due_changes=()) -> None:
     for task_id in await start_list_hold_ids(card_id):
         action = plan_start_list_move(before, after)
-        if action == PAUSE:
-            await pause_hold(task_id, at=at)
-        elif action == RESUME:
-            await resume_hold(task_id, at=at)
+        try:  # bitta holdning xatosi shu ko'chishdagi boshqa holdlarni to'xtatmasin
+            if action == PAUSE:
+                await pause_hold(task_id, at=at)
+            elif action == RESUME:
+                await resume_hold(task_id, at=at)
+        except Exception:
+            logger.exception("start-list holdi ko'chishda xato: task=%s", task_id)
     holds = await open_holds(card_id)
     if not holds:
         return
@@ -419,8 +427,12 @@ async def close_label_holds(bot, card_id: str, *, at: datetime, department_id: i
     o'z muddati (qo'yilganda belgilangan) bilan baholanadi."""
     async with async_session() as session:
         label_ids = {department_id} if department_id is not None else await _label_dept_ids(session)
-        tasks = [t for t in await TaskRepository(session).list_open_by_trello_card_id(card_id)
-                 if t.current_department_id in label_ids]
+        ids = [t.id for t in await TaskRepository(session).list_open_by_trello_card_id(card_id)
+               if t.current_department_id in label_ids]
+    for task_id in ids:  # pauzada yopilsa — pauza vaqti muddatga qo'shilsin (aks holda stop vaqti uchun jarima edi)
+        await resume_hold(task_id, at=at)
+    async with async_session() as session:
+        tasks = [t for t in [await TaskRepository(session).get_by_id(i) for i in ids] if t is not None]
     for task in tasks:
         if at - task.started_at < HOLD_GRACE or task.deadline is None:
             try:
@@ -431,6 +443,20 @@ async def close_label_holds(bot, card_id: str, *, at: datetime, department_id: i
             continue
         await penalty_service.finalize_task_and_apply_penalty(bot, task.id, finished_at=at)
         logger.info("trello label holdi yopildi va baholandi: task=%s", task.id)
+
+
+async def close_card_unscored(card_id: str, *, at: datetime) -> None:
+    """Karta o'chirildi yoki boshqa doskaga ko'chdi: uning hamma ochiq holdi ballsiz yopiladi — aks holda
+    abadiy ochiq qolib, har 12 soatda "muddat o'tdi" yuborardi (2026-12-12 audit)."""
+    async with async_session() as session:
+        ids = [t.id for t in await TaskRepository(session).list_open_by_trello_card_id(card_id)]
+    for task_id in ids:
+        await resume_hold(task_id, at=at)
+        try:
+            await timer_service.finish_task(task_id, finished_at=at)
+        except (timer_service.InvalidTaskStateError, timer_service.TaskNotFoundError):
+            pass
+        logger.info("trello hold ballsiz yopildi (karta o'chirildi/ko'chdi): task=%s karta=%s", task_id, card_id)
 
 
 async def _store_deadline(task_id: int, due, given_due=None) -> tuple[bool, datetime | None]:

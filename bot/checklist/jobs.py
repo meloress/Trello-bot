@@ -163,7 +163,7 @@ async def close_day(bot: Bot, day: date) -> None:
             Employee.telegram_id.is_not(None)))}
 
     for chat_id, text in notices:
-        await send(bot, chat_id, text)
+        await _send_safe(bot, chat_id, text)
 
     # Avval qisqa yig'ma (kim javob bermadi, jami jarima) + Panel tugmasi, keyin har
     # xodimning javoblari ALOHIDA xabar (2026-11-22, user).
@@ -189,12 +189,21 @@ async def send_digest(bot: Bot, header: str, summary: dict, blocks: dict, recipi
     ponytail: 50 xodim ≈ 50 s; ko'paysa ham ishlaydi, faqat sekinroq."""
     wanted = {chat_id: [i for i in blocks if i in set(emp_ids)] for chat_id, emp_ids in recipients.items()}
     for chat_id, ids in wanted.items():
-        await send(bot, chat_id, digest_summary(header, [summary[i] for i in ids]), reply_markup=kb)
+        await _send_safe(bot, chat_id, digest_summary(header, [summary[i] for i in ids]), reply_markup=kb)
     for emp_id in blocks:
         await asyncio.sleep(PER_CHAT_GAP)
         for chat_id, ids in wanted.items():
             if emp_id in ids:
-                await send(bot, chat_id, blocks[emp_id][:MESSAGE_LIMIT])
+                await _send_safe(bot, chat_id, blocks[emp_id][:MESSAGE_LIMIT])
+
+
+async def _send_safe(bot: Bot, chat_id: int, text: str, **kwargs) -> None:
+    """Kun yopilgandan keyingi xabarlar: bitta tarmoq xatosi qolgan xodimlar xabarini va rahbarlar
+    yig'masini to'xtatmasin (jarimalar allaqachon yozilgan, qayta yopilmaydi) — 2026-12-12 audit."""
+    try:
+        await send(bot, chat_id, text, **kwargs)
+    except Exception:
+        logger.exception("checklist: xabar ketmadi (%s)", chat_id)
 
 
 async def catch_up(bot: Bot) -> None:

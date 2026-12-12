@@ -11,6 +11,7 @@ Checklist matnni FAQAT savoli ochiq odamdan oladi, qolganini `SkipHandler` bilan
 routerga (Vazifa, so'ng Trello'ning "Mini App" javobi) o'tkazadi — `_owner()`."""
 
 import logging
+import re
 from datetime import date
 from html import escape
 
@@ -23,7 +24,7 @@ from aiogram.types import CallbackQuery, ForceReply, InlineKeyboardButton, Inlin
 from checklist.db import ChecklistQuestion, async_session
 from checklist.jobs import START_KB, send
 from checklist import logic
-from checklist.logic import fmt_ball, is_real_answer, local_now, open_day
+from checklist.logic import fmt_ball, is_past_deadline, is_real_answer, local_now, open_day
 from checklist import service
 
 router = Router()
@@ -75,6 +76,8 @@ async def on_started(bot, chat_id: int, employee_id: int) -> None:
     async with async_session() as session:
         await service.add_member(session, employee_id)
         day = open_day()
+        if day and is_past_deadline(day):
+            day = None  # 21:00 dan keyin kirgan: bugungi kun yopilgan — kechikkan "yetkazildi" jarimaga olib kelmasin
         pending = False
         if day:
             questions, answers = await service.progress(session, employee_id, day)
@@ -159,6 +162,26 @@ async def _answer(message: Message) -> None:
     # Hech qaysi savol so'ralmagan bo'lsa — joriy savol beriladi (javob sifatida
     # saqlanmaydi). Yarim tundan keyin kechagi savollarga yozilsa — o'sha kun davom etadi.
     await _ask_next(message, message.from_user.id, row.day if answering else None)
+
+
+_QUESTION = re.compile(r"Savol \d+/\d+")
+
+
+def _is_question_reply(message: Message) -> bool:
+    reply = message.reply_to_message
+    return (reply is not None and reply.from_user is not None and reply.from_user.id == message.bot.id
+            and bool(_QUESTION.search(reply.text or "")))
+
+
+# Savolga JAVOB QILIB yozilgan matn — Vazifa'ning yarim qolgan qadami (sabab, isbot, nom...) ochiq bo'lsa ham
+# Checklist'niki: aks holda javob o'sha qadamga ketib (vazifa bekor/rad bo'lib qolardi) saqlanmasdi va
+# 21:00 da jarima yozilardi (2026-12-12 audit). Eskirgan qadam yopiladi.
+@router.message(F.chat.type == "private", ~StateFilter(None), F.text & ~F.text.startswith("/"))
+async def on_question_reply_mid_step(message: Message, state: FSMContext) -> None:
+    if not _is_question_reply(message):
+        raise SkipHandler()
+    await state.clear()
+    await _answer(message)
 
 
 # StateFilter(None): Vazifa'ning qadami (sabab, nom...) kutilayotgan bo'lsa matn o'shanga ketadi.

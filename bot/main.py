@@ -45,7 +45,7 @@ async def start_sections(bot: Bot, bot_username: str) -> None:
         await cl_db.init_db()
         async with cl_db.async_session() as session:
             await cl_service.load_schedule(session)
-        cl_jobs.SCHEDULER = AsyncIOScheduler(timezone=cl_logic.TZ)
+        cl_jobs.SCHEDULER = AsyncIOScheduler(timezone=cl_logic.TZ, job_defaults={"misfire_grace_time": 300, "coalesce": True})
         cl_jobs.reschedule(bot)
         cl_jobs.SCHEDULER.start()
 
@@ -64,7 +64,7 @@ async def start_sections(bot: Bot, bot_username: str) -> None:
         await vz_db.init_db()
         vz_handlers.MERGED = True
         vz_jobs.BOT_USERNAME = bot_username
-        vz_jobs.SCHEDULER = AsyncIOScheduler(timezone=vz_logic.TZ)
+        vz_jobs.SCHEDULER = AsyncIOScheduler(timezone=vz_logic.TZ, job_defaults={"misfire_grace_time": 300, "coalesce": True})
         vz_jobs.schedule_all(bot)
         async with vz_db.async_session() as session:
             vz_jobs.reschedule_stats(bot, (await vz_service.get_settings(session)).stats_times)
@@ -171,7 +171,10 @@ async def main() -> None:
 
     scheduler.start()
     me = await bot.get_me()
-    await start_sections(bot, me.username)
+    try:  # Vazifa/Checklist ishga tushmasa ham Trello bot (polling, Mini App) ishlayversin (2026-12-12 audit)
+        await start_sections(bot, me.username)
+    except Exception:
+        logger.exception("Vazifa/Checklist bo'limlari ishga tushmadi — Trello bot ishlashda davom etadi")
     try:
         await asyncio.gather(
             dp.start_polling(bot),
