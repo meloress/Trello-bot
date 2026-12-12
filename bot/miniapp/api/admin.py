@@ -55,6 +55,20 @@ logger = logging.getLogger(__name__)
 STAFF_ADDABLE_ROLES = (Role.WORKER, Role.BRIGADIER, Role.SELLER)
 
 
+async def _trello_taken(trello_member_id: str, except_id: int | None = None) -> bool:
+    """Bu Trello akkaunt boshqa faol xodimga bog'langanmi (web panel ham shunday rad etadi) — ikkita
+    yozuvda bitta akkaunt bo'lsa uning Trello ishi kimniki ekanini bilib bo'lmaydi."""
+    async with async_session() as session:
+        for other in await EmployeeRepository(session).list_active():
+            if other.trello_member_id == trello_member_id and other.id != except_id:
+                return True
+    return False
+
+
+def _aware(value: datetime) -> bool:
+    return value.tzinfo is not None and value.tzinfo.utcoffset(value) is not None
+
+
 def _department_scope_ok(request: web.Request, target_department_id: int | None) -> bool:
     """ADMIN hammasini ko'radi/boshqaradi. SUPERVISOR faqat O'Z bo'limidagi
     xodim/vazifalarga ruxsat oladi (bo'limi yo'q SUPERVISOR — cheklovsiz,
@@ -682,6 +696,8 @@ async def update_employee(request: web.Request) -> web.Response:
                     fields["trello_member_id"] = await trello.get_member_id(trello_username)
             except TrelloAPIError:
                 return err("trello_username topilmadi", 404)
+            if await _trello_taken(fields["trello_member_id"], except_id=employee_id):
+                return err("Bu Trello akkaunt boshqa xodimga bog'langan", 409)
             fields["trello_username"] = trello_username
         else:
             fields["trello_username"] = None
@@ -760,12 +776,22 @@ async def create_employee(request: web.Request) -> web.Response:
             return err("Bu rolni faqat admin bera oladi", 403)
         department_id = body.get("department_id")
         if department_id is not None:
+            try:
+                department_id = int(department_id)
+            except (TypeError, ValueError):
+                return err("department_id noto'g'ri")
             async with async_session() as session:
-                department = await DepartmentRepository(session).get_by_id(int(department_id))
+                department = await DepartmentRepository(session).get_by_id(department_id)
             if department is None or department.module != NAZORAT_TRELLO:
                 return err("Faqat Nazorat Trello bo'limiga qo'shish mumkin", 403)
         if not _department_scope_ok(request, department_id):
             return err("Faqat o'z bo'limingizga qo'shish mumkin", 403)
+        brigade_id = body.get("brigade_id")
+        if brigade_id is not None:  # brigada — faqat shu bo'limniki (boshqa bo'lim/mebel brigadasiga emas)
+            async with async_session() as session:
+                brigade = await BrigadeRepository(session).get_by_id(int(brigade_id)) if str(brigade_id).isdigit() else None
+            if brigade is None or department_id is None or brigade.department_id != department_id:
+                return err("Brigada shu bo'limniki emas", 403)
 
     trello_username = (body.get("trello_username") or "").strip() or None
     trello_member_id = None
@@ -775,6 +801,8 @@ async def create_employee(request: web.Request) -> web.Response:
                 trello_member_id = await trello.get_member_id(trello_username)
         except TrelloAPIError:
             return err("trello_username topilmadi", 404)
+        if await _trello_taken(trello_member_id):
+            return err("Bu Trello akkaunt boshqa xodimga bog'langan", 409)
 
     try:
         employee = await employee_service.create_employee(
@@ -806,8 +834,20 @@ async def create_misc_task(request: web.Request) -> web.Response:
         deadline = datetime.fromisoformat(body["deadline"])
     except (KeyError, ValueError):
         return err("deadline noto'g'ri formatda (ISO 8601 kerak)")
-    if deadline <= datetime.now(deadline.tzinfo):
+    if not _aware(deadline):
+        return err("deadline vaqt mintaqasi bilan bo'lishi kerak (ISO 8601)")
+    if deadline <= datetime.now(timezone.utc):
         return err("deadline kelajakda bo'lishi kerak")
+    try:
+        ids = sorted({int(e) for e in employee_ids})
+    except (TypeError, ValueError):
+        return err("employee_ids noto'g'ri")
+    # Faqat mavjud, faol xodimlar; rahbar — faqat o'z bo'limidagilarga (2026-12-12 audit)
+    async with async_session() as session:
+        repo = EmployeeRepository(session)
+        people = [await repo.get_by_id(i) for i in ids]
+    if any(p is None or not p.is_active or not _department_scope_ok(request, p.department_id) for p in people):
+        return err("Xodim topilmadi yoki sizning doirangizda emas", 403)
 
     category_value = body.get("category") or None
     if category_value is not None and category_value not in {c.value for c in MiscCategory}:
@@ -816,7 +856,7 @@ async def create_misc_task(request: web.Request) -> web.Response:
 
     try:
         task = await task_service.create_misc_task(
-            text=text, deadline=deadline, employee_ids=[int(e) for e in employee_ids], category=category
+            text=text, deadline=deadline, employee_ids=ids, category=category
         )
     except ValueError as exc:
         return err(str(exc), 409)
@@ -1427,6 +1467,8 @@ async def update_task_deadline(request: web.Request) -> web.Response:
         deadline = datetime.fromisoformat(body["deadline"])
     except (KeyError, TypeError, ValueError):
         return err("deadline noto'g'ri formatda (ISO 8601 kerak)")
+    if not _aware(deadline):
+        return err("deadline vaqt mintaqasi bilan bo'lishi kerak (ISO 8601)")
 
     async with async_session() as session:
         task_repo = TaskRepository(session)

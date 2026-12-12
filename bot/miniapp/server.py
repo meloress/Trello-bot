@@ -9,6 +9,7 @@ tekshiruv qo'shadi. `common`/`worker` sub-app darajasiga muhtoj emas — har
 qanday RO'YXATDAN O'TGAN xodim uchun ochiq (worker amallari chatdagi kabi
 faqat vazifaga BIRIKTIRILGAN bo'lishga tayanadi, rolga emas)."""
 
+import json
 from pathlib import Path
 
 from aiogram import Bot
@@ -16,7 +17,7 @@ from aiohttp import web
 
 from miniapp.api import admin, brigadier, common, packing, seller, worker
 from miniapp.internal import create_internal_app
-from miniapp.auth import auth_middleware, observer_read_only_middleware, role_middleware
+from miniapp.auth import admin_only_writes_middleware, auth_middleware, observer_read_only_middleware, role_middleware
 from utils import sections
 from utils.enums import Role
 
@@ -49,7 +50,10 @@ async def no_cache_middleware(request: web.Request, handler) -> web.StreamRespon
 
     `setdefault` — agar biror handler o'zi aniq `Cache-Control` qo'ysa,
     ustidan yozilmaydi."""
-    response = await handler(request)
+    try:
+        response = await handler(request)
+    except json.JSONDecodeError:  # buzuq JSON tana — 500 emas, 400 (2026-12-12 audit)
+        response = web.json_response({"error": "JSON noto'g'ri"}, status=400)
     response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
@@ -82,7 +86,8 @@ def create_app(bot: Bot, bot_username: str = "") -> web.Application:
     api_app.add_routes(worker.routes)
 
     admin_app = web.Application(
-        middlewares=[role_middleware(Role.ADMIN, Role.SUPERVISOR, Role.OBSERVER), observer_read_only_middleware]
+        middlewares=[role_middleware(Role.ADMIN, Role.SUPERVISOR, Role.OBSERVER), observer_read_only_middleware,
+                     admin_only_writes_middleware]
     )
     admin_app.add_routes(admin.routes)
     api_app.add_subapp("/admin", admin_app)

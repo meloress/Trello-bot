@@ -153,7 +153,18 @@ async def test_http_layer():
             #     Bu endpoint bo'lim tekshiruvidan o'tmasa bazaga TEGMAYDI.
             async with http.post(f"{base}/admin/departments/7", headers=signed, json={}) as r:
                 assert r.status == 403, f"boshqa bo'lim tahriri 403 kutilgan, {r.status} keldi"
-                assert "doirangizda emas" in (await r.json())["error"]
+
+            # (a2) 2026-12-12 audit: rahbar Sozlamalar va xodim tahririga umuman yozolmaydi — o'z bo'limida ham,
+            #      o'zini ham (avval `{"role": "admin"}` bilan o'zini admin qila olardi). Bazaga tegmaydi.
+            for method, path, body in (("POST", "/admin/employees/1", {"role": "admin"}),
+                                       ("POST", "/admin/employees/1/toggle-active", {}),
+                                       ("POST", "/admin/departments/3", {}), ("POST", "/admin/departments", {}),
+                                       ("POST", "/admin/settings", {}), ("POST", "/admin/reminders", {}),
+                                       ("DELETE", "/admin/reminders/0", None), ("POST", "/admin/penalty-rules", {}),
+                                       ("DELETE", "/admin/penalty-rules/1", None)):
+                async with http.request(method, f"{base}{path}", headers=signed, json=body) as r:
+                    assert r.status == 403, f"rahbar {method} {path}: 403 kutilgan, {r.status} keldi"
+                    assert (await r.json())["error"] == "forbidden"
 
             # (b) Boshqa bo'lim statistikasi -> 403 (xuddi shunday, bazasiz).
             async with http.get(f"{base}/admin/stats/capacity?department_id=7", headers=signed) as r:
@@ -253,9 +264,9 @@ async def test_disabled_module():
                                  headers={**signed, "X-Module": "mebel"}) as r:
                 assert r.status == 403 and (await r.json())["error"] == "module_disabled", r.status
             # Faol modul auth'dan o'tadi va endpointning o'z tekshiruviga yetadi.
-            async with http.post(f"{base}/admin/departments/7", json={},
-                                 headers={**signed, "X-Module": "fasad_sex"}) as r:
-                assert r.status == 403 and "doirangizda emas" in (await r.json())["error"], r.status
+            async with http.get(f"{base}/admin/stats/capacity?department_id=7",
+                                headers={**signed, "X-Module": "fasad_sex"}) as r:
+                assert r.status == 403 and (await r.json())["error"] != "module_disabled", r.status
         print("  5-qatlam: o'chirilgan modul rad etildi, faol modul o'tdi 2/2 OK")
     finally:
         await runner.cleanup()

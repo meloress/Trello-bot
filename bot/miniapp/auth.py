@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 from urllib.parse import parse_qsl
 
@@ -43,7 +44,7 @@ def _verify_init_data(init_data: str, bot_token: str) -> dict[str, str]:
     secret_key = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     computed_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
 
-    if not hmac.compare_digest(computed_hash, received_hash):
+    if not hmac.compare_digest(computed_hash.encode(), received_hash.encode()):  # baytda: ASCII bo'lmagan hash 500 bermasin
         raise InitDataInvalidError("hash mos kelmadi")
 
     try:
@@ -98,6 +99,21 @@ def role_middleware(*roles: Role):
         return await handler(request)
 
     return middleware
+
+
+# Faqat ADMIN yozadi (2026-12-12 audit): rahbar (SUPERVISOR) ham `/admin`ga kiradi, lekin Sozlamalar
+# (bo'lim, sozlama, eslatma, jarima jadvali) va xodim tahrirlash/bo'shatish unga berilmagan — frontend
+# yashirardi, server esa o'tkazib yuborardi (rahbar o'zini `role: admin` qila olardi).
+_ADMIN_ONLY_WRITES = re.compile(r"/admin/(departments|settings|reminders|penalty-rules|employees/\d+)(/|$)")
+
+
+@web.middleware
+async def admin_only_writes_middleware(request: web.Request, handler):
+    employee = request.get("employee")
+    if (employee is not None and employee.role != Role.ADMIN
+            and request.method not in ("GET", "HEAD", "OPTIONS") and _ADMIN_ONLY_WRITES.search(request.path)):
+        return web.json_response({"error": "forbidden"}, status=403)
+    return await handler(request)
 
 
 @web.middleware

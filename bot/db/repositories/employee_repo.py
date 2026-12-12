@@ -88,7 +88,11 @@ class EmployeeRepository(BaseRepository[Employee]):
         kelishini aniqlash uchun (`trello_ingest_job`) — `trello_member_id`
         xodim yaratishda bir marta yozilgan, bu yerda birinchi marta o'qib
         qaytariladi."""
+        # Bitta Trello akkaunt ikki yozuvda bo'lishi mumkin (qayta ishga olingan xodim: eskisi nofaol qoladi) —
+        # scalar_one_or_none() MultipleResultsFound berib, shu a'zoning HAMMA Trello hodisasini yo'qotardi
+        # (2026-12-12 audit). Faolini, bo'lmasa eng yangisini olamiz.
         result = await self.session.execute(
             select(Employee).where(Employee.trello_member_id == trello_member_id)
+            .order_by(Employee.is_active.desc(), Employee.id.desc()).limit(1)
         )
-        return result.scalar_one_or_none()
+        return result.scalars().first()

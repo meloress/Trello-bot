@@ -66,7 +66,7 @@ async def _is_mebel(employee_id: int | None = None, department_ids=(), rule_id: 
 async def internal_auth_middleware(request: web.Request, handler):
     secret = settings.web_session_secret
     given = request.headers.get(KEY_HEADER, "")
-    if not secret or not hmac.compare_digest(given, internal_key(secret)):
+    if not secret or not hmac.compare_digest(given.encode(), internal_key(secret).encode()):
         return err("forbidden", 403)
     request["employee"] = PANEL_ADMIN
     body = {}
@@ -94,7 +94,9 @@ async def set_active(request: web.Request) -> web.Response:
     """Mini App'dagi toggle'dan farqi: holat aniq beriladi — ikki marta bosish
     xodimni qaytarib faollashtirib qo'ymaydi."""
     employee_id = int(request.match_info["employee_id"])
-    active = bool((await request.json()).get("active"))
+    active = (await request.json()).get("active")
+    if not isinstance(active, bool):  # bool("false") == True bo'lardi
+        return web.json_response({"error": "active true yoki false bo'lishi kerak"}, status=400)
     try:
         if active:
             await employee_service.reactivate_employee(employee_id)

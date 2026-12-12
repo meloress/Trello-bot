@@ -50,7 +50,7 @@ def verify_init_data(init_data: str, bot_token: str, now: float | None = None) -
     received = pairs.pop("hash", "")
     check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
     secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
-    if not received or not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), received):
+    if not received or not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest().encode(), received.encode()):
         raise ValueError("hash mos emas")
     if (now or time.time()) - int(pairs.get("auth_date", "0")) > INIT_DATA_MAX_AGE:
         raise ValueError("initData eskirgan")
@@ -71,7 +71,7 @@ async def auth(request: web.Request, handler):
         return await handler(request)
     if path.startswith("/api/internal/"):
         given = request.headers.get(INTERNAL_HEADER, "")
-        if not settings.database_url or not hmac.compare_digest(given, internal_key(settings.database_url)):
+        if not settings.database_url or not hmac.compare_digest(given.encode(), internal_key(settings.database_url).encode()):
             return web.json_response({"error": "forbidden"}, status=403)
         request["me"], request["scope"] = PANEL, None
         return await handler(request)
