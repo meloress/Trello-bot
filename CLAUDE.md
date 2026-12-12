@@ -315,12 +315,11 @@ a QR → straight to manual); manual mode = tap a row, one tap = one piece, no c
 size. **Manual mode reworked (2026-12-09, user: "ishchiga oson, lekin aldab bo'lmasin"):** rows grouped by material
 (sticky header with per-group count), size in large type with the name below, live client-side search (`data-q`, no refetch),
 a tap updates only that row/counters (no re-render, the row under the finger never moves) and shows a 6 s «Belgilandi · Bekor»
-toast; **the manual mark that would finish an order is refused without a photo of the packed bundle** (`photo_needed`,
-server-enforced in `_add_scan`; Mini App shrinks to ~1280 px JPEG, `decode_photo` accepts JPEG ≤3 MB, root app
-`client_max_size` 4 MB) — the photo goes to supervisors/observers with the «Qadoqlandi» text, which now also says how many
-pieces were marked by hand and over how many minutes (too-fast marking is visible). QR-finished orders need no photo. A
-measurement spot-check was considered and dropped: the size is on screen, so it proves nothing. **Fasad: video, not a photo (2026-12-12, user: "faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin"):**
-for a `kind == "fasad"` order the finishing manual mark returns `video_needed` (a photo does not satisfy it); the Mini App
+toast; **the manual mark that would finish an order is refused without proof of the packed bundle**, which goes to
+supervisors/observers with the «Qadoqlandi» text (it also says how many pieces were marked by hand and over how many
+minutes — too-fast marking is visible). QR-finished orders need no proof. A measurement spot-check was considered and
+dropped: the size is on screen, so it proves nothing. **Proof = video, not a photo — fasad AND korpus (2026-12-12, user: "faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin", then "korpusda ham"):**
+the photo path (Mini App JPEG, `decode_photo`, `photo_needed`) was deleted; the finishing manual mark returns `video_needed`; the Mini App
 closes and the bot asks in chat (`packing_service.request_video` → in-memory `_video_wait`, 1 h, lost on deploy = re-tap);
 `handlers/common/packing_video.py` (right after packing_list) takes only a `video_note`/`video` from that employee — not
 forwarded; anything else gets "faqat videoxabar yoki video"; commands and replies pass through; nobody waiting = `SkipHandler`

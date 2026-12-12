@@ -1,4 +1,4 @@
-"""Fasad upakovka: qo'lda yopilayotgan zakazning oxirgi donasi — video bilan (2026-12-12, foydalanuvchi:
+"""Upakovka (fasad va korpus): qo'lda yopilayotgan zakazning oxirgi donasi — video bilan (2026-12-12, foydalanuvchi:
 "rasm emas videoxabar ... faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin").
 
 Mini App'da oxirgi dona bosilganda server uni yozmaydi ("video_needed") va bot shu xodimdan chatda

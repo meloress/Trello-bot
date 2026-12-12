@@ -100,7 +100,7 @@ def create_app(bot: Bot, bot_username: str = "") -> web.Application:
     packing_app.add_routes(packing.routes)
     api_app.add_subapp("/packing", packing_app)
 
-    # 4 MB: upakovka paket rasmi (Mini App ~1280 px JPEG'ga kichraytiradi, base64 bilan ~0,5 MB).
+    # 4 MB: oldin upakovka paket rasmi uchun edi (2026-12-12 dan video chatda keladi) — zarari yo'q, qoldi.
     # 15 MB: Vazifa — web paneldan vazifa fayli (10 MB) base64 bilan; so'rov hajmi ROOT ilovadan olinadi.
     max_mb = 15 if sections.VAZIFA_ENABLED else 4
     app = web.Application(middlewares=[no_cache_middleware], client_max_size=max_mb * 1024 * 1024)

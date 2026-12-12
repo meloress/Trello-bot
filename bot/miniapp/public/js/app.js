@@ -2672,30 +2672,6 @@ const PACKING_SCAN_ERRORS = {
   packed: "packingErrPacked",
 };
 
-/* Qo'lda yopiladigan zakazning paket rasmi (zakaz id -> JPEG data URL), oxirgi dona bilan yuboriladi. */
-const packingPhotos = {};
-
-/* Rasmni ~1280 px JPEG'ga kichraytiradi — Telegram'ga ham, serverga ham yengil. */
-async function shrinkPhoto(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((ok, bad) => {
-      const i = new Image();
-      i.onload = () => ok(i);
-      i.onerror = bad;
-      i.src = url;
-    });
-    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.width * k);
-    canvas.height = Math.round(img.height * k);
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.75);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 /* Belgilangandan keyin pastda 6 s: nima belgilandi + «Bekor» — xato bosish shu yerda tuzatiladi. */
 let packingToastTimer = null;
 function showPackingToast(text, scanId, onUndo) {
@@ -2869,17 +2845,10 @@ async function screenPackingOrder(orderId, query, mode) {
         <p class="pk-group-head"><span class="grow">${esc(g.mat || t("packingNoMaterial"))}</span><span class="pk-count" data-gc>${groupCount(g.ps)}</span></p>
         ${[...g.ps.filter((p) => p.scanned < p.quantity), ...g.ps.filter((p) => p.scanned >= p.quantity)].map(row).join("")}
       </div>`).join("") : o.parts.map(row).join("");
-  // Qo'lda yopiladigan zakaz: oxirgi dona faqat isbot bilan (server ham talab qiladi) — korpusda
-  // paket rasmi, fasadda video: oxirgi dona bosilgach bot chatda videoxabar/video so'raydi (2026-12-12).
-  const needVideo = o.kind === "fasad";
-  const photo = packingPhotos[orderId];
-  const photoHtml = manual && o.total - o.done === 1 ? needVideo ? `
-    <div class="pk-photo"><p>${esc(t("packingVideoNeed"))}</p></div>` : `
-    <div class="pk-photo">
-      <p>${esc(t(photo ? "packingPhotoReady" : "packingPhotoNeed"))}</p>
-      ${photo ? `<img src="${photo}" alt="" />` : ""}
-      <label class="btn ${photo ? "" : "primary"}">${esc(t(photo ? "packingPhotoRetake" : "packingPhotoBtn"))}<input id="pk-photo" type="file" accept="image/*" capture="environment" hidden /></label>
-    </div>` : "";
+  // Qo'lda yopiladigan zakaz: oxirgi dona faqat paket videosi bilan (server ham talab qiladi) — oxirgi
+  // dona bosilgach bot chatda videoxabar/video so'raydi, korpus ham fasad ham (2026-12-12).
+  const lastHtml = manual && o.total - o.done === 1 ? `
+    <div class="pk-photo"><p>${esc(t("packingVideoNeed"))}</p></div>` : "";
   setScreen(`
     <p class="page-title">${esc(title)}</p>
     <p class="page-sub">${esc([kindLbl, o.list_file_name].filter(Boolean).join(" · "))}</p>
@@ -2892,8 +2861,8 @@ async function screenPackingOrder(orderId, query, mode) {
       <button data-m="qr" aria-selected="${!manual}">📷 ${esc(t("packingModeQrShort"))}</button>
       <button data-m="manual" aria-selected="${manual}">✍️ ${esc(t("packingModeManualShort"))}</button>
     </div>` : ""}
-    ${photoHtml}
-    ${manual && !photoHtml ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
+    ${lastHtml}
+    ${manual && !lastHtml ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
     ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
     ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}
     ${listHtml}
@@ -2939,52 +2908,25 @@ async function screenPackingOrder(orderId, query, mode) {
       if (el.dataset.m === "qr") startPackingScanner(orderId);
     };
   });
-  const photoInput = root.querySelector("#pk-photo");
-  if (photoInput) {
-    photoInput.onchange = async () => {
-      const file = photoInput.files && photoInput.files[0];
-      if (!file) return;
-      try {
-        packingPhotos[orderId] = await shrinkPhoto(file);
-      } catch (e) {
-        showError(t("packingPhotoFail"));
-        return;
-      }
-      await rerender();
-    };
-  }
   const byId = Object.fromEntries(o.parts.map((p) => [String(p.id), p]));
   let busy = false;
   root.querySelectorAll(".pk-tap").forEach((el) => {
     el.onclick = async () => {
       if (busy) return; // ketma-ket tez bosish — bittadan
       const p = byId[el.dataset.id];
-      const last = o.total - o.done === 1;
       const app = tg();
       const haptic = (kind) => app && app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
-      if (last && !needVideo && !packingPhotos[orderId]) {
-        haptic("warning");
-        showError(t("packingPhotoFirst"));
-        window.scrollTo(0, 0);
-        return;
-      }
       busy = true;
       el.classList.add("pk-busy");
       try {
         const res = await api(`/packing/orders/${orderId}/parts/${p.id}/mark`, {
-          method: "POST", body: JSON.stringify(last && !needVideo ? { photo: packingPhotos[orderId] } : {}),
+          method: "POST", body: "{}",
         });
         if (res.result === "video_needed") {
           // Bot chatda video so'radi — Mini App yopiladi, xodim o'sha xabarga video yuboradi.
           haptic("warning");
           if (app && app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
           else showError(t("packingVideoSend"));
-          return;
-        }
-        if (res.result === "photo_needed") {
-          haptic("warning");
-          showError(t("packingPhotoFirst"));
-          await rerender();
           return;
         }
         if (res.result !== "ok") {
@@ -2995,7 +2937,6 @@ async function screenPackingOrder(orderId, query, mode) {
         }
         haptic("success");
         if (res.packed) {
-          delete packingPhotos[orderId];
           showError(t("packingDoneAlert"));
           await rerender();
           return;
@@ -3013,7 +2954,7 @@ async function screenPackingOrder(orderId, query, mode) {
         const g = el.closest(".pk-group");
         if (g) g.querySelector("[data-gc]").textContent = groupCount(groups[Number(g.dataset.g)].ps);
         if (o.total - o.done === 1) {
-          await rerender(); // rasm bloki chiqsin
+          await rerender(); // video izohi chiqsin
           return;
         }
         showPackingToast(t("packingMarked", [bigDims(p), p.name].filter(Boolean).join(" · ")), res.scan_id, rerender);

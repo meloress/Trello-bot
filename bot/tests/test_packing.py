@@ -189,15 +189,6 @@ Karta:1/2     List razmeri:2800/2070     Detallar soni:7/14
     assert holds.match_start_list("Malyarka sklad stop", deps) is None
     assert holds.match_start_list("", [SimpleNamespace(trello_start_list=",")]) is None  # bo'sh bo'lak hammaga mos kelmasin
 
-    # Paket rasmi: faqat JPEG, 3 MB gacha, data URL yoki sof base64
-    import base64
-    from miniapp.api.packing import decode_photo
-    jpeg = b"\xff\xd8\xff\xe0" + b"x" * 50
-    assert decode_photo("data:image/jpeg;base64," + base64.b64encode(jpeg).decode()) == jpeg
-    assert decode_photo(base64.b64encode(jpeg).decode()) == jpeg
-    assert decode_photo(base64.b64encode(b"\x89PNG\r\n" + b"x" * 50).decode()) is None
-    assert decode_photo("bu-rasm-emas!!") is None
-    assert decode_photo(base64.b64encode(b"\xff\xd8\xff" + b"x" * (3 * 1024 * 1024)).decode()) is None
     print("test_packing (sof): OK")
 
 
@@ -285,9 +276,6 @@ class FakeBot:
     async def send_message(self, chat_id, text, reply_markup=None, **kw):
         self.sent.append((chat_id, text))
 
-    async def send_photo(self, chat_id, photo, caption=None, **kw):
-        self.sent.append((chat_id, "RASM " + (caption or "")))
-
     async def send_video_note(self, chat_id, video_note, **kw):
         self.sent.append((chat_id, "VIDEOXABAR " + video_note))
 
@@ -295,7 +283,6 @@ class FakeBot:
         self.sent.append((chat_id, "VIDEO " + video + " " + (caption or "")))
 
 
-JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
 
 async def flow_checks():
@@ -393,11 +380,11 @@ async def flow_checks():
     bot.sent.clear()
     for code in ["AA2239_07.006"] * 4:
         assert (await ps.scan(bot, oid, rinat.id, code)).result == "ok"
-    # Qo'lda yopilayotgan zakaz — rasmsiz oxirgi dona qabul qilinmaydi, hech narsa yozilmaydi
+    # Qo'lda yopilayotgan korpus zakazi ham — videosiz oxirgi dona qabul qilinmaydi (2026-12-12), hech narsa yozilmaydi
     blocked = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id)
-    assert blocked.result == "photo_needed" and blocked.progress == {"total": 6, "done": 5}, blocked
+    assert blocked.result == "video_needed" and blocked.progress == {"total": 6, "done": 5}, blocked
     assert (await ps.order_detail(oid))["done"] == 5 and not bot.sent
-    last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, JPEG)
+    last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "V0"))
     assert last.result == "ok" and last.packed_now and last.progress == {"total": 6, "done": 6}, last
     assert last.scan_id is not None
     async with async_session() as s:
@@ -410,10 +397,10 @@ async def flow_checks():
         assert (await s.get(PackingOrder, oid)).packed_at is not None
     assert any(c == 1001 and "Qadoqlandi" in t for c, t in bot.sent), bot.sent
     assert any(c == 1003 and "Bosqich yakunlandi" in t for c, t in bot.sent), bot.sent
-    # Paket rasmi rahbarga (hold bo'lsa ham), izohida qo'lda belgilar soni
-    assert any(c == 1003 and t.startswith("RASM ✅ Qadoqlandi") and "Qo'lda belgilangan: 1 dona" in t
+    # Paket videosi rahbarga (hold bo'lsa ham), izohida qo'lda belgilar soni; ishchiga — faqat matn
+    assert any(c == 1003 and t.startswith("VIDEO V0 ✅ Qadoqlandi") and "Qo'lda belgilangan: 1 dona" in t
                for c, t in bot.sent), bot.sent
-    assert not any(c == 1001 and t.startswith("RASM") for c, t in bot.sent), bot.sent
+    assert not any(c == 1001 and t.startswith("VIDEO") for c, t in bot.sent), bot.sent
 
     # 7) Qadoqlangandan keyin: skaner, ro'yxat, kartaning qaytishi — hech narsa o'zgarmaydi
     assert (await ps.scan(bot, oid, rinat.id, "AA2239_07.006")).result == "packed"
@@ -473,10 +460,9 @@ async def flow_checks():
         assert (await s.get(PackingOrder, fid)).task_id == t3
     assert any("Fasad upakovkaga keldi" in t for _, t in bot.sent), bot.sent
     assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "ok"
-    # Fasadning oxirgi donasi — faqat video (2026-12-12): rasm ham, hech narsa ham o'tmaydi
+    # Fasadning oxirgi donasi ham — faqat video (2026-12-12)
     fpart = fdetail["parts"][0]["id"]
     assert (await ps.mark(bot, fid, fpart, rinat.id)).result == "video_needed"
-    assert (await ps.mark(bot, fid, fpart, rinat.id, JPEG)).result == "video_needed"
     assert (await ps.order_detail(fid))["done"] == 1
     # Mini App so'radi -> bot chatda kutadi; video kelganda zakaz yopiladi, video rahbarga boradi
     from handlers.common import packing_video
@@ -517,7 +503,6 @@ async def flow_checks():
     assert fdone["packed_at"] is not None and fdone["manual_count"] == 2
     assert any(c == 1003 and t == "VIDEOXABAR VN1" for c, t in bot.sent), bot.sent
     assert any(c == 1003 and t.startswith("✅ Qadoqlandi") for c, t in bot.sent), bot.sent
-    assert not any(t.startswith("RASM") for _, t in bot.sent), bot.sent
     # Kutilmayotgan odamning videosi — boshqa routerlarga o'tadi (Vazifa uni olishi mumkin)
     try:
         await packing_video.on_private_message(msg(video=SimpleNamespace(file_id="V2")), bot)

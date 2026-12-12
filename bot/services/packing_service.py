@@ -354,7 +354,7 @@ class SaveResult:
 
 @dataclass
 class ScanResult:
-    # ok | unknown_code | other_order | not_in_list | all_scanned | packed | not_found | photo_needed | video_needed
+    # ok | unknown_code | other_order | not_in_list | all_scanned | packed | not_found | video_needed
     result: str
     part: dict | None = None
     order: str | None = None
@@ -485,7 +485,7 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
 
 
 async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: bool,
-                    part_id: int | None = None, label=None, photo: bytes | None = None,
+                    part_id: int | None = None, label=None,
                     video: tuple[str, str] | None = None) -> ScanResult:
     async with async_session() as session:
         order = await _lock_order(session, order_id=order_id)
@@ -516,10 +516,9 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
         await session.flush()
         progress = await _progress(session, order.id)
         packed_now = progress["done"] >= progress["total"]
-        # Qo'lda yopilayotgan zakaz: oxirgi dona faqat isbot bilan (rahbarga boradi) — korpusda paket
-        # rasmi, fasadda faqat video/videoxabar (2026-12-12, foydalanuvchi: "boshqa hech narsani qabul qilmasin").
-        missing = ("video_needed" if video is None else None) if order.kind == "fasad" else (
-            "photo_needed" if photo is None else None)
+        # Qo'lda yopilayotgan zakaz: oxirgi dona faqat paket videosi/videoxabari bilan (rahbarga boradi) —
+        # fasad ham, korpus ham (2026-12-12, foydalanuvchi: "boshqa hech narsani qabul qilmasin").
+        missing = "video_needed" if video is None else None
         if packed_now and manual and missing:
             before = _part_dict(part) | {"scanned": part.scanned - 1}
             await session.rollback()
@@ -530,7 +529,7 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
         result = ScanResult("ok", part=_part_dict(part), progress=progress, packed_now=packed_now, scan_id=row.id)
         await session.commit()
     if packed_now:
-        await _finish(bot, order_id, photo=None if video else photo, video=video)
+        await _finish(bot, order_id, video=video)
     return result
 
 
@@ -541,17 +540,16 @@ async def scan(bot, order_id: int, employee_id: int, code: str) -> ScanResult:
     return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code=code, manual=False, label=label)
 
 
-async def mark(bot, order_id: int, part_id: int, employee_id: int, photo: bytes | None = None,
+async def mark(bot, order_id: int, part_id: int, employee_id: int,
                video: tuple[str, str] | None = None) -> ScanResult:
     """Qo'lda belgilash (Mini App'da "Qo'lda" rejimi yoki kodsiz detal) — `manual` bilan
     alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi. Zakazni
-    yopadigan oxirgi dona: korpusda `photo`siz ("photo_needed"), fasadda `video`siz
-    ("video_needed") qabul qilinmaydi. `video` = ("video_note" | "video", Telegram file_id)."""
+    yopadigan oxirgi dona `video`siz ("video_needed") qabul qilinmaydi. `video` = ("video_note" | "video", Telegram file_id)."""
     return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True,
-                           part_id=part_id, photo=photo, video=video)
+                           part_id=part_id, video=video)
 
 
-# Fasad: oxirgi dona videosi Telegram CHATIDA keladi (Mini App videoxabar yozolmaydi). Mini App'da
+# Oxirgi dona videosi Telegram CHATIDA keladi (Mini App videoxabar yozolmaydi). Mini App'da
 # oxirgi dona bosilganda ("video_needed") bot shu xodimdan video kutadi: xodim -> (zakaz, detal, vaqt).
 # ponytail: jarayon xotirasida — deploy bo'lsa yo'qoladi, xodim oxirgi donani qayta bosadi (bot shuni aytadi).
 VIDEO_WAIT = timedelta(hours=1)
@@ -575,7 +573,7 @@ def drop_video_wait(employee_id: int) -> None:
 
 
 async def request_video(bot, employee, order_id: int, part_id: int) -> None:
-    """Oxirgi fasad donasi bosildi — videoni kutamiz va xodimga chatda aytamiz."""
+    """Oxirgi dona bosildi — videoni kutamiz va xodimga chatda aytamiz."""
     _video_wait[employee.id] = (order_id, part_id, _now())
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
@@ -606,7 +604,7 @@ async def undo_scan(scan_id: int, employee) -> str:
     return "ok"
 
 
-async def _finish(bot, order_id: int, photo: bytes | None = None, video: tuple[str, str] | None = None) -> None:
+async def _finish(bot, order_id: int, video: tuple[str, str] | None = None) -> None:
     """Zakaz qadoqlandi: hold ijrochilari skaner qilganlarga almashtiriladi va hold
     eski dvigatel bilan yopiladi (kechiksa ball). Hold yo'q bo'lsa — faqat xabar."""
     async with async_session() as session:
@@ -630,7 +628,7 @@ async def _finish(bot, order_id: int, photo: bytes | None = None, video: tuple[s
     if open_task:
         await holds.close_label_holds(bot, card_id, at=packed_at, department_id=department_id)
     await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task,
-                                                   photo=photo, video=video)
+                                                   video=video)
 
 
 async def list_orders(state: str = "open", kind: str | None = None) -> list[dict]:
