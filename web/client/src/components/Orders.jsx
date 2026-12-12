@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Clock, PauseCircle, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
-import { Card, Status, cx } from './ui';
+import { Card, Status, cx, useCountUp } from './ui';
 
 /* Zakazlar — botning ertalabki tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
@@ -18,12 +18,13 @@ const days = (n) => `${n} kun`;
 /** Hozirgi holat: ishlab chiqarishdagi zakazlar va ularning taqsimoti. */
 export function OrdersHero({ o, onPick }) {
   const total = o.open || 0;
+  const shownTotal = useCountUp(total);
   return (
-    <section className="grid overflow-hidden rounded-card border border-line bg-panel lg:grid-cols-[1.35fr_1fr]">
+    <section className="grid overflow-hidden rounded-card border border-line bg-panel shadow-card lg:grid-cols-[1.35fr_1fr]">
       <div className="p-5 sm:p-6">
         <p className="text-[14px] font-medium text-soft">Ishlab chiqarishda</p>
         <p className="mt-1 flex items-baseline gap-2">
-          <span className="num font-display text-[52px] font-semibold leading-none tracking-tight text-ink">{total}</span>
+          <span className="num ui-grad font-display text-[52px] font-semibold leading-none tracking-tight">{shownTotal}</span>
           <span className="text-[18px] font-medium text-ink">ta zakaz</span>
         </p>
         <p className="mt-2 text-[13px] text-soft">
@@ -31,7 +32,7 @@ export function OrdersHero({ o, onPick }) {
           {o.no_deadline ? ` · ${o.no_deadline} tasida topshirish sanasi yozilmagan` : ''}
         </p>
         {/* ulush chizig'i: har holat o'z rangida, 2px oraliq bilan; rang yolg'iz emas — pastda nom + son */}
-        <div className="mt-5 flex h-3 w-full gap-[2px] overflow-hidden rounded-full bg-sunken" role="img"
+        <div className="ui-reveal mt-5 flex h-3 w-full gap-[2px] overflow-hidden rounded-full bg-sunken" role="img"
           aria-label={STATES.map((s) => `${s.label}: ${o.states[s.key]}`).join(', ')}>
           {STATES.filter((s) => o.states[s.key]).map((s) => (
             <div key={s.key} style={{ width: `${(o.states[s.key] / total) * 100}%`, background: s.color }} title={`${s.label}: ${o.states[s.key]}`} />

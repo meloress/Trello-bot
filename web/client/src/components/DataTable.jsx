@@ -98,7 +98,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                   key={r.id ?? i}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   className={cx(
-                    'border-b border-line last:border-0',
+                    'ui-row border-b border-line transition-colors last:border-0',
                     onRowClick && 'cursor-pointer hover:bg-sunken/70',
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}

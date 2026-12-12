@@ -80,7 +80,7 @@ export function BallChart({ data, height = 240 }) {
             }
           />
           {SOURCES.map((s) => (
-            <Bar key={s.key} dataKey={s.key} stackId="b" fill={s.color} stroke="rgb(var(--panel))" strokeWidth={1} maxBarSize={28} />
+            <Bar key={s.key} dataKey={s.key} stackId="b" fill={s.color} stroke="rgb(var(--panel))" strokeWidth={1} maxBarSize={28} animationDuration={650} animationEasing="ease-out" />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -116,7 +116,7 @@ export function StagesChart({ data, height = 240 }) {
             }
           />
           {STAGE_SERIES.map((s) => (
-            <Bar key={s.key} dataKey={s.key} stackId="s" fill={s.color} stroke="rgb(var(--panel))" strokeWidth={1} maxBarSize={28} />
+            <Bar key={s.key} dataKey={s.key} stackId="s" fill={s.color} stroke="rgb(var(--panel))" strokeWidth={1} maxBarSize={28} animationDuration={650} animationEasing="ease-out" />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -146,7 +146,7 @@ export function PctLine({ data, height = 220, color = 'var(--s-checklist)', labe
             ) : null
           }
         />
-        <Line type="linear" dataKey="pct" stroke={color} strokeWidth={2} dot={{ r: 3, strokeWidth: 0, fill: color }} activeDot={{ r: 5, stroke: 'rgb(var(--panel))', strokeWidth: 2 }} connectNulls />
+        <Line type="linear" dataKey="pct" stroke={color} strokeWidth={2} dot={{ r: 3, strokeWidth: 0, fill: color }} activeDot={{ r: 5, stroke: 'rgb(var(--panel))', strokeWidth: 2 }} connectNulls animationDuration={700} animationEasing="ease-out" />
       </LineChart>
     </ResponsiveContainer>
   );

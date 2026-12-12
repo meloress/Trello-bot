@@ -125,6 +125,21 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 .ui-fade { animation: ui-fade 220ms ease-out both; }
 @keyframes ui-fade { from { opacity: 0; } }
 
+/* Oynalar (barcha <dialog>): prujina bilan ochiladi, orqa fon xiralashadi */
+dialog[open] { animation: ui-dialog 300ms var(--ease-spring) both; }
+dialog[open]::backdrop { animation: ui-fade 240ms ease-out both; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+@keyframes ui-dialog { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+/* Jadval qatorlari: birinchi 15 tasi ketma-ket */
+.ui-row { animation: ui-rise 300ms var(--ease-out) both; }
+.ui-row:nth-child(2) { animation-delay: 25ms; } .ui-row:nth-child(3) { animation-delay: 50ms; } .ui-row:nth-child(4) { animation-delay: 75ms; } 
+.ui-row:nth-child(5) { animation-delay: 100ms; } .ui-row:nth-child(6) { animation-delay: 125ms; } .ui-row:nth-child(7) { animation-delay: 150ms; } .ui-row:nth-child(8) { animation-delay: 175ms; } 
+.ui-row:nth-child(9) { animation-delay: 200ms; } .ui-row:nth-child(10) { animation-delay: 225ms; } .ui-row:nth-child(11) { animation-delay: 250ms; } .ui-row:nth-child(12) { animation-delay: 275ms; } 
+.ui-row:nth-child(13) { animation-delay: 300ms; } .ui-row:nth-child(14) { animation-delay: 325ms; } .ui-row:nth-child(15) { animation-delay: 350ms; } 
+.ui-row:nth-child(n+16) { animation-delay: 375ms; }
+/* Ulush chizig'i chapdan ochilib chiqadi */
+.ui-reveal { animation: ui-reveal 700ms var(--ease-out) both; }
+@keyframes ui-reveal { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+
 /* ---------- Kirish sahifasi (pages/Login.jsx): o'ng tomon ---------- */
 :root { --mel: 199 9 9; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme='light'])) { --mel: 255 92 82; } }
