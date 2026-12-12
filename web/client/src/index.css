@@ -63,90 +63,135 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 /* Shrift kech yuklansa recharts yorliq enini eski shrift bilan o'lchaydi — chetdan chiqqan harf kesilmasin */
 .recharts-surface { overflow: visible; }
 
-/* ---------- Kirish sahifasi (pages/Login.jsx) ---------- */
+/* ---------- Kirish sahifasi (pages/Login.jsx): o'ng tomon ---------- */
 :root { --mel: 199 9 9; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme='light'])) { --mel: 255 92 82; } }
 :root[data-theme='dark'] { --mel: 255 92 82; }
+@property --lg-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
-.lg-brand {
-  background:
-    radial-gradient(120% 80% at 30% 20%, rgb(255 255 255 / 0.10), transparent 60%),
-    radial-gradient(90% 70% at 80% 100%, rgb(0 0 0 / 0.22), transparent 70%),
-    #c70909;
+/* Fon: Melores belgisidagi oltiburchaklar to'ri sekin suzadi, ikki yorug'lik dog'i aylanadi */
+.lg-mesh {
+  position: absolute; inset: -60px; background: rgb(var(--mel) / 0.16);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E") 0 0 / 56px 100px repeat,
+    radial-gradient(60% 55% at 50% 50%, #000 0%, transparent 75%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+  animation: lg-drift 48s linear infinite;
 }
-/* Belgi: kirishda yig'iladi, har harfda bir pog'ona buriladi (orqaga sakrab to'xtaydi) */
-.lg-dial { width: 96px; height: 110px; position: relative; z-index: 40; animation: lg-in 900ms cubic-bezier(.2, .8, .2, 1) both; }
-@media (min-width: 1024px) { .lg-dial { width: 170px; height: 196px; } }
-.lg-mark {
-  width: 100%; height: 100%; object-fit: contain; user-select: none;
-  transform: rotate(var(--turn, 0deg));
-  transition: transform 520ms cubic-bezier(.34, 1.56, .64, 1);
-  filter: drop-shadow(0 10px 24px rgb(80 0 0 / 0.35));
-}
-.lg-busy { animation: lg-spin 900ms cubic-bezier(.6, 0, .4, 1) infinite; }
-.lg-shake { animation: lg-shake 480ms cubic-bezier(.36, .07, .19, .97) both; }
-.lg-opening .lg-dial { animation: lg-spin 700ms cubic-bezier(.5, 0, .2, 1) 1 both; }
-.lg-wordmark { position: relative; z-index: 40; user-select: none; animation: lg-rise 800ms 180ms cubic-bezier(.2, .8, .2, 1) both; }
-.lg-tagline { position: relative; z-index: 40; animation: lg-rise 800ms 320ms cubic-bezier(.2, .8, .2, 1) both; }
-.lg-form { animation: lg-rise 700ms 120ms cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes lg-in { from { opacity: 0; transform: scale(.6) rotate(-120deg); } to { opacity: 1; transform: none; } }
-@keyframes lg-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes lg-spin { to { transform: rotate(360deg); } }
-@keyframes lg-shake {
-  10%, 90% { transform: translateX(-2px) rotate(-2deg); } 20%, 80% { transform: translateX(4px) rotate(3deg); }
-  30%, 50%, 70% { transform: translateX(-8px) rotate(-6deg); } 40%, 60% { transform: translateX(8px) rotate(6deg); }
-}
+@keyframes lg-drift { to { -webkit-mask-position: 56px 100px, 0 0; mask-position: 56px 100px, 0 0; } }
+.lg-blob { position: absolute; width: 420px; height: 420px; border-radius: 50%; filter: blur(70px); pointer-events: none; }
+.lg-blob-a { background: rgb(var(--mel) / 0.20); top: 8%; left: 12%; animation: lg-float-a 19s ease-in-out infinite alternate; }
+.lg-blob-b { background: rgb(var(--brand) / 0.16); bottom: 4%; right: 6%; animation: lg-float-b 23s ease-in-out infinite alternate; }
+@keyframes lg-float-a { to { transform: translate(90px, 120px) scale(1.15); } }
+@keyframes lg-float-b { to { transform: translate(-110px, -90px) scale(.9); } }
 
-/* Maydon: suzuvchi yorliq + fokusda chiziladigan qizil chiziq */
-.lg-field { border-bottom: 1px solid rgb(var(--line)); }
+/* Shisha karta: sichqoncha ortidan yumshoq yorug'lik */
+.lg-card {
+  position: relative; overflow: hidden; border-radius: 24px; padding: 32px 26px 24px;
+  background: rgb(var(--panel) / 0.78); border: 1px solid rgb(var(--line) / 0.9);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 40px 80px -40px rgb(0 0 0 / 0.45), 0 12px 30px -18px rgb(var(--mel) / 0.25);
+  animation: lg-card-in 800ms cubic-bezier(.2, .8, .2, 1) both;
+}
+@media (min-width: 640px) { .lg-card { padding: 36px 34px 26px; } }
+.lg-card::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 400ms;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(var(--mel) / 0.10), transparent 70%);
+}
+.lg-card:hover::before { opacity: 1; }
+.lg-card > * { position: relative; }
+.lg-card-ok { animation: lg-card-out 750ms 250ms cubic-bezier(.6, 0, .4, 1) both; }
+@keyframes lg-card-in { from { opacity: 0; transform: translateY(24px) scale(.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes lg-card-out { to { opacity: 0; transform: translateY(-14px) scale(.98); filter: blur(4px); } }
+
+/* Avatar: bosh harf + parol yozilgan sari to'ladigan halqa */
+.lg-avatar { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
+.lg-avatar::after { content: ''; position: absolute; inset: 10px; border-radius: 50%; box-shadow: 0 0 0 0 rgb(var(--mel) / 0.35); animation: lg-breathe 3.2s ease-in-out infinite; }
+.lg-ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+.lg-ring-track { fill: none; stroke: rgb(var(--line)); stroke-width: 3.5; }
+.lg-ring-fill { fill: none; stroke: rgb(var(--mel)); stroke-width: 3.5; stroke-linecap: round; transition: stroke-dashoffset 480ms cubic-bezier(.34, 1.4, .64, 1), stroke 300ms; }
+.lg-av-face {
+  position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center;
+  font-family: 'Unbounded', sans-serif; font-size: 25px; font-weight: 600; color: #fff;
+  background: linear-gradient(140deg, rgb(var(--mel)), #8e0606); box-shadow: 0 10px 22px -10px rgb(var(--mel) / 0.8);
+  animation: lg-pop 420ms cubic-bezier(.34, 1.7, .64, 1) both; transition: background 300ms;
+}
+.lg-av-busy .lg-ring { animation: lg-spin-ring 900ms linear infinite; }
+.lg-av-bad .lg-ring-fill { stroke: rgb(var(--bad)); }
+.lg-av-ok .lg-ring-fill { stroke: rgb(var(--good)); }
+.lg-av-ok .lg-av-face { background: linear-gradient(140deg, rgb(var(--good)), #067a22); box-shadow: 0 10px 22px -10px rgb(var(--good) / 0.8); }
+.lg-av-ok::after { animation: lg-burst 700ms ease-out both; }
+@keyframes lg-spin-ring { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@keyframes lg-breathe { 50% { box-shadow: 0 0 0 9px rgb(var(--mel) / 0); } 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--mel) / 0.22); } }
+@keyframes lg-burst { from { box-shadow: 0 0 0 0 rgb(var(--good) / 0.5); } to { box-shadow: 0 0 0 26px rgb(var(--good) / 0); } }
+
+/* Maydon: fokusda aylanuvchi rangli hoshiya + yorug'lik, belgisi qizaradi va sakraydi */
+.lg-box {
+  display: flex; align-items: center; gap: 4px; padding: 0 4px 0 14px; border-radius: 14px; border: 1.5px solid transparent;
+  background: linear-gradient(rgb(var(--panel)), rgb(var(--panel))) padding-box, linear-gradient(rgb(var(--line)), rgb(var(--line))) border-box;
+  transition: box-shadow 300ms, transform 300ms;
+}
+.lg-box:hover { box-shadow: 0 6px 18px -12px rgb(0 0 0 / 0.35); }
+.lg-box:focus-within {
+  background: linear-gradient(rgb(var(--panel)), rgb(var(--panel))) padding-box,
+    conic-gradient(from var(--lg-ang), rgb(var(--mel)), #ff9a6b, rgb(var(--mel) / 0.25), rgb(var(--brand)), rgb(var(--mel))) border-box;
+  box-shadow: 0 0 0 4px rgb(var(--mel) / 0.12), 0 10px 26px -16px rgb(var(--mel) / 0.6);
+  animation: lg-ang 3.5s linear infinite;
+}
+@keyframes lg-ang { to { --lg-ang: 360deg; } }
+.lg-box-bad, .lg-box-bad:focus-within {
+  background: linear-gradient(rgb(var(--panel)), rgb(var(--panel))) padding-box, linear-gradient(rgb(var(--bad)), rgb(var(--bad))) border-box;
+  box-shadow: 0 0 0 4px rgb(var(--bad) / 0.12); animation: none;
+}
+.lg-ico { flex: none; display: grid; place-items: center; width: 26px; color: rgb(var(--faint)); transition: color 250ms; }
+.lg-box:focus-within .lg-ico { color: rgb(var(--mel)); animation: lg-hop 480ms cubic-bezier(.34, 1.8, .64, 1); }
+.lg-box-bad .lg-ico { color: rgb(var(--bad)); }
+@keyframes lg-hop { 40% { transform: translateY(-4px) scale(1.15) rotate(-8deg); } }
+
 .lg-label {
-  position: absolute; left: 0; top: 22px; pointer-events: none; transform-origin: left top;
-  font-size: 16px; color: rgb(var(--faint));
-  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), color 200ms;
+  position: absolute; left: 6px; top: 16px; pointer-events: none; transform-origin: left top;
+  font-size: 15.5px; color: rgb(var(--faint)); transition: transform 280ms cubic-bezier(.2, .8, .2, 1), color 200ms;
 }
-.lg-input:focus ~ .lg-label, .lg-input:not(:placeholder-shown) ~ .lg-label { transform: translateY(-17px) scale(.8); color: rgb(var(--soft)); }
+.lg-input { padding-left: 6px; padding-right: 6px; }
+.lg-input:focus ~ .lg-label, .lg-input:not(:placeholder-shown) ~ .lg-label { transform: translateY(-9px) scale(.78); color: rgb(var(--soft)); }
 .lg-input:focus ~ .lg-label { color: rgb(var(--mel)); }
-.lg-line {
-  position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: rgb(var(--mel));
-  transform: scaleX(0); transform-origin: left; transition: transform 420ms cubic-bezier(.2, .8, .2, 1);
-}
-.lg-input:focus ~ .lg-line { transform: scaleX(1); }
-.lg-invalid .lg-line { transform: scaleX(1); background: rgb(var(--bad)); }
-.lg-invalid .lg-label { color: rgb(var(--bad)) !important; }
-.lg-input:focus-visible { outline: none; } /* fokusni qizil chiziq va yorliq rangi ko'rsatadi */
+.lg-box-bad .lg-label { color: rgb(var(--bad)) !important; }
+.lg-input:focus-visible { outline: none; } /* fokusni hoshiya va yorliq rangi ko'rsatadi */
 .lg-input::-ms-reveal, .lg-input::-ms-clear { display: none; } /* Edge'ning o'z ko'z tugmasi — bizniki bor */
 .lg-input:-webkit-autofill { -webkit-text-fill-color: rgb(var(--ink)); transition: background-color 9999s; }
 
-/* Yashirin parol: harflar o'rniga belgi shaklidagi oltiburchaklar */
+/* Yashirin parol: harflar o'rniga oltiburchaklar sakrab chiqadi */
 .lg-hidden-text, .lg-hidden-text:-webkit-autofill { color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; }
-.lg-hexes { position: absolute; left: 0; right: 44px; bottom: 15px; height: 14px; display: flex; align-items: center; gap: 6px; overflow: hidden; pointer-events: none; }
+.lg-hexes { position: absolute; left: 6px; right: 0; bottom: 11px; height: 16px; display: flex; align-items: center; gap: 6px; overflow: hidden; pointer-events: none; }
 .lg-hex {
-  flex: none; width: 12px; height: 13px; background: rgb(var(--ink));
+  flex: none; width: 11px; height: 12.5px; background: rgb(var(--ink));
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-  animation: lg-pop 360ms cubic-bezier(.34, 1.8, .64, 1) both;
+  animation: lg-pop 380ms cubic-bezier(.34, 1.8, .64, 1) both;
 }
 .lg-hex-last { background: rgb(var(--mel)); }
 .lg-caret { flex: none; width: 2px; height: 18px; border-radius: 1px; background: rgb(var(--mel)); animation: lg-blink 1s steps(1) infinite; }
 @keyframes lg-pop { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes lg-blink { 50% { opacity: 0; } }
-.lg-eye { display: inline-flex; animation: lg-pop 300ms cubic-bezier(.34, 1.6, .64, 1) both; }
+.lg-pop-in { animation: lg-rise 320ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes lg-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.lg-shake { animation: lg-shake 480ms cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes lg-shake {
+  10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-8px); } 40%, 60% { transform: translateX(8px); }
+}
 
-/* Tugma: brend qizili, ustidan yaltiroq o'tadi; tekshirayotganda chiziqlar yuguradi */
-.lg-submit { background: #c70909; box-shadow: 0 10px 24px -12px rgb(199 9 9 / 0.7); transition: transform 160ms, box-shadow 200ms, opacity 200ms; }
+/* Tugma: qizil gradient, ustidan yaltiroq; tekshirayotganda chiziqlar yuguradi, kirganda yashil */
+.lg-submit {
+  background: linear-gradient(135deg, #d81414, #a60606); box-shadow: 0 14px 28px -14px rgb(199 9 9 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  transition: transform 160ms, box-shadow 220ms, opacity 200ms, background 300ms;
+}
 .lg-submit::before {
   content: ''; position: absolute; inset: 0; transform: translateX(-120%);
-  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%);
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.3) 50%, transparent 70%);
 }
-.lg-submit:not(:disabled):hover::before { transition: transform 700ms ease; transform: translateX(120%); }
-.lg-submit:not(:disabled):hover { box-shadow: 0 14px 30px -12px rgb(199 9 9 / 0.85); }
+.lg-submit:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 18px 32px -14px rgb(199 9 9 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.lg-submit:not(:disabled):hover::before { transition: transform 750ms ease; transform: translateX(120%); }
 .lg-submit:not(:disabled):active { transform: scale(.985); }
 .lg-submit:disabled { opacity: .45; box-shadow: none; }
-.lg-submit-busy:disabled { opacity: 1; background: repeating-linear-gradient(-45deg, #c70909 0 14px, #b00707 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
+.lg-submit-busy:disabled { opacity: 1; background: repeating-linear-gradient(-45deg, #c70909 0 14px, #ab0707 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
+.lg-submit-ok:disabled { opacity: 1; background: linear-gradient(135deg, #12a33a, #067a22); }
 @keyframes lg-stripes { to { background-position: 40px 0; } }
-.lg-reveal { animation: lg-rise 300ms cubic-bezier(.2, .8, .2, 1) both; }
-
-/* Kirdi: qizil maydon ekranni yopadi (katta ekranda chapdan o'ngga, telefonda tepadan pastga) */
-.lg-door { position: fixed; inset: 0; z-index: 30; background: #c70909; animation: lg-door-down 700ms cubic-bezier(.7, 0, .2, 1) both; }
-@media (min-width: 1024px) { .lg-door { animation-name: lg-door-right; } }
-@keyframes lg-door-right { from { clip-path: inset(0 50% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes lg-door-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
