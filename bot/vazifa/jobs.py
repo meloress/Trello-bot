@@ -422,6 +422,13 @@ async def ask_ratings(bot: Bot) -> int:
             async with async_session() as session:
                 await session.execute(update(VazifaRating).where(VazifaRating.id == rid).values(asked_at=service.utcnow()))
                 await session.commit()
+        try:  # upakovka bahosi (Trello bot, 2026-12-12): qadoqlangan fasad/korpus bo'lsa — alohida xabar
+            from handlers.common import packing_rating
+            await packing_rating.ask(bot, order, by_id[bid].telegram_id)
+        except ImportError:
+            pass  # alohida Vazifa bot (birlashmagan) — upakovka yo'q
+        except Exception:
+            logger.exception("upakovka bahosi so'ralmadi (zakaz %s)", order)
     if new:
         logger.info("brigadir bahosi: %s ta yangi, %s ta yuborildi", len(new), sent)
     return sent

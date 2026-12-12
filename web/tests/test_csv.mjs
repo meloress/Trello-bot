@@ -137,6 +137,10 @@ assert.strictEqual(P('', 'yangi-parol', 'yangi-parol').ready, false); // hozirgi
 assert.deepStrictEqual(L('ball.add', { score: 2, reason: "shanba ishladi" }), ['+2 ball', "Sabab: «shanba ishladi»"]);
 assert.deepStrictEqual(L('packing.assign', { before: [], after: ['Ali', 'Vali'] }), ['Kimga: Ali, Vali']);
 assert.deepStrictEqual(L('packing.assign', { before: ['Ali'], after: [] }), ["Bo'limning hammasiga qaytarildi", 'Avval: Ali']);
+assert.deepStrictEqual(L('packing.rate', { before: 'norm', after: 'bad', amount: -500 }), ['Baho: Norma → Sifatsiz', "−500 so'm"]);
+assert.deepStrictEqual(L('packing.settings', { changes: { base_price: [1500, 1800], checklist: [['a'], ['a', 'b']] } }),
+  ['Narx: 1500 → 1800', 'Sifat nazorati: 1 → 2 qator']);
+assert.ok(L('packing.packers', { before: [], after: ['Ali'] }).join(' ').includes('Ali'));
 assert.deepStrictEqual(L('ball.edit', { before: -3, after: -1.5, reason: 'zavod', was: 'Zakaz 2600' }),
   ['Ball: −3 → −1,5', 'Sabab: «zavod»', 'Avvalgi yozuv: Zakaz 2600']);
 assert.strictEqual(L('ball.edit', { before: -3, after: 0, reason: 'xato' })[0], "−3 ball o'chirildi");

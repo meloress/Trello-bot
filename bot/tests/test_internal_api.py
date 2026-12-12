@@ -90,6 +90,14 @@ async def _run() -> None:
         return ("packed", []) if order_id == 9 else ("ok", ids)
 
     internal.packing_service.assign = fake_assign
+
+    async def fake_rate(order_id, rating, rated_by, *, replace=False):
+        calls.append(("rate", order_id, rating, rated_by, replace))
+        if rating not in ("bonus", "norm", "bad"):
+            return "bad_rating", 0
+        return ("not_found", 0) if order_id == 9 else ("ok", 500)
+
+    internal.packing_service.rate = fake_rate
     internal.settings.web_session_secret = SECRET
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
@@ -173,6 +181,15 @@ async def _run() -> None:
             assert await status("POST", "/packing/orders/3/assignees", good, {"employee_ids": []}) == 200  # hammaga qaytadi
             assert await status("POST", "/packing/orders/9/assignees", good, {"employee_ids": [5]}) == 409
             assert calls == [("assign", 3, [5, 6]), ("assign", 3, []), ("assign", 9, [5])]
+            calls.clear()
+
+            # Brigadir bahosini admin tuzatadi (2026-12-12) — har doim replace=True
+            assert await status("POST", "/packing/orders/3/rating", {}, {"rating": "bad"}) == 403  # kalitsiz
+            assert await status("POST", "/packing/orders/3/rating", good, {"rating": "bad", "rated_by": "x"}) == 400
+            assert await status("POST", "/packing/orders/3/rating", good, {"rating": "zo'r"}) == 400
+            assert await status("POST", "/packing/orders/3/rating", good, {"rating": "bad", "rated_by": 4}) == 200
+            assert await status("POST", "/packing/orders/9/rating", good, {"rating": "norm"}) == 404
+            assert calls == [("rate", 3, "zo'r", None, True), ("rate", 3, "bad", 4, True), ("rate", 9, "norm", None, True)]
             calls.clear()
 
             internal.settings.web_session_secret = ""

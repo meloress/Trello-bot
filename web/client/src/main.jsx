@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
+  Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
@@ -31,7 +31,9 @@ const GROUPS = [
       { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview, scoped: true },
       { id: 'orders', label: 'Zakaz bosqichlari', icon: Workflow, page: Orders, scoped: true, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
       { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments, scoped: true },
-      { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing, scoped: true, badge: ['packing', 'ta zakaz upakovkada kechikmoqda'] },
+      // TZ §1: ikki alohida bo'lim; ikkalasi bitta 'packing' huquqi bilan ochiladi (allowed: n.right || n.id)
+      { id: 'packing', label: 'Fasad upakovka', icon: PackageCheck, page: Packing, props: { kind: 'fasad' }, scoped: true, badge: ['packing_fasad', 'ta fasad zakaz upakovkada kechikmoqda'] },
+      { id: 'packing-korpus', right: 'packing', label: 'Korpus upakovka', icon: Package, page: Packing, props: { kind: 'korpus' }, scoped: true, badge: ['packing_korpus', 'ta korpus zakaz upakovkada kechikmoqda'] },
       { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, scoped: true, badge: ['claims', "ta da'vo qaror kutmoqda"] },
     ],
   },
@@ -336,7 +338,7 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        {Page ? <Page key={`${pageId}/${param}/${tick}`} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
+        {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
           : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
       </main>
     </div>

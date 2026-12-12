@@ -68,6 +68,8 @@ async def get_me(request: web.Request) -> web.Response:
             brigade = await BrigadeRepository(session).get_by_id(employee.brigade_id)
             brigade_name = brigade.name if brigade else None
 
+    packing_kinds = sorted(await packing_service.packer_kinds(employee.id, department)
+                           | await packing_service.assigned_kinds(employee.id))
     return web.json_response(
         {
             "id": employee.id,
@@ -80,10 +82,10 @@ async def get_me(request: web.Request) -> web.Response:
             "language": employee.language,
             # Raspilchi: Ball bo'limi yo'q (ball faqat rahbar/nazoratchida).
             "hide_score": bool(department and department.silent_penalty),
-            # Korpus upakovka bo'limi xodimi — Mini App'da «Upakovka» tabi (miniapp/api/packing.py).
-            # Web paneldan zakaz topshirilgan bo'lsa — bo'limdan tashqaridagi xodimga ham (2026-12-12).
-            "packing": bool(department and department.trello_start_list)
-                       or await packing_service.has_assigned(employee.id),
+            # Upakovkachi — Mini App'da «Fasad upakovka» / «Korpus upakovka» tabi (miniapp/api/packing.py):
+            # bo'limi, admin panelda biriktirilgani yoki web paneldan topshirilgan ochiq zakazi (2026-12-12).
+            "packing_kinds": packing_kinds,
+            "packing": bool(packing_kinds),
             # O'chirilgan modul (`MEBEL_ENABLED`) shu yerda chiqariladi, resolver
             # ichida emas — u muzlatilgan qoidani saqlaydi, qayta yoqish = bayroq.
             "available_modules": [

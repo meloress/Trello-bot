@@ -220,6 +220,22 @@ async def assign_packing(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "added": added})
 
 
+async def rate_packing(request: web.Request) -> web.Response:
+    """Brigadir bahosini admin tuzatadi (web panel, 2026-12-12): {"rating": bonus|norm|bad, "rated_by": id|null}.
+    Pul — tuzatilgan oyga (`packing_service.rate(replace=True)`)."""
+    body = await request.json()
+    rated_by = body.get("rated_by")
+    if rated_by is not None and (not isinstance(rated_by, int) or isinstance(rated_by, bool)):
+        return err("rated_by — xodim id")
+    result, amount = await packing_service.rate(int(request.match_info["order_id"]), str(body.get("rating") or ""),
+                                                rated_by, replace=True)
+    if result == "bad_rating":
+        return err("rating — bonus, norm yoki bad")
+    if result == "not_found":
+        return err("Qadoqlangan zakaz topilmadi", 404)
+    return web.json_response({"ok": True, "amount": amount})
+
+
 def create_internal_app() -> web.Application:
     app = web.Application(middlewares=[internal_auth_middleware])
     app.router.add_get("/employees/{employee_id:\\d+}", admin.employee_detail)
@@ -236,4 +252,5 @@ def create_internal_app() -> web.Application:
     app.router.add_post("/penalty-rules/{rule_id:\\d+}", admin.update_penalty_rule)  # ochiq yuqori qator himoyasi o'zida
     app.router.add_delete("/penalty-rules/{rule_id:\\d+}", admin.delete_penalty_rule)
     app.router.add_post("/packing/orders/{order_id:\\d+}/assignees", assign_packing)
+    app.router.add_post("/packing/orders/{order_id:\\d+}/rating", rate_packing)
     return app

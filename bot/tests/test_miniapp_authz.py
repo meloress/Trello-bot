@@ -309,7 +309,7 @@ async def test_packing_gate():
     from miniapp.server import create_app
 
     ps = packing.packing_service
-    original = packing.packing_department, ps.order_access, ps.has_assigned
+    original = packing.packing_department, ps.order_access, ps.has_assigned, ps.packer_kinds
     departments = {82: SimpleNamespace(name="Korpus upakovka", trello_start_list="raspilda tayyor"),
                    83: SimpleNamespace(name="Fasad seh", trello_start_list="malyarka")}
 
@@ -326,24 +326,38 @@ async def test_packing_gate():
     async def fake_assigned(employee_id, open_only=True):
         return now["tg"] == 906
 
+    async def fake_kinds(employee_id, department):  # 907 — bo'limsiz, admin panelda korpus upakovkachisi qilingan
+        if now["tg"] == 907:
+            return {"korpus"}
+        return {ps.department_kind(department)} if department is not None else set()
+
     packing.packing_department, ps.order_access, ps.has_assigned = fake_department, fake_access, fake_assigned
+    ps.packer_kinds = fake_kinds
     try:
         for employee, checks in [
             (_emp(Role.WORKER, department_id=3, telegram_id=901), [("GET", "/packing/orders", 403)]),
             (_emp(Role.OBSERVER, None, telegram_id=902), [("POST", "/packing/orders/1/scan", 403),
+                                                          ("POST", "/packing/orders/1/finish", 403),
+                                                          ("POST", "/packing/orders/1/mode", 403),
+                                                          ("GET", "/packing/report?month=bad", 400),
                                                           ("DELETE", "/packing/scans/1", 403),
                                                           ("GET", "/packing/orders?state=bad", 400),
                                                           ("GET", "/packing/orders?kind=bad", 400)]),
             (_emp(Role.WORKER, department_id=82, telegram_id=903), [("GET", "/packing/orders?state=bad", 400),
                                                                     ("POST", "/packing/orders/x/scan", 400),
                                                                     ("POST", "/packing/orders/2/scan", 404),
-                                                                    ("POST", "/packing/orders/2/parts/5/mark", 404)]),
+                                                                    ("POST", "/packing/orders/2/parts/5/mark", 404),
+                                                                    ("POST", "/packing/orders/2/finish", 404),
+                                                                    ("POST", "/packing/orders/2/mode", 404)]),
             (_emp(Role.WORKER, department_id=83, telegram_id=905), [("POST", "/packing/orders/1/scan", 404),
                                                                     ("POST", "/packing/orders/1/parts/5/mark", 404),
                                                                     ("POST", "/packing/orders/3/parts/5/mark", 404)]),
             (_emp(Role.SELLER, None, telegram_id=904), [("GET", "/packing/orders", 403)]),
             (_emp(Role.WORKER, department_id=3, telegram_id=906), [("GET", "/packing/orders?state=bad", 400),
                                                                    ("POST", "/packing/orders/2/parts/5/mark", 404),
+                                                                   ("POST", "/packing/orders/3/parts/5/mark", 404)]),
+            (_emp(Role.WORKER, department_id=3, telegram_id=907), [("GET", "/packing/orders?state=bad", 400),
+                                                                   ("POST", "/packing/orders/2/finish", 404),
                                                                    ("POST", "/packing/orders/3/parts/5/mark", 404)]),
         ]:
             now["tg"] = employee.telegram_id
@@ -363,7 +377,7 @@ async def test_packing_gate():
         print("  7-qatlam: upakovka — begona ishchi/sotuvchi 403, kuzatuvchi faqat o'qiydi, "
               "korpus/fasad bir-biriga tegmaydi, topshirilgan zakaz faqat topshirilganga OK")
     finally:
-        packing.packing_department, ps.order_access, ps.has_assigned = original
+        packing.packing_department, ps.order_access, ps.has_assigned, ps.packer_kinds = original
 
 
 async def test_fasad_gate():

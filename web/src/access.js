@@ -13,7 +13,7 @@ const PAGES = [
   { id: 'overview', label: 'Umumiy holat', hint: 'Bosh ekran: zakazlar qayerda, kim kechikyapti' },
   { id: 'orders', label: 'Zakaz bosqichlari', hint: 'Har bir zakaz bosqichma-bosqich: reja va aslida' },
   { id: 'departments', label: "Bo'limlar", hint: "Har bir bo'limda kim ishlaydi, qancha ish ochiq" },
-  { id: 'packing', label: 'Upakovka', hint: 'Korpus va fasad upakovkasi: nechta detal belgilandi, nechtasi qoldi' },
+  { id: 'packing', label: 'Upakovka', hint: "Fasad va korpus upakovka: zakazlar, upakovkachilar puli, oylik hisobot" },
   { id: 'claims', label: "Montaj da'volari", hint: "Montajchilar yozgan da'volar va kim aybdor" },
   { id: 'employees', label: 'Xodimlar', hint: 'Har bir xodimning bali, ishlari va kechikishlari' },
   { id: 'tasks', label: 'Vazifalar', hint: 'Vazifa botidagi topshiriqlar va ularning jarimalari' },
@@ -26,6 +26,7 @@ const ACTIONS = [
   { id: 'penalty.cancel', label: 'Jarimani bekor qila oladi', hint: 'Vazifa va checklist jarimasini bekor qiladi', needs: ['tasks', 'checklist', 'employees'] },
   { id: 'vazifa.manage', label: 'Vazifa beradi va boshqaradi', hint: "Paneldan yangi vazifa beradi; muddatini o'zgartiradi, boshqaga beradi, qabul qiladi, qaytaradi, bekor qiladi", needs: ['tasks'] },
   { id: 'checklist.manage', label: 'Checklist savollarini yozadi', hint: "Checklist sahifasida har kungi savollarni qo'shadi, o'zgartiradi, o'chiradi", needs: ['checklist'] },
+  { id: 'packing.manage', label: 'Upakovkachi biriktiradi va bahoni tuzatadi', hint: "Zakazni odamga topshiradi, kim fasad/korpus upakovkachi ekanini belgilaydi, brigadir bahosini o'zgartiradi", needs: ['packing'] },
   { id: 'settings.manage', label: "Bo'lim va bot sozlamalarini o'zgartira oladi", hint: "«Sozlamalar» sahifasi: bo'lim qo'shadi, reja soatini, jarima jadvalini, eslatma vaqtlarini o'zgartiradi", needs: [] },
   { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi", hint: "«Panelga kirish» va «Kim nima qildi» sahifalari ochiladi", needs: [] },
 ];
@@ -57,7 +58,7 @@ const ROUTES = [
   ['GET', /^\/api\/a\/overview$/, ['overview']],
   ['GET', /^\/api\/a\/orders$/, ['orders']],
   ['GET', /^\/api\/a\/departments$/, ['departments']],
-  ['GET', /^\/api\/a\/packing(\/\d+)?$/, ['packing']],
+  ['GET', /^\/api\/a\/packing(\/\d+|\/report)?$/, ['packing']],
   ['GET', /^\/api\/a\/claims(\/order\/[^/]+)?$/, ['claims']],
   ['GET', /^\/api\/a\/employees(\/\d+)?$/, ['employees']],
   ['GET', /^\/api\/a\/vazifa$/, ['tasks']],
@@ -75,9 +76,12 @@ const ROUTES = [
   // 'full' — hech qaysi sahifa/amal emas: faqat admin va rahbar (user: "faqat admin bilan rahbar"), boshqaga berib bo'lmaydi
   ['POST', /^\/api\/manage\/ball$/, ['full']],
   ['PUT', /^\/api\/manage\/ball\/\d+$/, ['full']],
-  // Upakovka zakazini kimga topshirish (2026-12-12, user: "rahbar yoki admin")
-  ['GET', /^\/api\/manage\/packing\/people$/, ['full']],
-  ['POST', /^\/api\/manage\/packing\/\d+\/assignees$/, ['full']],
+  // Upakovka (2026-12-12, TZ §7: "kim upakovkachi biriktira oladi, kim narxlarni o'zgartira oladi" — sozlanadi)
+  ['GET', /^\/api\/manage\/packing\/people$/, ['packing.manage']],
+  ['POST', /^\/api\/manage\/packing\/\d+\/(assignees|rating)$/, ['packing.manage']],
+  ['GET', /^\/api\/packing\/settings$/, ['packing', 'settings.manage']],
+  ['POST', /^\/api\/packing\/settings\/(fasad|korpus)$/, ['settings.manage']],
+  ['POST', /^\/api\/packing\/packers\/(fasad|korpus)$/, ['packing.manage']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

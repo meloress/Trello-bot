@@ -15,7 +15,7 @@ from aiohttp import web
 from core.database import async_session
 from db.repositories import DepartmentRepository
 from miniapp.util import current_module, err
-from services import packing_service
+from services import packing_money, packing_service
 from utils.enums import Role
 from utils.modules import MEBEL
 
@@ -45,11 +45,11 @@ async def packing_access_middleware(request: web.Request, handler):
         return err("forbidden", 403)
     request["packing_viewer"] = None
     if employee.role not in MANAGER_ROLES:
-        department = await packing_department(employee)
-        staff_kind = packing_service.department_kind(department) if department is not None else None
-        if staff_kind is None and not await packing_service.has_assigned(employee.id, open_only=False):
+        # bo'limi turi + admin panelda biriktirilgan turlar (2026-12-12, TZ: "har qanday foydalanuvchini")
+        kinds = await packing_service.packer_kinds(employee.id, await packing_department(employee))
+        if not kinds and not await packing_service.has_assigned(employee.id, open_only=False):
             return err("forbidden", 403)
-        request["packing_viewer"] = (employee.id, staff_kind)
+        request["packing_viewer"] = (employee.id, kinds)
     if employee.role == Role.OBSERVER and request.method not in ("GET", "HEAD", "OPTIONS"):
         return err("forbidden", 403)
     return await handler(request)
@@ -135,6 +135,56 @@ async def mark(request: web.Request) -> web.Response:
     if res.result == "video_needed":  # oxirgi dona video bilan — bot chatda kutadi
         await packing_service.request_video(bot, employee, order_id, part_id)
     return _scan_json(res)
+
+
+@routes.get("/settings")
+async def settings(request: web.Request) -> web.Response:
+    """Narx/muddat qoidalari va sifat nazorati ro'yxati — ekranda "bonus oynasi N soat qoldi" uchun."""
+    return web.json_response(await packing_service.public_settings())
+
+
+@routes.post("/orders/{order_id}/mode")
+async def set_mode(request: web.Request) -> web.Response:
+    """Korpus: «Blokli yoki razmerli?» -> sized | block_qr | block_check."""
+    order_id = _int(request.match_info["order_id"])
+    try:
+        mode = str((await request.json() or {}).get("mode") or "")
+    except ValueError:
+        return err("invalid_body")
+    if order_id is None or await _hidden(request, order_id):
+        return err("not_found", 404)
+    result = await packing_service.set_mode(order_id, mode)
+    status = {"ok": 200, "not_found": 404, "packed": 409, "bad_mode": 400}[result]
+    return web.json_response({"result": result}, status=status)
+
+
+@routes.post("/orders/{order_id}/finish")
+async def finish(request: web.Request) -> web.Response:
+    """«Tayyor» / «100% o'raldi»: video kerak bo'lsa bot chatda so'raydi."""
+    order_id = _int(request.match_info["order_id"])
+    if order_id is None or await _hidden(request, order_id):
+        return err("not_found", 404)
+    bot, employee = request.config_dict["bot"], request["employee"]
+    result = await packing_service.finish(bot, order_id, employee.id)
+    if result == "not_found":
+        return err("not_found", 404)
+    if result == "video_needed":
+        await packing_service.request_video(bot, employee, order_id)
+    return web.json_response({"result": result})
+
+
+@routes.get("/report")
+async def report(request: web.Request) -> web.Response:
+    """Oylik hisobot. Upakovkachi — faqat o'ziniki; admin/rahbar/kuzatuvchi — hamma yoki `employee_id`."""
+    month = packing_money.parse_month(request.query.get("month"))
+    if month is None:
+        return err("invalid_month")
+    kind = request.query.get("kind") or None
+    if kind is not None and kind not in packing_service.KINDS:
+        return err("invalid_kind")
+    viewer = request["packing_viewer"]
+    employee_id = viewer[0] if viewer is not None else _int(request.query.get("employee_id"))
+    return web.json_response(await packing_service.report(month, employee_id, kind))
 
 
 @routes.delete("/scans/{scan_id}")

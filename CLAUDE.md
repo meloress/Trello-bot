@@ -106,7 +106,7 @@ starts paused; leaving a pause with the shifted deadline still past keeps it
 WORKER/BRIGADIER **in a Nazorat Trello department** get a hold (`_member` —
 mebel/department-less staff would be scored the wrong way); fractional balls
 are exact (`Fraction`) and rounded half-up (`penalty_service.round_ball`), and
-the brigadier share is fractional too for Nazorat Trello. Bot never writes to Trello: `daily_sync_job` skips Nazorat
+the brigadier share is fractional too for Nazorat Trello. Bot never writes to Trello (sole exception since 2026-12-12: upakovka «Tayyor» moves the card, see the upakovka section): `daily_sync_job` skips Nazorat
 Trello orders (no labels), and the worker Mini App has no Stop/Finish for them
 (`util.is_trello_owned_order` 409s, `trelloOnly` in `screenTaskDetail`); the same guard 409s admin `/tasks/{id}/deadline`, `/urgent`, `/activate`, `/reassign` and brigadier `/delegate`, so `screenAdminOrderDetail` is read-only and `screenNewWork` only shows an "assign in Trello" hint (2026-10-24).
 **Members carried by a copy are ignored** (2026-11-06, user): Copy card/Copy
@@ -339,6 +339,33 @@ shpon/laminox/eman seh ends, so a FASAD card moving into any of them opens the 2
 in those lists before 2026-12-11 got no hold (no move event) — packed without a deadline. All 50 imported fasad lists
 were checked against the board that day: every one still has an open card, so none were removed.
 **Topshirish from the web panel (2026-12-12, user: "rahbar yoki admin xohlagan odamiga topshiriq bera olsin"):** `packing_orders.assignee_ids` (int[], migration `a3e9c5f1b7d2`). Upakovka page → order dialog «Kim qadoqlaydi» (route right `'full'` = admin/rahbar only) → `manage.js` `POST /api/manage/packing/:id/assignees` → bot `/api/internal/packing/orders/{id}/assignees` → `packing_service.assign()` (active WORKER/BRIGADIER, not mebel, any department; packed → 409; new assignees get a DM with the Mini App button, `notify_packing_assigned`; audit `packing.assign`). Assigned order = **only** the assignees see/mark it in the Mini App (`can_see`, `list_orders(viewer=)`, `_hidden` in `miniapp/api/packing.py`) — a non-packing employee with an assigned order passes the middleware and gets the «Upakovka» tab (`/me.packing` via `has_assigned`); empty list = the department as before. The open hold's `task_assignments` = the assignees (`_sync_hold_staff`, also on `card_arrived`) so overdue warnings reach them; the ball still goes to whoever marked the pieces (`_finish`).
+**Upakovka TZ — pul, «Tayyor», Trello'ga ko'chirish (2026-12-12, user: "`Upakovka_modul_TZ.md`da nima aytilgan bo'lsa
+shunday ishlasin", "bot kartani o'zi keyingi listga o'tkazsin"):** migration `f1c7b3e9a2d4` (`packing_settings/records/ratings`,
+`packing_orders.corpus_mode`; schema doc). Start lists now follow the real board: Fasad upakovka = `"malyarka sklad"`
+("Malyarka sklad oralgan fasadlar 24 soat"), Korpus upakovka = `"sehga keldi"` ("Korpus sehga keldi upakovka bo'lmadi");
+`card_kind_ok()` — a FASAD card counts only for fasad and vice versa. **The last mark no longer closes the order**: the
+packer presses «✅ Tayyor» / «✅ 100% o'raldi» (`POST /packing/orders/{id}/finish` → `packing_service.finish()`: `incomplete`,
+`no_list` (m² unit needs the list), `no_mode` (korpus: razmerli / blokli·QR / blokli·ptichka first, `/mode`),
+`video_needed` (any manual mark or no list — video flow unchanged, `packing_video` calls `finish(video=)`), `ok`, `packed`).
+`_finish` writes `packing_records` (money split among WORKER/BRIGADIER markers by pieces, `packing_money.split`; nobody
+marked → the finisher), closes the ball hold as before (old engine untouched), then **moves the card in Trello**
+(`_move_card_done` → `pick_done_list()`: only if the card still sits in a start list, to the first list containing
+`packing_settings.done_list` — "dostavka qilinishi" / "korpus sklad"; errors logged, never block) — **the one place the bot
+writes to the Nazorat Trello board**. Money: `packing_money.order_amount` — rate (fasad `base_price` 1500, korpus per mode,
+default 0) ± `fast_bonus`/`slow_penalty` per unit by hours since arrival (≤24 / ≤72 / more, all in settings). Rating:
+after ustanovka the Vazifa job `ask_ratings` also sends `handlers/common/packing_rating.ask` (Bonus/Norma/Sifatsiz per kind,
+`pk:rt:` callback, BRIGADIER/ADMIN/SUPERVISOR) → `rate()`, one per order, booked to the **Tashkent month of the rating**
+(`balance_month`); the web panel corrects it (`POST /api/manage/packing/:id/rating` → bot internal, replace). Extra packers
+of any department: `packing_settings.packer_ids` (`packer_kinds()`; viewer = `(employee_id, kinds)`); `/me.packing_kinds`
+gives the Mini App tabs «Fasad upakovka» / «Korpus upakovka» (`screenPacking(kind)`, two kinds → `screenPackingHome`), each
+with the checklist, zone (green/yellow/red), estimate and `/packing/report` (month). Web: menu split into two pages (both
+right `packing`; `props.kind`), money/rating columns, order money + rating correction, monthly report
+(`/api/a/packing/report`, `summarizeReport`), Sozlamalar → «Upakovka» (`web/src/routes/packing.js`: prices/hours/checklist/
+lists → `settings.manage`, direct UPDATE + audit `packing.settings`, start list via bot internal `/departments/{id}`;
+packers → new action `packing.manage`, which also gates assigning orders and rating). Orders that sat in a start list before
+this deploy have no `arrived_at` → standard price. Tests: `test_packing_money.py`, `test_packing.py` (flow needs
+`TEST_DATABASE_URL`: `pgserver` from the bot venv works — `pgserver.get_server(dir)` then `CREATE DATABASE`), web
+`test_packing.js`, `test_access.js`, `test_csv.mjs` (sabotage-verified).
 
 ### Nazorat Trello: fasad holati + montajchi da'vosi — 3-modul (2026-12-02)
 

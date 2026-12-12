@@ -7,6 +7,7 @@ import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
 import { VazifaSettingsTab } from './VazifaManage';
 import { ChecklistSettingsTab } from './ChecklistManage';
 import { TitlesTab } from './Titles';
+import { PackingSettingsTab } from './PackingSettings';
 
 /**
  * Sozlamalar (2026-12-09): Trello bot Mini App'idagi "Sozlamalar" ekranining hammasi — bo'limlar, jarima jadvali,
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'rules', label: 'Jarima jadvali' },
   { id: 'bot', label: 'Trello bot' },
   { id: 'reminders', label: 'Eslatmalar' },
+  { id: 'packing', label: 'Upakovka' },
   { id: 'vazifa', label: 'Vazifa bot' },
   { id: 'checklist', label: 'Checklist bot' },
 ];
@@ -404,6 +406,7 @@ export default function Settings() {
   let body;
   if (tab === 'vazifa') body = <VazifaSettingsTab />;
   else if (tab === 'checklist') body = <ChecklistSettingsTab />;
+  else if (tab === 'packing') body = <PackingSettingsTab />;
   else if (tab === 'titles') body = <TitlesTab />; // o'z yuklanishi bor — Trello bot javob bermasa ham ochiladi
   else if (error) body = <ErrorBox error={error} onRetry={reload} />;
   else if (!data) body = <Loading />;

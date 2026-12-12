@@ -18,7 +18,7 @@ const pool = require('../config/db');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
-const { summarizePacking } = require('../packing');
+const { summarizePacking, summarizeReport } = require('../packing');
 const { summarizeClaims, summarizeRatings } = require('../claims');
 
 // kpi_logs.reason prefiksi — qaysi bot yozgani (Checklist/Vazifa botlari shunday yozadi).
@@ -633,51 +633,104 @@ router.get('/checklist/:id', async (req, res) => {
 });
 
 // Upakovka (korpus + fasad, QR yoki qo'lda): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
-router.get('/packing', handler('packing', async (req, range) => packingData(range, await myOrders(req.user, req.query.scope))));
+router.get('/packing', handler('packing', async (req, range) => packingData(range, await myOrders(req.user, req.query.scope),
+  ['fasad', 'korpus'].includes(req.query.kind) ? req.query.kind : null)));
 
-async function packingData(range, mine = null) {
+// Narx/muddat qoidalari, tur bo'yicha (bot: packing_settings, Sozlamalar → «Upakovka»). Jadval yo'q bo'lsa — null.
+const packingSettings = () => safe('SELECT * FROM packing_settings').then((rows) => (rows ? Object.fromEntries(rows.map((r) => [r.kind, r])) : null));
+
+// kind — 'fasad' | 'korpus' | null (ikkalasi). Bo'lim: start-listi bor, nomida "fasad" bo'lsa fasad (bot: department_kind).
+async function packingData(range, mine = null, kind = null) {
   {
-    const [allOrders, allScans, dept] = await Promise.all([
-      safe(`SELECT o.id, o.order_number, o.kind, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
+    const [allOrders, allScans, depts, settings] = await Promise.all([
+      safe(`SELECT o.id, o.order_number, o.kind, o.corpus_mode, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
                    coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name) ORDER BY e.full_name)
                              FROM employees e WHERE e.id = ANY(o.assignee_ids)), '[]') AS assignees,
-                   coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
+                   coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes,
+                   round(coalesce(sum(coalesce(p.length, 0) * coalesce(p.width, 0) * p.quantity), 0) / 1000000.0, 3)::float AS area_m2,
+                   (SELECT sum(r.amount)::int FROM packing_records r WHERE r.order_id = o.id) AS amount,
+                   (SELECT min(r.time_zone) FROM packing_records r WHERE r.order_id = o.id) AS paid_zone,
+                   (SELECT rt.rating FROM packing_ratings rt WHERE rt.order_id = o.id) AS rating
             FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
-            WHERE o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})
-            GROUP BY o.id, t.deadline`, range),
+            WHERE (o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})) AND ($3::text IS NULL OR o.kind = $3)
+            GROUP BY o.id, t.deadline`, [...range, kind]),
       safe(`SELECT s.employee_id, e.full_name AS name, p.order_id, s.manual, s.scanned_at
             FROM packing_scans s JOIN packing_parts p ON p.id = s.part_id JOIN employees e ON e.id = s.employee_id
-            WHERE s.scanned_at >= ${SINCE} AND s.scanned_at < ${UNTIL}`, range),
+            JOIN packing_orders o ON o.id = p.order_id
+            WHERE s.scanned_at >= ${SINCE} AND s.scanned_at < ${UNTIL} AND ($3::text IS NULL OR o.kind = $3)`, [...range, kind]),
       pool.query(
         `SELECT d.id, d.name, d.default_sla_hours, d.trello_start_list,
+                CASE WHEN d.name ILIKE '%fasad%' THEN 'fasad' ELSE 'korpus' END AS kind,
                 coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name, 'role', e.role, 'title', ${TITLE_OF},
                             'has_telegram', e.telegram_id IS NOT NULL) ORDER BY e.full_name)
                           FROM employees e WHERE e.department_id = d.id AND e.is_active), '[]') AS staff
          FROM departments d WHERE d.module = 'fasad_sex' AND (d.trello_start_list IS NOT NULL OR d.name ILIKE '%upakovka%')
-         ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.id LIMIT 1`
-      ).then((r) => r.rows[0] || null),
+         ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.id`
+      ).then((r) => r.rows),
+      packingSettings(),
     ]);
+    const dept = depts.find((d) => !kind || d.kind === kind) || null;
     if (allOrders === null) return { ready: false, dept };
     const orders = mineRows(allOrders, mine, (o) => o.order_number);
     const kept = new Set(orders.map((o) => o.id));
     const scans = mine ? (allScans || []).filter((x) => kept.has(x.order_id)) : allScans;
-    return { ready: true, dept, ...summarizePacking(orders, scans || [], { from: range[0], to: range[1] }, Date.now(), dept?.default_sla_hours ?? 24) };
+    return { ready: true, dept, kind, settings: kind && settings ? settings[kind] : null,
+      ...summarizePacking(orders, scans || [], { from: range[0], to: range[1] }, Date.now(), dept?.default_sla_hours ?? 24, settings) };
   }
 }
+
+// Oylik hisobot (TZ §8): shu oyda qadoqlanganlar puli + shu oyda qo'yilgan baholar (asl zakaz va qadoqlangan sanasi bilan,
+// ulushi — o'sha zakazda belgilagan donasi) + hozir o'ralmaganlar. ?month=YYYY-MM&kind= (summarizeReport — src/packing.js).
+router.get('/packing/report', async (req, res) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(req.query.month || '');
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return res.status(400).json({ error: "Oy noto'g'ri" });
+  const kind = ['fasad', 'korpus'].includes(req.query.kind) ? req.query.kind : null;
+  const month = `${m[1]}-${m[2]}-01`;
+  try {
+    const mine = await myOrders(req.user, req.query.scope);
+    const [records, ratings] = await Promise.all([
+      safe(`SELECT r.order_id, o.order_number, o.card_name, o.kind, r.corpus_mode, r.employee_id, e.full_name AS name,
+                   r.started_at, r.completed_at, r.time_zone, r.area_m2::float, r.pieces, r.base_amount, r.time_amount, r.amount
+            FROM packing_records r JOIN packing_orders o ON o.id = r.order_id JOIN employees e ON e.id = r.employee_id
+            WHERE r.completed_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Tashkent')
+              AND r.completed_at < (($1::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Tashkent')
+              AND ($2::text IS NULL OR o.kind = $2)
+            ORDER BY r.completed_at`, [month, kind]),
+      safe(`SELECT rt.order_id, o.order_number, o.card_name, o.kind, o.packed_at, rt.rating, rt.amount, rt.rated_at, rb.full_name AS rated_by,
+                   coalesce((SELECT json_agg(json_build_object('employee_id', r.employee_id, 'name', e.full_name, 'pieces', r.pieces))
+                             FROM packing_records r JOIN employees e ON e.id = r.employee_id WHERE r.order_id = o.id), '[]') AS shares
+            FROM packing_ratings rt JOIN packing_orders o ON o.id = rt.order_id LEFT JOIN employees rb ON rb.id = rt.rated_by
+            WHERE rt.balance_month = $1::date AND ($2::text IS NULL OR o.kind = $2)
+            ORDER BY rt.rated_at`, [month, kind]),
+    ]);
+    if (records === null) return res.json({ ready: false });
+    const recs = mineRows(records, mine, (r) => r.order_number);
+    const rates = mineRows(ratings || [], mine, (r) => r.order_number);
+    res.json({ ready: true, month: month.slice(0, 7), kind, records: recs, ...summarizeReport(recs, rates) });
+  } catch (err) {
+    console.error('analytics/packing/report xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
 
 // Bitta zakaz: detallar (qaysi biri hali belgilanmagan) va belgilash tarixi.
 router.get('/packing/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
   try {
-    const [parts, scans] = await Promise.all([
+    const [parts, scans, money, rating] = await Promise.all([
       safe(`SELECT id, block, position, name, length, width, thickness, material, quantity, scanned
             FROM packing_parts WHERE order_id = $1 ORDER BY (scanned >= quantity), block, position`, [id]),
       safe(`SELECT s.id, s.scanned_at, s.manual, s.code, e.full_name AS who, p.block, p.position, p.name
             FROM packing_scans s JOIN packing_parts p ON p.id = s.part_id JOIN employees e ON e.id = s.employee_id
             WHERE p.order_id = $1 ORDER BY s.scanned_at DESC LIMIT 500`, [id]),
+      safe(`SELECT r.employee_id, e.full_name AS name, r.pieces, r.area_m2::float, r.unit, r.base_rate, r.adj_rate, r.time_zone,
+                   r.base_amount, r.time_amount, r.amount
+            FROM packing_records r JOIN employees e ON e.id = r.employee_id WHERE r.order_id = $1 ORDER BY r.amount DESC`, [id]),
+      safe(`SELECT rt.rating, rt.amount, rt.rated_at, rt.balance_month, e.full_name AS rated_by
+            FROM packing_ratings rt LEFT JOIN employees e ON e.id = rt.rated_by WHERE rt.order_id = $1`, [id]),
     ]);
-    res.json({ parts: parts || [], scans: scans || [] });
+    res.json({ parts: parts || [], scans: scans || [], money: money || [], rating: rating && rating[0] ? rating[0] : null });
   } catch (err) {
     console.error('analytics/packing/:id xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
@@ -768,6 +821,9 @@ router.get('/badges', async (req, res) => {
           orders: views ? summarizeOrders(views, r).states.late : null, // Umumiy holatdagi "Kechikmoqda" bilan bir xil
           tasks: vazifa.ready ? vazifa.attention.length : null,
           packing: packing.ready ? packing.now.overdue : null,
+          // menyuda «Fasad upakovka» / «Korpus upakovka» — har biri o'z kechikkanlari
+          packing_fasad: packing.ready ? packing.open.filter((o) => o.overdue && o.kind === 'fasad').length : null,
+          packing_korpus: packing.ready ? packing.open.filter((o) => o.overdue && o.kind === 'korpus').length : null,
           claims: claims ? claims.filter((c) => c.status === 'new').length : null,
         },
       };

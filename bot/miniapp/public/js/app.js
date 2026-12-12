@@ -37,8 +37,12 @@ const isMebelModule = () => nav.module === MODULE.MEBEL;
    uchun ishlatiladi (pastda screenWorkerOrders). */
 function tabDefsForRole(role, module) {
   // Korpus upakovka bo'limi xodimi (`/me.packing`): birinchi tab — QR skaner.
-  const packingTab = state.employee && state.employee.packing && module === MODULE.NAZORAT_TRELLO
-    ? [{ key: "packing", icon: icon("qr"), label: "tab_packing", screen: () => screenPacking() }] : [];
+  // Upakovkachi (`/me.packing_kinds`): bitta tur — «Fasad upakovka» yoki «Korpus upakovka» tabi, ikkalasi — «Upakovka».
+  const pkKinds = (state.employee && state.employee.packing_kinds) || [];
+  const packingTab = pkKinds.length && module === MODULE.NAZORAT_TRELLO
+    ? [{ key: "packing", icon: icon("qr"),
+         label: pkKinds.length > 1 ? "tab_packing" : pkKinds[0] === "fasad" ? "tab_packing_fasad" : "tab_packing_korpus",
+         screen: () => (pkKinds.length > 1 ? screenPackingHome() : screenPacking(pkKinds[0])) }] : [];
   if (role === "worker") {
     return [
       ...packingTab,
@@ -721,7 +725,7 @@ async function screenAdminHome() {
     ${mebelOnly ? "" : `<button class="nav-card" id="nav-fasad"><span class="ic">${icon("material")}</span><span class="grow">${esc(t("fasadTitle"))}</span><span class="chev">›</span></button>`}
   `);
   const packingBtn = root.querySelector("#nav-packing");
-  if (packingBtn) packingBtn.onclick = () => show(screenPacking);
+  if (packingBtn) packingBtn.onclick = () => show(screenPackingHome);
   const fasadBtn = root.querySelector("#nav-fasad");
   if (fasadBtn) fasadBtn.onclick = () => show(screenFasad);
   root.querySelector("#nav-newtask").onclick = () => show(screenNewTaskForm);
@@ -1294,7 +1298,7 @@ async function screenSupervisorHome() {
     ${attention.length ? attention.map(orderRowHtml).join("") : `<p class="empty-state">${esc(t("allOnTrack"))}</p>`}
   `);
   const packingBtn = root.querySelector("#nav-packing");
-  if (packingBtn) packingBtn.onclick = () => show(screenPacking);
+  if (packingBtn) packingBtn.onclick = () => show(screenPackingHome);
   const fasadBtn = root.querySelector("#nav-fasad");
   if (fasadBtn) fasadBtn.onclick = () => show(screenFasad);
   bindClaimCards(claims, screenSupervisorHome);
@@ -2658,10 +2662,9 @@ async function screenAddCall(leadId) {
   }, "#4f3ff0");
 }
 
-/* ---------- Korpus upakovka (QR skaner, 2026-12-02) ----------
-   Ro'yxat Bazis Excel'idan, birkadagi QR (AA2239_07.005) skanerlanadi —
-   server (`/packing/*`) detalni topib belgilaydi. Oxirgi dona belgilansa
-   zakaz qadoqlanadi va upakovka vaqti/ball eski tizim bilan yopiladi. */
+/* ---------- Upakovka yordamchilari (QR skaner, 2026-12-02) ----------
+   Ro'yxat Bazis faylidan, birkadagi QR (AA2239_07.005) skanerlanadi —
+   server (`/packing/*`) detalni topib belgilaydi. */
 
 /* Skaner natijasi -> xabar. Kalitlar literal (i18n paritet testi tekshiradi). */
 const PACKING_SCAN_ERRORS = {
@@ -2748,70 +2751,161 @@ async function screenFasad(groupName) {
   });
 }
 
-async function screenPacking(filter) {
-  const active = filter || "open";
-  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
-  const orders = await api(`/packing/orders?state=${active}`);
-  const pills = [["open", "packingOpen"], ["packed", "packingPacked"]];
+/* ---------- Upakovka: Fasad va Korpus (TZ 2026-12-12, Upakovka_modul_TZ.md) ----------
+   Zakazlar Trello'dan (karta upakovka listiga tushganda), detallar Bazis faylidan. Upakovkachi
+   belgilaydi, oxirida «Tayyor» (korpus) / «100% o'raldi» (fasad) — pul yoziladi, karta Trello'da
+   keyingi listga o'tadi. Narx/muddat qoidalari va sifat nazorati matni — `/packing/settings`. */
+
+const PACKING_FINISH_ERRORS = {
+  incomplete: "packingErrIncomplete",
+  no_list: "packingErrNoList",
+  no_mode: "packingErrNoMode",
+  packed: "packingErrPacked",
+};
+const PACKING_MODE_KEYS = { sized: "packingModeSized", block_qr: "packingModeBlockQr", block_check: "packingModeBlockCheck" };
+const PACKING_ZONE_KEYS = { bonus: "packingZoneBonusDone", standard: "packingZoneStandardDone", penalty: "packingZonePenaltyDone" };
+const PACKING_RATING_KEYS = { bonus: "packingRatingBonus", norm: "packingRatingNorm", bad: "packingRatingBad" };
+
+function packingKindTitle(kind) {
+  return t(kind === "fasad" ? "packingFasadTitle" : "packingKorpusTitle");
+}
+
+function som(n) {
+  return `${Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ")} ${t("som")}`;
+}
+
+function somSigned(n) {
+  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${som(Math.abs(n))}`;
+}
+
+/* Hozir qaysi narx oynasida: 24 soatgacha bonus, 72 gacha standart, keyin kamayadi (sozlamadan). */
+function packingZone(o, s) {
+  if (!o.arrived_at || !s) return null;
+  const h = (Date.now() - new Date(o.arrived_at).getTime()) / 36e5;
+  if (h <= s.fast_hours) return { zone: "bonus", tone: "positive", text: t("packingZoneBonus", Math.max(1, Math.ceil(s.fast_hours - h))) };
+  if (h <= s.slow_hours) return { zone: "standard", tone: "warn", text: t("packingZoneStandard", Math.max(1, Math.ceil(s.slow_hours - h))) };
+  return { zone: "penalty", tone: "critical", text: t("packingZoneLate") };
+}
+
+/* Hozir tugatsa taxminan qancha (packing_money.order_amount bilan bir xil qoida). */
+function packingEstimate(o, s, zone) {
+  if (!s || !zone) return null;
+  const rate = o.kind === "fasad" ? s.base_price
+    : ({ sized: s.price_sized, block_qr: s.price_block_qr, block_check: s.price_block_check })[o.corpus_mode || "sized"];
+  const adj = zone === "bonus" ? s.fast_bonus : zone === "penalty" ? -s.slow_penalty : 0;
+  const units = s.unit === "order" ? 1 : s.unit === "piece" ? o.total : o.area_m2;
+  if (!units) return null;
+  return Math.max(0, Math.round((rate + adj) * units));
+}
+
+function packingChecklistHtml(s, compact) {
+  const lines = (s && s.checklist) || [];
+  if (!lines.length) return "";
+  return `<div class="pk-check ${compact ? "compact" : ""}">
+    <p class="pk-check-head">${esc(t("packingChecklist"))}</p>
+    <ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+  </div>`;
+}
+
+function currentMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+async function screenPackingHome() {
   setScreen(`
     <p class="page-title">${esc(t("packingTitle"))}</p>
+    <button class="nav-card" data-k="fasad"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingFasadTitle"))}</span><span class="chev">›</span></button>
+    <button class="nav-card" data-k="korpus"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingKorpusTitle"))}</span><span class="chev">›</span></button>
+    <button class="nav-card" id="pk-report"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("packingReport"))}</span><span class="chev">›</span></button>
+  `);
+  root.querySelectorAll(".nav-card[data-k]").forEach((el) => { el.onclick = () => show(screenPacking, el.dataset.k); });
+  root.querySelector("#pk-report").onclick = () => show(screenPackingReport, currentMonth());
+}
+
+async function screenPacking(kind, filter) {
+  const active = filter || "open";
+  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
+  const [orders, settings] = await Promise.all([
+    api(`/packing/orders?state=${active}${kind ? `&kind=${kind}` : ""}`), api("/packing/settings")]);
+  const pills = [["open", "packingOpen"], ["packed", "packingPacked"]];
+  const s = kind ? settings[kind] : null;
+  setScreen(`
+    <p class="page-title">${esc(kind ? packingKindTitle(kind) : t("packingTitle"))}</p>
+    ${packingChecklistHtml(s, false)}
     <div class="lead-brand-row">
       ${pills.map(([key, lbl]) => `<button class="brand-pill" data-f="${key}" aria-selected="${key === active}">${esc(t(lbl))}</button>`).join("")}
     </div>
     ${orders.length ? orders.map((o, i) => {
-      const tone = o.packed_at ? "" : o.status === "overdue" ? "st-overdue" : o.status === "stopped" ? "st-stopped" : o.arrived_at ? "st-active" : "";
-      const when = o.packed_at ? t("packingPackedAt", formatDt(o.packed_at))
-        : o.deadline ? `${t("deadline")}: ${formatDt(o.deadline)}` : t("packingNotArrived");
+      const os = settings[o.kind];
+      const z = o.packed_at ? null : packingZone(o, os);
+      const est = z ? packingEstimate(o, os, z.zone) : null;
+      const tone = o.packed_at ? "" : z ? { positive: "st-active", warn: "st-stopped", critical: "st-overdue" }[z.tone] : "";
+      const when = o.packed_at ? t("packingPackedAt", formatDt(o.packed_at)) : z ? z.text : t("packingNotArrived");
       return `
         <button class="task-card ${tone}" data-i="${i}">
-          <p class="t-title"><span class="badge">${esc(t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus"))}</span> ${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
-          <p class="t-sub">${o.has_list ? esc(t("packingPieces", o.done, o.total)) : esc(t("packingNoList"))}</p>
+          <p class="t-title">${kind ? "" : `<span class="badge">${esc(t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus"))}</span> `}${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
+          <p class="t-sub">${o.has_list ? esc(t("packingPieces", o.done, o.total)) : esc(t("packingNoList"))}${o.area_m2 ? ` · ${esc(t("packingArea", String(o.area_m2).replace(".", ",")))}` : ""}</p>
           ${o.assignees && o.assignees.length ? `<p class="t-sub">👤 ${esc(t("packingAssigned", o.assignees.map((a) => a.name).join(", ")))}</p>` : ""}
+          ${est !== null ? `<p class="t-sub">💰 ${esc(t("packingEstimate", som(est)))}</p>` : ""}
+          ${o.money ? `<p class="t-sub">💰 ${esc(som(o.money.total))}</p>` : ""}
           <span class="t-status">${esc(when)}</span>
         </button>`;
     }).join("") : `<p class="empty-state">${esc(t("packingNoOrders"))}</p>`}
+    <p class="section-lbl">${esc(t("packingMoney"))}</p>
+    <button class="nav-card" id="pk-report"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("packingReport"))}</span><span class="chev">›</span></button>
   `);
   root.querySelectorAll(".brand-pill").forEach((el) => {
-    el.onclick = () => replaceTop(screenPacking, el.dataset.f);
+    el.onclick = () => replaceTop(screenPacking, kind, el.dataset.f);
   });
   root.querySelectorAll(".task-card").forEach((el) => {
     el.onclick = () => show(screenPackingOrder, orders[Number(el.dataset.i)].id);
   });
+  root.querySelector("#pk-report").onclick = () => show(screenPackingReport, currentMonth(), null, kind);
 }
 
-/* Zakaz ochilganda avval "QR bilan yoki qo'lda?" so'raladi (2026-12-09, foydalanuvchi).
-   mode: undefined — tanlov; "qr" — skaner (MainButton) + ro'yxat; "manual" — detal qatori
-   bosilsa DARHOL belgilanadi (tasdiqsiz — xato bo'lsa pastda "Bekor"), belgilanmaganlar tepada;
-   "view" — kuzatuvchi, qadoqlangan yoki ro'yxatsiz zakaz. Ro'yxatda QR'li detal yo'q bo'lsa
-   (kodsiz fasad fayli) savol berilmaydi — to'g'ridan-to'g'ri qo'lda. Qo'lda qo'yilgan belgi
-   serverda `manual` bo'lib yoziladi va rahbar/web panelda alohida sanaladi. */
-async function screenPackingOrder(orderId, query, mode) {
+/* Zakaz ekrani. Korpus: avval «Blokli yoki razmerli?», blokli bo'lsa «QR kodli yoki ptichkali?» (narxi shundan).
+   view: "qr" — skaner (MainButton) + ro'yxat; "manual" — detal qatori bosilsa DARHOL belgilanadi (tasdiqsiz —
+   xato bo'lsa pastda "Bekor"); kuzatuvchi, qadoqlangan yoki ro'yxatsiz zakaz — faqat ko'rish. Hammasi
+   belgilangach MainButton = «Tayyor» / «100% o'raldi»; qo'lda belgisi bor zakaz — paket videosi bilan (chatda). */
+async function screenPackingOrder(orderId, query, view, step) {
   setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
-  const o = await api(`/packing/orders/${orderId}`);
-  const canAct = !o.read_only && !o.packed_at && o.has_list;
+  const [o, settings] = await Promise.all([api(`/packing/orders/${orderId}`), api("/packing/settings")]);
+  const s = settings[o.kind];
+  const canAct = !o.read_only && !o.packed_at;
   const hasQr = o.parts.some((p) => p.qr);
-  if (!canAct) mode = "view";
-  else if (!hasQr) mode = "manual";
   const title = o.card_name || t("packingOrderN", o.order_number);
-  const kindLbl = t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus");
-  if (!mode) {
+  if (canAct && o.kind === "korpus" && !o.corpus_mode) {
+    const opts = step === "block"
+      ? [["block_qr", "qr", "packingModeBlockQr", "packingModeBlockQrHint"], ["block_check", "list", "packingModeBlockCheck", "packingModeBlockCheckHint"]]
+      : [["sized", "list", "packingModeSized", "packingModeSizedHint"], ["block", "qr", "packingModeBlock", "packingModeBlockHint"]];
     setScreen(`
       <p class="page-title">${esc(title)}</p>
-      <p class="page-sub">${esc(kindLbl)} · ${esc(t("packingPieces", o.done, o.total))}</p>
-      <p class="hint">${esc(t("packingAskMode"))}</p>
-      <button class="nav-card" data-m="qr"><span class="ic">${icon("qr")}</span><span class="grow">${esc(t("packingModeQr"))}<br><small class="pk-sub">${esc(t("packingModeQrHint"))}</small></span><span class="chev">›</span></button>
-      <button class="nav-card" data-m="manual"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("packingModeManual"))}<br><small class="pk-sub">${esc(t("packingModeManualHint"))}</small></span><span class="chev">›</span></button>
+      <p class="page-sub">${esc(t("packingKindKorpus"))} · ${esc(t("packingPieces", o.done, o.total))}</p>
+      <p class="hint">${esc(t(step === "block" ? "packingAskBlock" : "packingAskSize"))}</p>
+      ${opts.map(([m, ic, lbl, hint]) => `<button class="nav-card" data-m="${m}"><span class="ic">${icon(ic)}</span><span class="grow">${esc(t(lbl))}<br><small class="pk-sub">${esc(t(hint))}</small></span><span class="chev">›</span></button>`).join("")}
     `);
     root.querySelectorAll(".nav-card[data-m]").forEach((el) => {
       el.onclick = async () => {
-        await replaceTop(screenPackingOrder, orderId, "", el.dataset.m);
-        if (el.dataset.m === "qr") startPackingScanner(orderId);
+        if (el.dataset.m === "block") return replaceTop(screenPackingOrder, orderId, "", null, "block");
+        try {
+          await api(`/packing/orders/${orderId}/mode`, { method: "POST", body: JSON.stringify({ mode: el.dataset.m }) });
+        } catch (e) {
+          showError(e.message);
+        }
+        await replaceTop(screenPackingOrder, orderId, "", el.dataset.m === "block_qr" && hasQr ? "qr" : "manual");
+        if (el.dataset.m === "block_qr" && hasQr) startPackingScanner(orderId);
       };
     });
     return;
   }
-  const manual = mode === "manual";
-  const late = !o.packed_at && o.deadline && new Date(o.deadline) < new Date();
+  const marking = canAct && o.parts.length > 0;
+  if (!marking) view = "view";
+  else if (!view) view = hasQr && (o.kind !== "korpus" || o.corpus_mode === "block_qr") ? "qr" : "manual";
+  if (!hasQr && view === "qr") view = "manual";
+  const manual = view === "manual";
+  const z = o.packed_at ? null : packingZone(o, s);
+  const est = z ? packingEstimate(o, s, z.zone) : null;
   const bigDims = (p) => packingDims(p).split("×").join(" × ");
   const searchKey = (p) => [p.code, p.name, packingDims(p), p.material].filter(Boolean).join(" ").toLowerCase();
   const countText = (p) => `${p.scanned >= p.quantity ? "✓ " : ""}${p.scanned}/${p.quantity}`;
@@ -2830,52 +2924,60 @@ async function screenPackingOrder(orderId, query, mode) {
   const row = (p) => manual && p.scanned < p.quantity
     ? `<button class="pk-row pk-tap" data-id="${p.id}" data-q="${esc(searchKey(p))}">${rowBody(p)}</button>`
     : `<div class="pk-row ${p.scanned >= p.quantity ? "pk-done" : ""}" data-q="${esc(searchKey(p))}">${rowBody(p)}</div>`;
-  // Qo'lda: material bo'yicha guruh (PDF'dagi kabi taxlam-taxlam), har guruhda tugamaganlar tepada.
+  // Qo'lda: guruhlab — blokli-ptichkali — blok bo'yicha, qolgani — material bo'yicha; har guruhda tugamaganlar tepada.
+  const byBlock = o.corpus_mode === "block_check";
   const groups = [];
   if (manual) {
-    const byMat = new Map();
+    const map = new Map();
     o.parts.forEach((p) => {
-      if (!byMat.has(p.material || "")) byMat.set(p.material || "", []);
-      byMat.get(p.material || "").push(p);
+      const key = byBlock && p.qr ? t("packingBlockN", p.code.split("-")[0]) : (p.material || "");
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(p);
     });
-    byMat.forEach((ps, mat) => groups.push({ mat, ps }));
+    map.forEach((ps, name) => groups.push({ name, ps }));
   }
   const groupCount = (ps) => `${ps.reduce((n, p) => n + p.scanned, 0)}/${ps.reduce((n, p) => n + p.quantity, 0)}`;
   const listHtml = manual ? groups.map((g, gi) => `
       <div class="pk-group" data-g="${gi}">
-        <p class="pk-group-head"><span class="grow">${esc(g.mat || t("packingNoMaterial"))}</span><span class="pk-count" data-gc>${groupCount(g.ps)}</span></p>
+        <p class="pk-group-head"><span class="grow">${esc(g.name || t("packingNoMaterial"))}</span><span class="pk-count" data-gc>${groupCount(g.ps)}</span></p>
         ${[...g.ps.filter((p) => p.scanned < p.quantity), ...g.ps.filter((p) => p.scanned >= p.quantity)].map(row).join("")}
       </div>`).join("") : o.parts.map(row).join("");
-  // Qo'lda yopiladigan zakaz: oxirgi dona faqat paket videosi bilan (server ham talab qiladi) — oxirgi
-  // dona bosilgach bot chatda videoxabar/video so'raydi, korpus ham fasad ham (2026-12-12).
-  const lastHtml = manual && o.total - o.done === 1 ? `
-    <div class="pk-photo"><p>${esc(t("packingVideoNeed"))}</p></div>` : "";
+  const allDone = o.total > 0 && o.done >= o.total;
+  const canFinish = canAct && (allDone || (o.total === 0 && s && s.unit !== "m2"));
+  const money = o.money;
   setScreen(`
     <p class="page-title">${esc(title)}</p>
-    <p class="page-sub">${esc([kindLbl, o.list_file_name].filter(Boolean).join(" · "))}</p>
+    <p class="page-sub">${esc([packingKindTitle(o.kind), o.corpus_mode ? t(PACKING_MODE_KEYS[o.corpus_mode]) : "", o.list_file_name].filter(Boolean).join(" · "))}</p>
     <div class="hero-row">
-      <div class="hero-tile ${o.packed_at ? "positive" : ""}"><span class="num" id="pk-done">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
-      <div class="hero-tile ${late ? "critical" : ""}"><span class="num" style="font-size:15px">${esc(o.packed_at ? formatDt(o.packed_at) : formatDt(o.deadline))}</span><span class="lbl">${esc(t(o.packed_at ? "packingPackedLbl" : "deadline"))}</span></div>
+      <div class="hero-tile ${o.packed_at || allDone ? "positive" : ""}"><span class="num" id="pk-done">${o.done}/${o.total}</span><span class="lbl">${esc(t("packingProgressLbl"))}</span></div>
+      ${o.packed_at
+        ? `<div class="hero-tile positive"><span class="num" style="font-size:15px">${esc(money ? som(money.total) : formatDt(o.packed_at))}</span><span class="lbl">${esc(money && money.zone ? t(PACKING_ZONE_KEYS[money.zone]) : t("packingPackedLbl"))}</span></div>`
+        : `<div class="hero-tile ${z ? z.tone : ""}"><span class="num" style="font-size:14px">${esc(z ? z.text : t("packingNotArrived"))}</span><span class="lbl">${esc(est !== null ? t("packingEstimate", som(est)) : t("packingZoneLbl"))}</span></div>`}
     </div>
-    ${o.has_list ? "" : `<p class="error-banner">${esc(t("packingNoListLong"))}</p>`}
-    ${canAct && hasQr ? `<div class="segmented" role="tablist">
+    ${canAct ? packingChecklistHtml(s, true) : ""}
+    ${money ? `<div class="panel">
+      ${money.people.map((p) => `<div class="kv-row"><span class="k">${esc(p.name)}</span><span class="v">${esc(som(p.amount))}</span></div>`).join("")}
+      <div class="kv-row"><span class="k">${esc(t("packingRatingLbl"))}</span><span class="v">${esc(money.rating ? `${t(PACKING_RATING_KEYS[money.rating.rating])} · ${somSigned(money.rating.amount)}` : t("packingNotRated"))}</span></div>
+    </div>` : ""}
+    ${o.has_list ? "" : `<p class="error-banner">${esc(t(canFinish ? "packingNoListVideo" : "packingNoListLong"))}</p>`}
+    ${marking && hasQr ? `<div class="segmented" role="tablist">
       <button data-m="qr" aria-selected="${!manual}">📷 ${esc(t("packingModeQrShort"))}</button>
       <button data-m="manual" aria-selected="${manual}">✍️ ${esc(t("packingModeManualShort"))}</button>
     </div>` : ""}
-    ${lastHtml}
-    ${manual && !lastHtml ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
+    ${canFinish ? `<p class="hint">${esc(t(o.manual_count || !o.total ? "packingFinishVideoHint" : "packingFinishHint"))}</p>`
+      : manual ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
     ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
     ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}
     ${listHtml}
     <p class="empty-state" id="pk-nothing" hidden>${esc(t("packingNothingFound"))}</p>
     ${o.scans.length ? `<p class="section-lbl">${esc(t("packingRecent"))}</p>` : ""}
-    ${o.scans.slice(0, 20).map((s) => `
+    ${o.scans.slice(0, 20).map((sc) => `
       <div class="pk-row">
         <div class="grow">
-          <p class="pk-name"><span class="pk-code">${esc(s.code)}</span> ${esc(s.name)}${s.manual ? ` <span class="badge warn">${esc(t("packingManualBadge"))}</span>` : ""}</p>
-          <p class="pk-sub">${esc(s.employee)} · ${esc(formatDt(s.at))}</p>
+          <p class="pk-name"><span class="pk-code">${esc(sc.code)}</span> ${esc(sc.name)}${sc.manual ? ` <span class="badge warn">${esc(t("packingManualBadge"))}</span>` : ""}</p>
+          <p class="pk-sub">${esc(sc.employee)} · ${esc(formatDt(sc.at))}</p>
         </div>
-        ${s.can_undo ? `<button class="btn pk-undo" data-id="${s.id}">${esc(t("packingUndo"))}</button>` : ""}
+        ${sc.can_undo ? `<button class="btn pk-undo" data-id="${sc.id}">${esc(t("packingUndo"))}</button>` : ""}
       </div>
     `).join("")}
   `);
@@ -2884,7 +2986,7 @@ async function screenPackingOrder(orderId, query, mode) {
   const rerender = async () => {
     const scroller = document.scrollingElement;
     const y = scroller.scrollTop;
-    await replaceTop(screenPackingOrder, orderId, search ? search.value : query, mode);
+    await replaceTop(screenPackingOrder, orderId, search ? search.value : query, view);
     scroller.scrollTop = y;
   };
   // Qidiruv yozish bilan darhol ishlaydi (serverga bormaydi): kod, nom, material yoki o'lcham ("596").
@@ -2904,7 +3006,7 @@ async function screenPackingOrder(orderId, query, mode) {
   }
   root.querySelectorAll(".segmented [data-m]").forEach((el) => {
     el.onclick = async () => {
-      if (el.dataset.m === mode) return;
+      if (el.dataset.m === view) return;
       await replaceTop(screenPackingOrder, orderId, search ? search.value : query, el.dataset.m);
       if (el.dataset.m === "qr") startPackingScanner(orderId);
     };
@@ -2920,16 +3022,7 @@ async function screenPackingOrder(orderId, query, mode) {
       busy = true;
       el.classList.add("pk-busy");
       try {
-        const res = await api(`/packing/orders/${orderId}/parts/${p.id}/mark`, {
-          method: "POST", body: "{}",
-        });
-        if (res.result === "video_needed") {
-          // Bot chatda video so'radi — Mini App yopiladi, xodim o'sha xabarga video yuboradi.
-          haptic("warning");
-          if (app && app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
-          else showError(t("packingVideoSend"));
-          return;
-        }
+        const res = await api(`/packing/orders/${orderId}/parts/${p.id}/mark`, { method: "POST", body: "{}" });
         if (res.result !== "ok") {
           haptic("error");
           showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
@@ -2937,14 +3030,13 @@ async function screenPackingOrder(orderId, query, mode) {
           return;
         }
         haptic("success");
-        if (res.packed) {
-          showError(t("packingDoneAlert"));
-          await rerender();
-          return;
-        }
         // Ekran qayta yuklanmaydi — faqat shu qator va hisoblar yangilanadi, barmoq ostidagi qator joyida qoladi.
         p.scanned = res.part.scanned;
         o.done = res.progress.done;
+        if (o.done >= o.total) {
+          await rerender(); // «Tayyor» tugmasi chiqsin
+          return;
+        }
         el.querySelector(".pk-count").textContent = countText(p);
         if (p.scanned >= p.quantity) {
           el.disabled = true;
@@ -2954,10 +3046,6 @@ async function screenPackingOrder(orderId, query, mode) {
         root.querySelector("#pk-done").textContent = `${o.done}/${o.total}`;
         const g = el.closest(".pk-group");
         if (g) g.querySelector("[data-gc]").textContent = groupCount(groups[Number(g.dataset.g)].ps);
-        if (o.total - o.done === 1) {
-          await rerender(); // video izohi chiqsin
-          return;
-        }
         showPackingToast(t("packingMarked", [bigDims(p), p.name].filter(Boolean).join(" · ")), res.scan_id, rerender);
       } catch (e) {
         showError(e.message);
@@ -2979,14 +3067,36 @@ async function screenPackingOrder(orderId, query, mode) {
       await rerender();
     };
   });
-  if (mode === "qr") setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
+  if (canFinish) {
+    setMainButton(t(o.kind === "fasad" ? "packingFinishFasad" : "packingFinishKorpus"), async () => {
+      const app = tg();
+      try {
+        const res = await api(`/packing/orders/${orderId}/finish`, { method: "POST", body: "{}" });
+        if (res.result === "video_needed") {
+          // Bot chatda video so'radi — Mini App yopiladi, xodim o'sha xabarga video yuboradi.
+          if (app && app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
+          else showError(t("packingVideoSend"));
+          return;
+        }
+        if (res.result !== "ok") {
+          showError(t(PACKING_FINISH_ERRORS[res.result] || "error_generic"));
+          await rerender();
+          return;
+        }
+        showError(t("packingDoneAlert"));
+        await rerender();
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+  } else if (view === "qr") setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
 }
 
 /* Telegram'ning o'z QR skaneri: oyna ochiq turadi, har birka bittadan yuboriladi.
    Kamera bir QR'ni ketma-ket bir necha marta beradi — bir xil kod 2,5 s ichida
    takrorlansa e'tiborsiz (bir xil detallar orasida shuncha kutiladi). So'rovlar
    navbat bilan ketadi — tez skanerda hech biri tushib qolmaydi. Xato bo'lsa oyna
-   yopiladi va sabab ko'rsatiladi; oyna yopilganda ekran yangilanadi. */
+   yopiladi va sabab ko'rsatiladi; hammasi skanerlansa yopiladi («Tayyor» chiqadi). */
 function startPackingScanner(orderId) {
   const app = tg();
   if (!app || !app.showScanQrPopup) {
@@ -3013,19 +3123,7 @@ function startPackingScanner(orderId) {
         const res = await api(`/packing/orders/${orderId}/scan`, { method: "POST", body: JSON.stringify({ code }) });
         if (res.result === "ok") {
           haptic("success");
-          if (res.packed) {
-            app.closeScanQrPopup();
-            showError(t("packingDoneAlert"));
-          }
-          return;
-        }
-        if (res.result === "video_needed") {
-          // Zakazda qo'lda belgi bor — oxirgi birka ham video bilan: bot chatda so'radi
-          stopped = true;
-          haptic("warning");
-          app.closeScanQrPopup();
-          if (app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
-          else showError(t("packingVideoSend"));
+          if (res.progress && res.progress.done >= res.progress.total) app.closeScanQrPopup();
           return;
         }
         haptic("error");
@@ -3038,6 +3136,57 @@ function startPackingScanner(orderId) {
       }
     });
     return false;
+  });
+}
+
+/* Oylik hisobot: topilgan pul, o'ralgan zakazlar (summa, muddat), baholar (asl zakaz va qadoqlangan sana bilan,
+   baho qo'yilgan oyda), qo'lidagi o'ralmaganlar. Admin/rahbar — hamma upakovkachi, bosilsa — bittasi. */
+async function screenPackingReport(month, employeeId, kind) {
+  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
+  const qs = `month=${month}${employeeId ? `&employee_id=${employeeId}` : ""}${kind ? `&kind=${kind}` : ""}`;
+  const r = await api(`/packing/report?${qs}`);
+  const [y, m] = month.split("-").map(Number);
+  const shift = (d) => {
+    const dt = new Date(y, m - 1 + d, 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+  };
+  const monthName = new Date(y, m - 1, 1).toLocaleDateString(state.lang === "ru" ? "ru-RU" : "uz-UZ", { month: "long", year: "numeric" });
+  const mine = state.employee.packing && !["admin", "supervisor", "observer"].includes(state.employee.role);
+  const person = employeeId ? r.people.find((p) => p.employee_id === employeeId) : mine ? r.people[0] : null;
+  const showPeople = !employeeId && !mine;
+  setScreen(`
+    <p class="page-title">${esc(person ? person.employee : t("packingReport"))}</p>
+    <div class="lead-brand-row">
+      <button class="brand-pill" data-d="-1">‹</button>
+      <span class="grow" style="text-align:center;align-self:center">${esc(monthName)}${kind ? ` · ${esc(packingKindTitle(kind))}` : ""}</span>
+      <button class="brand-pill" data-d="1">›</button>
+    </div>
+    <div class="hero-row">
+      <div class="hero-tile ${(person ? person.total : r.total) > 0 ? "positive" : ""}"><span class="num" style="font-size:17px">${esc(som(person ? person.total : r.total))}</span><span class="lbl">${esc(t("packingEarned"))}</span></div>
+      <div class="hero-tile"><span class="num">${r.records.length}</span><span class="lbl">${esc(t("packingPackedN"))}</span></div>
+    </div>
+    ${showPeople ? `${r.people.length ? `<p class="section-lbl">${esc(t("packingPackers"))}</p>` : ""}
+      ${r.people.map((p) => `<button class="nav-card" data-e="${p.employee_id}"><span class="grow">${esc(p.employee)}<br><small class="pk-sub">${esc(t("packingPersonLine", p.orders, som(p.packing), somSigned(p.rating)))}</small></span><span class="badge">${esc(som(p.total))}</span><span class="chev">›</span></button>`).join("")}` : ""}
+    ${r.unpacked.length ? `<p class="section-lbl">${esc(t("packingUnpacked", r.unpacked.length))}</p>
+      ${r.unpacked.map((o) => `<div class="pk-row"><div class="grow"><p class="pk-name">${esc(o.card_name || t("packingOrderN", o.order_number))}</p><p class="pk-sub">${esc(t("packingPieces", o.done, o.total))}</p></div></div>`).join("")}` : ""}
+    <p class="section-lbl">${esc(t("packingPackedList"))}</p>
+    ${r.records.length ? r.records.map((x) => `
+      <div class="pk-row"><div class="grow">
+        <p class="pk-name">${esc(x.card_name || t("packingOrderN", x.order_number))}</p>
+        <p class="pk-sub">${esc([showPeople ? x.employee : "", formatDt(x.packed_at), x.hours !== null ? t("packingHours", x.hours) : "", t(PACKING_ZONE_KEYS[x.zone])].filter(Boolean).join(" · "))}</p>
+      </div><span class="pk-count">${esc(som(x.amount))}</span></div>`).join("") : `<p class="empty-state">${esc(t("packingNoRecords"))}</p>`}
+    ${r.ratings.length ? `<p class="section-lbl">${esc(t("packingRatings"))}</p>
+      ${r.ratings.map((x) => `
+        <div class="pk-row"><div class="grow">
+          <p class="pk-name">${esc(x.card_name || t("packingOrderN", x.order_number))}</p>
+          <p class="pk-sub">${esc(t("packingRatingLine", formatDt(x.packed_at), formatDt(x.rated_at), x.rated_by || "—", t(PACKING_RATING_KEYS[x.rating])))}${showPeople && x.employee ? ` · ${esc(x.employee)}` : ""}</p>
+        </div><span class="pk-count ${x.amount < 0 ? "neg" : ""}">${esc(somSigned(x.amount))}</span></div>`).join("")}` : ""}
+  `);
+  root.querySelectorAll(".brand-pill[data-d]").forEach((el) => {
+    el.onclick = () => replaceTop(screenPackingReport, shift(Number(el.dataset.d)), employeeId, kind);
+  });
+  root.querySelectorAll(".nav-card[data-e]").forEach((el) => {
+    el.onclick = () => show(screenPackingReport, month, Number(el.dataset.e), kind);
   });
 }
 

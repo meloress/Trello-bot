@@ -38,4 +38,43 @@ const asDate = summarizePacking([
   O({ id: 5, order_number: '2681', arrived_at: new Date(h(-80)), packed_at: new Date(h(-40)), done: 10 }),
 ], [], range, NOW, 24);
 assert.deepStrictEqual(asDate.packed.map((o) => o.id), [4, 5]);
+
+// --- Upakovka puli (TZ 2026-12-12): bot packing_money bilan bir xil qoida ---
+const { zoneOf, estimate, split, summarizeReport, settingsChanges } = require('../src/packing');
+const S = { unit: 'm2', base_price: 1500, price_sized: 1000, price_block_qr: 1400, price_block_check: 1400,
+  fast_hours: 24, slow_hours: 72, fast_bonus: 500, slow_penalty: 500, rating_bonus: 500, rating_bad: 500, checklist: [], done_list: 'korpus sklad' };
+assert.deepStrictEqual(zoneOf(h(-20), S, NOW), { zone: 'bonus', left_h: 4 });
+assert.deepStrictEqual(zoneOf(h(-48), S, NOW), { zone: 'standard', left_h: 24 });
+assert.deepStrictEqual(zoneOf(h(-80), S, NOW), { zone: 'penalty', left_h: null });
+assert.strictEqual(zoneOf(null, S, NOW), null);
+assert.strictEqual(zoneOf(h(-24), S, NOW).zone, 'bonus'); // aynan 24 soat — hali bonus (bot: <=)
+assert.strictEqual(zoneOf(h(-72), S, NOW).zone, 'standard');
+assert.strictEqual(estimate({ kind: 'fasad', area_m2: 10, total: 4 }, S, 'bonus'), 20000);
+assert.strictEqual(estimate({ kind: 'fasad', area_m2: 10, total: 4 }, S, 'standard'), 15000);
+assert.strictEqual(estimate({ kind: 'fasad', area_m2: 10, total: 4 }, S, 'penalty'), 10000);
+assert.strictEqual(estimate({ kind: 'korpus', corpus_mode: 'block_qr', area_m2: 2.5, total: 9 }, S, 'standard'), 3500);
+assert.strictEqual(estimate({ kind: 'korpus', corpus_mode: null, area_m2: 0, total: 0 }, S, 'standard'), null);
+assert.strictEqual(estimate({ kind: 'fasad', area_m2: 0, total: 4 }, { ...S, unit: 'piece' }, 'standard'), 6000);
+// navbatdagi zakazga narx oynasi qo'shiladi
+const zs = summarizePacking([O({ id: 1, kind: 'fasad', order_number: '2690', arrived_at: h(-20), area_m2: 10 })], [], range, NOW, 24, { fasad: S });
+assert.deepStrictEqual([zs.open[0].zone, zs.open[0].zone_left_h, zs.open[0].estimate], ['bonus', 4, 20000]);
+// ulush: yig'indi aynan saqlanadi
+assert.deepStrictEqual(split(1000, { 1: 1, 2: 1, 3: 1 }), { 1: 334, 2: 333, 3: 333 });
+assert.deepStrictEqual(split(-500, { 1: 2, 2: 1 }), { 1: -333, 2: -167 });
+assert.deepStrictEqual(split(500, { 1: 0 }), {});
+// noyabrda o'ralgan, yanvarda baholangan: baho yanvar hisobotida, asl zakaz bilan
+const rep = summarizeReport(
+  [{ employee_id: 7, name: 'Rinat', amount: 20000, time_amount: 5000 }, { employee_id: 8, name: 'Adham', amount: 9000, time_amount: 0 }],
+  [{ order_id: 3, order_number: '2600', packed_at: '2026-11-20T10:00:00Z', rated_at: '2027-01-05T09:00:00Z', rating: 'bad', amount: -500,
+     shares: [{ employee_id: 7, name: 'Rinat', pieces: 3 }, { employee_id: 9, name: 'Ali', pieces: 1 }] }]);
+assert.deepStrictEqual(rep.people.map((p) => [p.name, p.packing, p.rating, p.total]), [['Rinat', 20000, -375, 19625], ['Adham', 9000, 0, 9000], ['Ali', 0, -125, -125]]);
+assert.strictEqual(rep.total, 28500);
+assert.deepStrictEqual(rep.ratings.map((r) => [r.name, r.share_amount, r.order_number, r.packed_at]),
+  [['Rinat', -375, '2600', '2026-11-20T10:00:00Z'], ['Ali', -125, '2600', '2026-11-20T10:00:00Z']]);
+// sozlama: faqat o'zgargani, noto'g'risi rad
+assert.deepStrictEqual(settingsChanges({ base_price: '1500', fast_bonus: 700, checklist: ['  A ', '', 'B'] }, S).changes, { fast_bonus: 700, checklist: ['A', 'B'] });
+assert.ok(settingsChanges({ base_price: -1 }, S).error);
+assert.ok(settingsChanges({ fast_hours: 80 }, S).error); // bonus soati jarima soatidan katta bo'lmaydi
+assert.ok(settingsChanges({ unit: 'kg' }, S).error);
+assert.deepStrictEqual(settingsChanges({ unit: 'order', done_list: ' Korpus Sklad ' }, S).changes, { unit: 'order' });
 console.log('test_packing: OK');

@@ -557,6 +557,26 @@ BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.ta
 | packing_scans.part_id | FK CASCADE, index | |
 | packing_scans.employee_id | FK -> employees.id | kim belgiladi (ball shularga) |
 | packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — Mini App'ning «Qo'lda» rejimida bosib belgilangan (rahbar va web panel alohida sanaydi) |
+| packing_orders.corpus_mode | VARCHAR(20) NULL (`f1c7b3e9a2d4`, 2026-12-12) | korpus: `sized` (razmerli) / `block_qr` / `block_check` (blokli, QR yoki ptichka) — upakovkachi tanlaydi, narx shunga qarab; fasadda NULL |
+
+### packing_settings / packing_records / packing_ratings — Upakovka puli (`f1c7b3e9a2d4`, 2026-12-12, `Upakovka_modul_TZ.md`)
+
+Pul — `kpi_logs` balli emas, alohida so'm. Bot (`services/packing_money.py`, sof) hisoblaydi, web panel ko'rsatadi va sozlamani yozadi.
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| packing_settings.kind | VARCHAR(10) UNIQUE | `fasad` / `korpus` — bittadan qator (migratsiya qo'yadi) |
+| packing_settings.unit | VARCHAR(10), default `m2` | narx nimaga ko'paytiriladi: `m2` (detallar L×W×soni), `order`, `piece` |
+| packing_settings.base_price / price_sized / price_block_qr / price_block_check | INTEGER so'm | fasad — `base_price` (1500); korpus — rejim narxlari (0 = hali kiritilmagan) |
+| packing_settings.fast_hours / slow_hours / fast_bonus / slow_penalty | INTEGER | karta upakovka listiga kelgandan <= fast soat — narx + bonus, <= slow — standart, keyin — narx − jarima (birlik boshiga; jami 0 dan kam emas) |
+| packing_settings.rating_bonus / rating_bad | INTEGER | ustanovka brigadiri «Bonus» / «Sifatsiz» desa zakazga + / − (Norma = 0) |
+| packing_settings.checklist | JSONB massiv | sifat nazorati qatorlari (Mini App va web panelda ko'rinadi) |
+| packing_settings.done_list | VARCHAR(120) NULL | «Tayyor»da bot kartani nomida shu so'z bor listga o'tkazadi; NULL — o'tkazmaydi |
+| packing_settings.packer_ids | INTEGER[] | bo'limidan qat'i nazar shu turning upakovkachilari (bo'lim xodimlari ham ko'radi) |
+| packing_records (order_id, employee_id) UNIQUE | FK order CASCADE, employee | zakaz yopilganda har belgilagan WORKER/BRIGADIER'ga bitta qator: `pieces`, `share`, `area_m2`, `unit`, `base_rate`, `adj_rate`, `time_zone` (bonus/standard/penalty), `base_amount` + `time_amount` = `amount`; `completed_at` oyi = pul oyi |
+| packing_ratings.order_id | UNIQUE, FK CASCADE | brigadir bahosi zakazga bitta (web panel `packing.manage` tuzatadi) |
+| packing_ratings.rating, amount, rated_by, rated_at | | `bonus` / `norm` / `bad`, so'm (o'sha paytdagi sozlama) |
+| packing_ratings.balance_month | DATE (oyning 1-kuni) | baho qo'yilgan Toshkent oyi — pul shu oyga (asl zakaz oyi emas, TZ §6); ulush — `packing_records.pieces` bo'yicha |
 
 ### web_users / web_audit_log — Web panel loginlari va "kim nima qildi" (`e7a1c3b5d920`, 2026-12-07)
 

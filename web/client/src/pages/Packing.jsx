@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, FileWarning, PackageCheck, ScanLine, Settings2, UserRound, X } from 'lucide-react';
+import { Clock, FileWarning, ListChecks, PackageCheck, ScanLine, Settings2, UserRound, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
+import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, tashkentToday, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
+import { Packers } from './PackingSettings';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const title = (o) => {
@@ -24,11 +25,11 @@ function Due({ o }) {
 }
 
 /** Bo'lim tayyormi: ishga tushishi uchun nima yetishmayapti (faktlar, qaror emas). */
-function Setup({ dept }) {
+function Setup({ dept, extra = 0 }) {
   if (!dept) return null;
   const gaps = [];
-  if (!dept.trello_start_list) gaps.push("Trello ro'yxati ulanmagan: zakaz «raspilda tayyor» ro'yxatiga o'tganda upakovka avtomatik boshlanmaydi");
-  if (!dept.staff.length) gaps.push(`«${dept.name}» bo'limida xodim yo'q: skanerlash va ball yozish uchun kamida bitta xodim kerak`);
+  if (!dept.trello_start_list) gaps.push("Trello listi ulanmagan: karta upakovka listiga o'tganda zakaz avtomatik boshlanmaydi (Sozlamalar → Upakovka)");
+  if (!dept.staff.length && !extra) gaps.push(`«${dept.name}» bo'limida xodim yo'q va upakovkachi belgilanmagan: zakazni qadoqlaydigan odam kerak (Sozlamalar → Upakovka)`);
   const noTg = dept.staff.filter((e) => !e.has_telegram);
   if (noTg.length) gaps.push(`Telegram ulanmagan: ${noTg.map((e) => e.name).join(', ')} — Mini App'dagi skaner ochilmaydi`);
   if (!gaps.length) return null;
@@ -36,7 +37,7 @@ function Setup({ dept }) {
     <section className="rounded-card border border-warn/40 bg-warn/[0.06] px-5 py-4">
       <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink"><Settings2 size={16} className="text-warn" aria-hidden />Upakovka hali to'liq ishga tushmagan</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-soft">{gaps.map((g) => <li key={g}>{g}</li>)}</ul>
-      <p className="mt-2 text-[12.5px] text-faint">Bo'lim muddati: {dept.default_sla_hours ? `${dept.default_sla_hours} soat` : 'belgilanmagan'} — raspildan chiqqandan oxirgi detal belgilanguncha.</p>
+      <p className="mt-2 text-[12.5px] text-faint">Bo'lim muddati: {dept.default_sla_hours ? `${dept.default_sla_hours} soat` : 'belgilanmagan'} — karta upakovka listiga kelgandan «Tayyor» bosilguncha.</p>
     </section>
   );
 }
@@ -66,6 +67,130 @@ function Flow({ daily, range }) {
 }
 
 const names = (o) => (o.assignees || []).map((a) => a.name).join(', ');
+const KIND = { fasad: 'Fasad upakovka', korpus: 'Korpus upakovka' };
+const som = (v) => (v === null || v === undefined ? '—' : `${fmtNum(Math.round(v))} so'm`);
+const somSigned = (v) => (v > 0 ? `+${som(v)}` : v < 0 ? `−${som(-v)}` : som(0));
+// Narx oynasi (TZ §5): listga kirgandan <= fast soat — bonus, <= slow — standart, keyin — jarima (bot: packing_money.time_zone)
+const ZONE = { bonus: ['good', 'Bonus narxda'], standard: [null, 'Standart narxda'], penalty: ['bad', 'Jarima narxda'] };
+const RATING = { bonus: ['good', 'Bonus'], norm: [null, 'Norma'], bad: ['bad', 'Sifatsiz'] };
+const MODE = { sized: "Razmerli", block_qr: 'Blokli · QR', block_check: 'Blokli · ptichka' };
+
+function Zone({ o, s }) {
+  if (!o.zone) return null;
+  const [tone, label] = ZONE[o.zone];
+  const unit = s?.unit === 'order' ? 'zakaz' : s?.unit === 'piece' ? 'dona' : 'm²';
+  const next = o.zone === 'bonus' ? `yana ${fmtHours(o.zone_left_h)} bonus` : o.zone === 'standard' ? `${fmtHours(o.zone_left_h)}dan keyin jarima` : `har ${unit}dan −${fmtNum(s?.slow_penalty)}`;
+  return <span className="flex flex-wrap items-center gap-1.5"><Status tone={tone}>{label}</Status><span className="text-[12px] text-faint">{next}</span></span>;
+}
+
+/** Sifat nazorati (TZ §2): Sozlamalar → Upakovka'da tahrirlanadi, Mini App'da zakaz ochilganda ham chiqadi. */
+function Checklist({ lines }) {
+  if (!lines?.length) return null;
+  return (
+    <section className="rounded-card border border-line bg-panel px-5 py-4">
+      <h2 className="flex items-center gap-2 text-[14px] font-semibold text-ink"><ListChecks size={16} className="text-brand" aria-hidden />Qadoqlashdan oldin tekshiriladi</h2>
+      <ul className="mt-2 grid gap-x-6 gap-y-1 text-[13px] text-soft sm:grid-cols-2">{lines.map((l) => <li key={l} className="flex gap-2"><span aria-hidden className="text-good">✓</span>{l}</li>)}</ul>
+    </section>
+  );
+}
+
+/** Bitta qadoqlangan zakaz puli (packing_records) va brigadir bahosi; packing.manage bo'lsa — bahoni tuzatish. */
+function Money({ order, d, onRated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const rate = async (rating) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/manage/packing/${order.id}/rating`, { method: 'POST', body: JSON.stringify({ rating }) });
+      onRated();
+    } catch (x) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!order.packed_at) return null;
+  const total = d.money.reduce((t, r) => t + r.amount, 0);
+  return (
+    <div className="border-b border-line px-5 py-4">
+      <h3 className="text-[14px] font-semibold">Pul: {som(total)}</h3>
+      {d.money.length ? (
+        <ul className="mt-2 divide-y divide-line rounded-lg border border-line text-[13px]">
+          {d.money.map((r) => (
+            <li key={r.employee_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 py-2">
+              <span className="font-medium text-ink">{r.name}<span className="ml-1.5 font-normal text-faint">{r.pieces} dona{r.area_m2 ? ` · ${fmtNum(r.area_m2)} m²` : ''}</span></span>
+              <span className="text-soft">{som(r.base_amount)} {r.time_amount ? <span className={r.time_amount > 0 ? 'text-good' : 'text-bad'}>{somSigned(r.time_amount)}</span> : ''} = <b className="font-semibold text-ink">{som(r.amount)}</b></span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-1 text-[13px] text-faint">Pul yozilmagan — zakaz bu tizimdan oldin yopilgan yoki belgilagan ishchi yo'q.</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="text-soft">Ustanovka brigadiri bahosi:</span>
+        {d.rating ? <><Status tone={RATING[d.rating.rating][0]}>{RATING[d.rating.rating][1]}</Status><span className="text-faint">{somSigned(d.rating.amount)} · {d.rating.rated_by || 'web panel'} · {fmtDt(d.rating.rated_at)}</span></>
+          : <span className="text-faint">hali baholanmagan</span>}
+      </div>
+      {can('packing.manage') && d.money.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-[12.5px] text-faint">{d.rating ? 'Tuzatish:' : 'Baholash:'}</span>
+          {Object.entries(RATING).map(([k, [, label]]) => (
+            <Button key={k} disabled={busy || d.rating?.rating === k} onClick={() => rate(k)}>{label}</Button>
+          ))}
+        </div>
+      )}
+      {error && <p className="mt-2 text-[13px] text-bad">{error}</p>}
+    </div>
+  );
+}
+
+function PackersBlock({ kind, onSaved }) {
+  const { data, reload } = useApi('/api/packing/settings');
+  if (!data || data.ready === false) return null;
+  return <Packers kind={kind} data={data} reload={() => { reload(); onSaved(); }} />;
+}
+
+/** Oylik hisobot (TZ §8): kim qancha topdi — qadoqlash, muddat, baho. Baho puli baho qo'yilgan oyda. */
+function Report({ kind }) {
+  const [month, setMonth] = useState(() => tashkentToday().slice(0, 7));
+  const { data, error } = useApi(`/api/a/packing/report?month=${month}&kind=${kind}`);
+  return (
+    <Card title="Oylik hisobot" hint="Shu oyda qadoqlangan zakazlar puli va shu oyda qo'yilgan baholar (baho qaysi zakazga ekani — pastda)" pad={false}
+      actions={<input type="month" value={month} max={tashkentToday().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Oy"
+        className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] outline-none focus:border-brand" />}>
+      {error ? <p className="px-5 py-4 text-[13px] text-bad">{String(error.message || error)}</p> : !data ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p>
+        : !data.ready ? <p className="px-5 py-4 text-[13px] text-faint">Hisobot jadvallari hali yaratilmagan.</p> : (
+          <>
+            <DataTable
+              rows={data.people}
+              search={false}
+              exportName={`upakovka_${kind}_${month}`}
+              empty="Bu oyda pul yozilmagan."
+              columns={[
+                { key: 'name', label: 'Xodim', render: (r) => <span className="flex items-center gap-2 font-medium text-ink"><Avatar name={r.name} size={26} />{r.name}</span>, csv: (r) => r.name },
+                { key: 'orders', label: 'Zakaz', align: 'right' },
+                { key: 'packing', label: 'Qadoqlash', align: 'right', render: (r) => som(r.packing), csv: (r) => r.packing },
+                { key: 'time', label: 'Muddat ±', align: 'right', render: (r) => (r.time ? <span className={r.time > 0 ? 'text-good' : 'text-bad'}>{somSigned(r.time)}</span> : '—'), csv: (r) => r.time },
+                { key: 'bonus', label: 'Baho bonusi', align: 'right', render: (r) => (r.bonus ? <span className="text-good">{somSigned(r.bonus)}</span> : '—'), csv: (r) => r.bonus },
+                { key: 'penalty', label: 'Baho jarimasi', align: 'right', render: (r) => (r.penalty ? <span className="text-bad">{somSigned(r.penalty)}</span> : '—'), csv: (r) => r.penalty },
+                { key: 'total', label: 'Jami', align: 'right', render: (r) => <b className="font-semibold">{som(r.total)}</b>, csv: (r) => r.total },
+              ]}
+            />
+            <p className="border-t border-line px-5 py-3 text-[13px] text-soft">Oy jami: <b className="font-semibold text-ink">{som(data.total)}</b></p>
+            {data.ratings.length > 0 && (
+              <ul className="divide-y divide-line border-t border-line">
+                {data.ratings.map((r) => (
+                  <li key={`${r.order_id}-${r.employee_id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-5 py-2 text-[13px]">
+                    <span><Status tone={RATING[r.rating][0]}>{RATING[r.rating][1]}</Status> <span className="ml-1 font-medium text-ink">{r.name}</span> <span className="text-soft">· {title(r)}, qadoqlangan {fmtDt(r.packed_at, { time: false })}</span></span>
+                    <span className={r.share_amount > 0 ? 'text-good' : r.share_amount < 0 ? 'text-bad' : 'text-soft'}>{somSigned(r.share_amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+    </Card>
+  );
+}
 
 /**
  * Kim qadoqlaydi (2026-12-12): admin/rahbar zakazni tanlangan odam(lar)ga topshiradi — Mini App'da faqat ular ko'radi
@@ -106,7 +231,7 @@ function Assign({ order, onSaved }) {
           {has ? <span>Qadoqlaydi: <span className="font-medium text-ink">{names(order)}</span> <span className="text-faint">— faqat shular ko'radi</span></span>
             : <span className="text-soft">Hech kimga alohida topshirilmagan — bo'limning hammasi ko'radi</span>}
         </p>
-        {can('full') && <Button onClick={open}>{has ? "O'zgartirish" : 'Odamga topshirish'}</Button>}
+        {can('packing.manage') && <Button onClick={open}>{has ? "O'zgartirish" : 'Odamga topshirish'}</Button>}
       </div>
     );
   }
@@ -122,7 +247,7 @@ function Assign({ order, onSaved }) {
   return (
     <div className="border-b border-line bg-sunken/40 px-5 py-4">
       <p className="text-[14px] font-semibold">Kim qadoqlaydi?</p>
-      <p className="mt-0.5 text-[12.5px] text-soft">Tanlanganlarga botdan xabar boradi, zakaz Mini App'ning «Upakovka» bo'limida faqat ularga chiqadi.</p>
+      <p className="mt-0.5 text-[12.5px] text-soft">Tanlanganlarga botdan xabar boradi, zakaz Mini App'ning «{KIND[order.kind]}» bo'limida faqat ularga chiqadi.</p>
       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism yoki bo'lim bo'yicha qidirish" aria-label="Xodim qidirish"
         className="mt-3 w-full rounded-lg border border-line bg-panel px-3 py-2 text-[13px] outline-none focus:border-brand" />
       <div className="mt-2 max-h-[260px] overflow-y-auto rounded-lg border border-line bg-panel">
@@ -155,23 +280,25 @@ function Assign({ order, onSaved }) {
 
 /** Bitta zakaz: qaysi detallar hali belgilanmagan va kim qachon belgiladi. */
 function OrderDialog({ order, onClose, onAssigned }) {
+  const [tick, setTick] = useState(0);
   const ref = useRef(null);
   const [d, setD] = useState(null);
   useEffect(() => {
     if (!order) return;
     ref.current?.showModal();
     setD(null);
-    api(`/api/a/packing/${order.id}`).then(setD).catch(() => setD({ parts: [], scans: [] }));
-  }, [order]);
+    api(`/api/a/packing/${order.id}`).then(setD).catch(() => setD({ parts: [], scans: [], money: [], rating: null }));
+  }, [order, tick]);
   if (!order) return null;
   const missing = d ? d.parts.filter((p) => p.scanned < p.quantity) : [];
   return (
-    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(820px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
+    <dialog ref={ref} onClose={() => onClose(tick > 0)} className="m-auto w-[min(820px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-[16px] font-semibold">{title(order)}</h2>
           <p className="mt-0.5 text-[13px] text-soft">
-            {order.arrived_at ? `Raspildan chiqdi ${fmtDt(order.arrived_at)}` : 'Raspildan hali chiqmagan'} · muddat {order.due ? fmtDt(order.due) : 'yo\'q'}
+            {order.arrived_at ? `Upakovkaga keldi ${fmtDt(order.arrived_at)}` : 'Upakovka listiga hali kelmagan'} · muddat {order.due ? fmtDt(order.due) : 'yo\'q'}
+            {order.corpus_mode ? ` · ${MODE[order.corpus_mode]}` : ''}
             {order.packed_at ? ` · qadoqlandi ${fmtDt(order.packed_at)} (${fmtHours(order.hours)}da)` : ''}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -182,6 +309,7 @@ function OrderDialog({ order, onClose, onAssigned }) {
         <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
       {!order.packed_at && <Assign order={order} onSaved={onAssigned} />}
+      {d && <Money order={order} d={d} onRated={() => setTick((t) => t + 1)} />}
       <div>
         {d === null ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p> : (
           <>
@@ -224,8 +352,8 @@ function OrderDialog({ order, onClose, onAssigned }) {
   );
 }
 
-export default function Packing({ period }) {
-  const { data, error, loading, reload } = useApi(`/api/a/packing?${qs(period)}`);
+export default function Packing({ period, kind = 'fasad' }) {
+  const { data, error, loading, reload } = useApi(`/api/a/packing?${qs(period)}&kind=${kind}`);
   const [picked, setPicked] = useState(null);
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -234,8 +362,12 @@ export default function Packing({ period }) {
 
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
-      <PageHeader title="Upakovka" sub="Korpus va fasad: zakazning har bir detali QR yoki qo'lda belgilanadi, oxirgisi belgilanganda zakaz yopiladi" />
-      <Setup dept={data.dept} />
+      <PageHeader title={KIND[kind]} sub={kind === 'fasad'
+        ? "Karta «Malyarka sklad o'ralgan fasad» listiga kelganda navbatga tushadi; «100% o'raldi» bosilganda bot kartani keyingi listga o'tkazadi"
+        : "Karta «Korpus sehga keldi» listiga kelganda navbatga tushadi; «Tayyor» bosilganda bot kartani «korpus sklad»ga o'tkazadi"} />
+      <Setup dept={data.dept} extra={data.settings?.packer_ids?.length || 0} />
+      <Checklist lines={data.settings?.checklist} />
+      {can('packing.manage') && <PackersBlock kind={kind} onSaved={reload} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Hozir qadoqlanmoqda" value={n.open} tone={n.overdue ? 'bad' : null}
@@ -257,7 +389,8 @@ export default function Packing({ period }) {
                 <button onClick={() => setPicked(o)} className="grid w-full gap-x-5 gap-y-1.5 px-5 py-3 text-left hover:bg-sunken/70 sm:grid-cols-[1fr_170px_220px] sm:items-center">
                   <span className="min-w-0">
                     <span className="block truncate text-[14px] font-medium text-ink">{title(o)}</span>
-                    <span className="block text-[12.5px] text-soft">{o.arrived_at ? `raspildan chiqdi ${fmtDt(o.arrived_at)} · ${fmtHours(o.hours)}dan beri` : 'raspildan hali chiqmagan'}</span>
+                    <span className="block text-[12.5px] text-soft">{o.arrived_at ? `upakovkaga keldi ${fmtDt(o.arrived_at)} · ${fmtHours(o.hours)}dan beri` : "upakovka listiga kelgan vaqti noma'lum"}{o.corpus_mode ? ` · ${MODE[o.corpus_mode]}` : ''}</span>
+                    {o.zone && <span className="mt-1 flex flex-wrap items-center gap-2"><Zone o={o} s={data.settings} />{o.estimate !== null && <span className="text-[12px] text-soft">hozir tugatsa ≈ {som(o.estimate)}</span>}</span>}
                     {o.assignees?.length > 0 && <span className="mt-0.5 flex items-center gap-1 text-[12.5px] text-ink"><UserRound size={13} className="text-soft" aria-hidden />{names(o)}</span>}
                   </span>
                   <span className="block">{o.total ? <><PctBar pct={o.progress} tone={o.overdue ? 'bad' : 'good'} /><span className="block text-[12px] text-faint">{o.done} / {o.total} detal</span></> : <span className="text-[12.5px] text-faint">ro'yxat yo'q</span>}</span>
@@ -269,7 +402,7 @@ export default function Packing({ period }) {
         ) : (
           <div className="flex flex-col items-center gap-2 px-5 py-10 text-center text-[13.5px] text-faint">
             <PackageCheck size={22} aria-hidden />
-            Navbatda zakaz yo'q. Zakaz Trello'da «raspilda tayyor» ro'yxatiga o'tganda shu yerda paydo bo'ladi.
+            Navbatda zakaz yo'q. Karta Trello'da upakovka listiga o'tganda shu yerda paydo bo'ladi.
           </div>
         )}
       </Card>
@@ -303,20 +436,23 @@ export default function Packing({ period }) {
           rowTone={(r) => (r.late ? 'bad' : null)}
           columns={[
             { key: 'order_number', label: 'Zakaz', wrap: true, render: (r) => <span className="font-medium text-ink">{title(r)}</span>, csv: (r) => title(r) },
-            { key: 'arrived_at', label: 'Raspildan chiqdi', render: (r) => fmtDt(r.arrived_at), sort: (r) => r.arrived_at },
+            { key: 'arrived_at', label: 'Upakovkaga keldi', render: (r) => fmtDt(r.arrived_at), sort: (r) => r.arrived_at },
             { key: 'packed_at', label: 'Qadoqlandi', render: (r) => fmtDt(r.packed_at), sort: (r) => r.packed_at },
             { key: 'hours', label: 'Ketgan vaqt', align: 'right', render: (r) => fmtHours(r.hours) },
             { key: 'total', label: 'Detal', align: 'right' },
             { key: 'late', label: 'Natija', render: (r) => (r.late === null ? '—' : r.late ? <Status tone="bad">Kech</Status> : <Status tone="good">O'z vaqtida</Status>), csv: (r) => (r.late ? 'kech' : "o'z vaqtida") },
+            { key: 'amount', label: 'Pul', align: 'right', render: (r) => (r.amount === null ? '—' : <span title={r.paid_zone ? ZONE[r.paid_zone][1] : ''}>{som(r.amount)}</span>), csv: (r) => r.amount ?? '' },
+            { key: 'rating', label: 'Baho', render: (r) => (r.rating ? <Status tone={RATING[r.rating][0]}>{RATING[r.rating][1]}</Status> : <span className="text-faint">—</span>), csv: (r) => (r.rating ? RATING[r.rating][1] : '') },
           ]}
         />
       </Card>
       <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-faint">
         <ScanLine size={14} className="mt-0.5 shrink-0" aria-hidden />
-        Muddat — bo'lim rejasi raspildan chiqqan paytdan (Trello'da stop ro'yxatida turgan vaqt qo'shiladi). Oxirgi detal belgilanganda zakaz yopiladi
-        va bot belgilagan xodimlarga ballni shu muddat bo'yicha yozadi. "Qo'lda" — QR'siz, ro'yxatdan bosib belgilangan detal.
+        Vaqt karta upakovka listiga kelgandan hisoblanadi. {data.settings ? `${data.settings.fast_hours} soatgacha tugatsa — har birlikdan +${fmtNum(data.settings.fast_bonus)}, ${data.settings.slow_hours} soatdan keyin — −${fmtNum(data.settings.slow_penalty)} so'm. ` : ''}
+        Pul detalni belgilaganlarga donasi bo'yicha bo'linadi. "Qo'lda" — QR'siz, ro'yxatdan bosib belgilangan detal; qo'lda belgilangan zakaz video bilan yopiladi.
       </p>
-      <OrderDialog order={picked} onClose={() => setPicked(null)} onAssigned={() => { setPicked(null); reload(); }} />
+      <Report kind={kind} />
+      <OrderDialog order={picked} onClose={(changed) => { setPicked(null); if (changed) reload(); }} onAssigned={() => { setPicked(null); reload(); }} />
     </div>
   );
 }

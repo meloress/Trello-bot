@@ -292,6 +292,10 @@ const VAZIFA_SETTING = { refuse_window_min: 'Rad etish vaqti (daqiqa)', warn_bef
   review_remind_hours: 'Tekshiruv eslatmasi (soat)', deadline_presets: 'Muddat tugmalari', stats_times: 'Statistika vaqtlari' };
 const CHECKLIST_SETTING = { penalty_per_question: 'Javobsiz savol uchun jarima', start_time: 'Savol yuborish vaqti',
   deadline_time: 'Javob muddati', remind_every_min: "Eslatish oralig'i (daqiqa)", points: 'Ball variantlari' };
+const PACKING_LABEL = { unit: 'Birlik', base_price: 'Narx', price_sized: 'Razmerli narx', price_block_qr: 'Blokli QR narx',
+  price_block_check: 'Blokli ptichka narx', fast_hours: 'Bonus muddati (soat)', slow_hours: 'Jarima muddati (soat)', fast_bonus: 'Bonus',
+  slow_penalty: 'Jarima', rating_bonus: '«Bonus» bahosi', rating_bad: '«Sifatsiz» bahosi', checklist: 'Sifat nazorati',
+  done_list: 'Tayyor bo\'lgach list', start_list: 'Upakovka listi' };
 const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...CHECKLIST_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
 const settingVal = (v) => (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) ? "yo'q"
   : v === true ? 'ha' : v === false ? "yo'q" : Array.isArray(v) ? v.join(', ') : String(v));
@@ -361,6 +365,15 @@ export function auditLines({ action, details }, ctx) {
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
     case 'packing.assign':
       return [d.after?.length ? `Kimga: ${d.after.join(', ')}` : "Bo'limning hammasiga qaytarildi", d.before?.length ? `Avval: ${d.before.join(', ')}` : null].filter(Boolean);
+    case 'packing.packers':
+      return diff('Upakovkachi', d.before || [], d.after || [], (x) => x);
+    case 'packing.rate': {
+      const R = { bonus: 'Bonus', norm: 'Norma', bad: 'Sifatsiz' };
+      return [`Baho: ${d.before ? `${R[d.before] || d.before} → ` : ''}${R[d.after] || d.after}`, d.amount ? `${d.amount > 0 ? '+' : '−'}${Math.abs(d.amount)} so'm` : null].filter(Boolean);
+    }
+    case 'packing.settings':
+      return Object.entries(d.changes || {}).map(([k, [a, b]]) => `${PACKING_LABEL[k] || k}: ${Array.isArray(a) || Array.isArray(b)
+        ? `${(a || []).length} → ${(b || []).length} qator` : `${a ?? '—'} → ${b ?? '—'}`}`);
     case 'ball.add':
       return [`${fmtBall(d.score)} ball`, d.reason && `Sabab: «${d.reason}»`].filter(Boolean);
     case 'ball.edit':

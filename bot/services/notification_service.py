@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from core.database import async_session
 from keyboards.miniapp_kb import build_miniapp_button
 from db.models.employee import Employee
-from db.models.packing import PackingOrder, PackingPart, PackingScan
+from db.models.packing import PackingOrder, PackingPart, PackingRecord, PackingScan
 from db.models.task import Task
 from db.repositories import (
     BrigadeRepository,
@@ -387,7 +387,7 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
         watchers: dict[int, int | None] = {}
         await _add_supervisors(session, watchers, task.current_department_id)
         department = await _department_name(session, task.current_department_id)
-    what = "Fasad upakovkaga" if "fasad" in (department or "").lower() else "Upakovkaga"
+    what = "Fasad upakovkaga" if "fasad" in (department or "").lower() else "Korpus upakovkaga"
     due_text = f"{_format_dt(task.deadline)}{_deadline_window(task.deadline)}" if task.deadline else "belgilanmagan"
     detail = (f"🧩 {pieces} dona detal" if has_list
               else "⚠️ Detal ro'yxati (Excel) hali tashlanmagan — belgilash ro'yxat kelgach ishlaydi")
@@ -395,7 +395,7 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None
     for telegram_id in staff.values():
         await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}\n"
-                                      "👉 Mini App → «Upakovka»", reply_markup=keyboard)
+                                      f"👉 Mini App → «{what[:-2]}»", reply_markup=keyboard)
     nobody = "" if staff else f"\n⚠️ «{department}» bo'limida botga ulangan xodim yo'q"
     for employee_id, telegram_id in watchers.items():
         if employee_id not in staff:
@@ -418,12 +418,12 @@ async def notify_packing_assigned(bot: Bot, order_id: int, employee_ids: list[in
     button = build_miniapp_button()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None
     for chat_id in chats:
-        await _send(bot, chat_id, f"📦 Sizga qadoqlash topshirildi: «{title}»\n{detail}{due}\n👉 Mini App → «Upakovka»",
+        await _send(bot, chat_id, f"📦 Sizga qadoqlash topshirildi: «{title}»\n{detail}{due}\n👉 Mini App → «{'Fasad' if order.kind == 'fasad' else 'Korpus'} upakovka»",
                     reply_markup=keyboard)
 
 
 async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool,
-                              video: tuple[str, str] | None = None) -> None:
+                              video: tuple[str, str] | None = None, moved: bool = False) -> None:
     """Zakaz qadoqlandi. Skaner qilganlarga — tasdiq; hold bo'lgan bo'lsa nazoratchi
     `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham.
     Qo'lda yopilgan zakazning paket videosi (`video` = (turi, file_id))
@@ -446,8 +446,12 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
             select(func.count(PackingScan.id), func.min(PackingScan.scanned_at), func.max(PackingScan.scanned_at))
             .join(PackingPart, PackingPart.id == PackingScan.part_id)
             .where(PackingPart.order_id == order_id, PackingScan.manual))).one()
+        money = dict((await session.execute(select(PackingRecord.employee_id, PackingRecord.amount)
+                                            .where(PackingRecord.order_id == order_id))).all())
     title = order.card_name or f"{'Fasad' if order.kind == 'fasad' else 'Zakaz'} {order.order_number}"
-    text = f"✅ Qadoqlandi: «{title}» — hamma detal belgilandi"
+    text = f"✅ Qadoqlandi: «{title}»"
+    if moved:
+        text += "\n➡️ Trello'da karta keyingi listga o'tdi"
     if order.arrived_at is not None and order.packed_at is not None:
         minutes = int((order.packed_at - order.arrived_at).total_seconds() // 60)
         text += f"\n⏱ Upakovka vaqti: {minutes // 60} soat {minutes % 60} daqiqa"
@@ -456,7 +460,8 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
         text += f"\n✍️ Qo'lda belgilangan: {manual_n} dona, {minutes} daqiqada"
     for employee_id, telegram_id in workers.items():
         if employee_id not in bosses:
-            await _send(bot, telegram_id, text)
+            earned = f"\n💰 Sizga: {money[employee_id]:,} so'm".replace(",", " ") if employee_id in money else ""
+            await _send(bot, telegram_id, text + earned)
     for telegram_id in bosses.values():
         if video is not None:
             try:
@@ -473,9 +478,9 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
 
 
 async def notify_packing_video_needed(bot: Bot, telegram_id: int, title: str) -> None:
-    """Oxirgi dona bosildi — xodimdan qadoqlangan paket videosi so'raladi (chatda)."""
+    """«Tayyor» bosildi — xodimdan qadoqlangan paket videosi so'raladi (chatda)."""
     await _send(bot, telegram_id,
-                f"📹 «{title}» — oxirgi dona.\nQadoqlangan paketni videoga olib, shu yerga yuboring: "
+                f"📹 «{title}» — Tayyor.\nQadoqlangan paketni videoga olib, shu yerga yuboring: "
                 f"videoxabar (dumaloq video) yoki oddiy video. Rasm va boshqa narsa qabul qilinmaydi.\n"
                 f"Video kelgach zakaz yopiladi.")
 

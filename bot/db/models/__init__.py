@@ -9,7 +9,7 @@ from db.models.kpi_log import KpiLog
 from db.models.kroy_post import KroyPost
 from db.models.lead import Lead
 from db.models.order_topic import OrderTopic
-from db.models.packing import PackingOrder, PackingPart, PackingScan
+from db.models.packing import PackingOrder, PackingPart, PackingRating, PackingRecord, PackingScan, PackingSetting
 from db.models.penalty_rule import PenaltyRule
 from db.models.stop_log import StopLog
 from db.models.task import Task
@@ -32,6 +32,9 @@ __all__ = [
     "PackingOrder",
     "PackingPart",
     "PackingScan",
+    "PackingSetting",
+    "PackingRecord",
+    "PackingRating",
     "PenaltyRule",
     "StopLog",
     "Task",

@@ -79,10 +79,22 @@ def pure_checks():
     assert ps.order_number("fayl.xlsx") is None
     assert ps.code_text(7, 5) == "07-05"
     # Kim ko'radi (2026-12-12): topshirilmagan — o'sha turdagi bo'lim; topshirilgan — faqat topshirilganlar
-    assert ps.can_see([], "fasad", 5, "fasad") and not ps.can_see([], "fasad", 5, "korpus")
-    assert not ps.can_see([], "fasad", 5, None)  # bo'limdan tashqaridagi odam topshirilmaganini ko'rmaydi
-    assert ps.can_see([5], "fasad", 5, None) and ps.can_see([5, 6], "korpus", 5, "fasad")
-    assert not ps.can_see([6], "fasad", 5, "fasad")  # bo'limdagi boshqasi boshqaga topshirilganini ko'rmaydi
+    assert ps.can_see([], "fasad", 5, {"fasad"}) and not ps.can_see([], "fasad", 5, {"korpus"})
+    assert ps.can_see([], "korpus", 5, {"fasad", "korpus"})  # ikkala turga biriktirilgan
+    assert not ps.can_see([], "fasad", 5, set()) and not ps.can_see([], "fasad", 5, None)  # upakovkachi emas
+    assert ps.can_see([5], "fasad", 5, None) and ps.can_see([5, 6], "korpus", 5, {"fasad"})
+    assert not ps.can_see([6], "fasad", 5, {"fasad"})  # bo'limdagi boshqasi boshqaga topshirilganini ko'rmaydi
+    # FASAD kartasi korpus listiga (yoki teskarisi) tushsa — olinmaydi
+    assert ps.card_kind_ok("fasad", "FASAD 2661 Ali aka") and not ps.card_kind_ok("korpus", "FASAD 2661 Ali aka")
+    assert ps.card_kind_ok("korpus", "2661 Ali aka Chilonzor") and not ps.card_kind_ok("fasad", "2661 Ali aka")
+    # «Tayyor» -> karta keyingi listga (real doska nomlari, 2026-12-12)
+    board = [{"id": "a", "name": "Korpus sehga keldi upakovka bo'lmadi"}, {"id": "b", "name": "korpus sklad 24"},
+             {"id": "c", "name": "Malyarka sklad oralgan fasadlar 24 soat"}, {"id": "d", "name": "Dostavka qilinishi kerak 24"}]
+    assert ps.pick_done_list(board, "a", ["sehga keldi"], "korpus sklad") == ("moved", board[1])
+    assert ps.pick_done_list(board, "c", ["malyarka sklad"], "dostavka qilinishi") == ("moved", board[3])
+    assert ps.pick_done_list(board, "b", ["sehga keldi"], "korpus sklad") == ("not_in_start", None)  # odam ko'chirgan
+    assert ps.pick_done_list(board, "a", ["sehga keldi"], "yo'q list") == ("no_target", None)
+    assert ps.pick_done_list(board, "a", ["sehga keldi"], None) == ("no_target", None)
 
     parts, skipped = ps.parse_rows(BAZIS_ROWS)
     assert [(p["block"], p["position"], p["quantity"]) for p in parts] == [(1, 1, 1), (7, 5, 2), (7, 6, 4)], parts
@@ -322,6 +334,12 @@ async def flow_checks():
         s.add_all([rinat, adham, boss])
         await s.commit()
     bot = FakeBot()
+    moved = []  # haqiqiy Trello'ga bormasin: kartani ko'chirish — soxta, chaqirilganini tekshiramiz
+
+    async def fake_move(order):
+        moved.append(order.id)
+        return "moved"
+    ps._move_card_done = fake_move
 
     # 1) Ro'yxat tashlandi
     parts, skipped = ps.parse_rows(BAZIS_ROWS)
@@ -383,28 +401,45 @@ async def flow_checks():
 
     # 6) Qolganini Rinat skanerlaydi -> qadoqlandi, hold yopildi, ball faqat Rinatga (Adham skanerlamadi)
     bot.sent.clear()
-    # Video keldi, lekin dona oxirgisi emas — hech narsa yozilmaydi, video yo'qolmaydi (2026-12-12 audit)
-    early = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "EARLY"))
-    assert early.result == "not_last" and (await ps.order_detail(oid))["done"] == 1, early
     for code in ["AA2239_07.006"] * 3:
         assert (await ps.scan(bot, oid, rinat.id, code)).result == "ok"
     assert (await ps.mark(bot, oid, by_code["07-06"]["id"], rinat.id)).result == "ok"  # bittasi qo'lda
-    # Qo'lda yopilayotgan korpus zakazi ham — videosiz oxirgi dona qabul qilinmaydi (2026-12-12), hech narsa yozilmaydi
-    blocked = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id)
-    assert blocked.result == "video_needed" and blocked.progress == {"total": 6, "done": 5}, blocked
-    # Qo'lda belgisi bor zakazni "QR"ga o'tib oxirgi birkani skanerlab ham videosiz yopib bo'lmaydi (2026-12-12 audit)
-    via_qr = await ps.scan(bot, oid, rinat.id, "AA2239_02.001")
-    assert via_qr.result == "video_needed" and via_qr.part["id"] == by_code["02-01"]["id"], via_qr
-    assert (await ps.order_detail(oid))["done"] == 5 and not bot.sent
+    # «Tayyor» (TZ 2026-12-12): belgilanmagan dona bor — qabul qilinmaydi
+    assert await ps.finish(bot, oid, rinat.id) == "incomplete"
+    last = await ps.scan(bot, oid, rinat.id, "AA2239_02.001")
+    assert last.result == "ok" and last.progress == {"total": 6, "done": 6} and last.scan_id is not None, last
+    assert (await ps.order_detail(oid))["packed_at"] is None and not bot.sent  # o'zi yopilmaydi
+    assert await ps.finish(bot, oid, rinat.id) == "no_mode"  # korpus: avval blokli/razmerli
+    assert await ps.set_mode(oid, "nimadir") == "bad_mode" and await ps.set_mode(oid, "block_qr") == "ok"
+    # Qo'lda belgisi bor zakaz — faqat paket videosi bilan, hech narsa yozilmaydi
+    assert await ps.finish(bot, oid, rinat.id) == "video_needed" and not bot.sent
     # Boshqa odam (Adham) ham shu zakazga video kutayotgan edi — zakaz yopilgach kutish o'chadi
-    ps._video_wait[adham.id] = (oid, by_code["02-01"]["id"], datetime.now(timezone.utc))
+    ps._video_wait[adham.id] = (oid, datetime.now(timezone.utc))
     # Karta 2 soatdan beri stop listida — pauzada yopilgan upakovka holdi stop vaqti uchun jarima olmasin (2026-12-12 audit)
     from services import trello_hold_service as holds
     await holds.pause_hold(task_id, at=datetime.now(timezone.utc) - timedelta(hours=2))
-    last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "V0"))
+    assert await ps.finish(bot, oid, rinat.id, video=("video", "V0")) == "ok"
     assert ps.pending_video(adham.id) is None
-    assert last.result == "ok" and last.packed_now and last.progress == {"total": 6, "done": 6}, last
-    assert last.scan_id is not None
+    assert await ps.finish(bot, oid, rinat.id) == "packed"
+    assert moved == [oid], moved  # bir marta, «packed» qayta ko'chirmaydi
+    # Brigadir bahosi: bitta, ikkinchisi «already»; web tuzatadi (replace); oylik hisobot JSON'ga sig'adi
+    import json
+    from services import packing_money as pm
+    assert await ps.rate(oid, "zo'r", boss.id) == ("bad_rating", 0)
+    assert await ps.rate(oid, "bonus", boss.id) == ("ok", 500)
+    assert await ps.rate(oid, "bad", boss.id) == ("already", 500)
+    assert await ps.rate(oid, "bad", None, replace=True) == ("ok", -500)
+    assert await ps.rating_targets("2239") == []  # baholangan — qayta so'ralmaydi
+    rep = await ps.report(pm.balance_month(datetime.now(timezone.utc)))
+    json.dumps(rep)
+    me = next(p for p in rep["people"] if p["employee_id"] == rinat.id)
+    assert me["rating"] == -500 and me["packing"] == rep["records"][0]["amount"] and me["total"] == me["packing"] - 500, rep
+    json.dumps(await ps.order_detail(oid))
+    assert any(c == 1003 and "keyingi listga" in t for c, t in bot.sent), bot.sent
+    async with async_session() as s:  # pul — faqat belgilagan Rinatga (Adhamning belgisi bekor qilingan)
+        from db.models import PackingRecord
+        recs = (await s.scalars(select(PackingRecord).where(PackingRecord.order_id == oid))).all()
+        assert [(r.employee_id, r.pieces, r.corpus_mode) for r in recs] == [(rinat.id, 6, "block_qr")], recs
     async with async_session() as s:
         task = await s.get(Task, task_id)
         assert task.status == TaskStatus.COMPLETED, task.status
@@ -417,7 +452,7 @@ async def flow_checks():
     assert any(c == 1001 and "Qadoqlandi" in t for c, t in bot.sent), bot.sent
     assert any(c == 1003 and "Bosqich yakunlandi" in t for c, t in bot.sent), bot.sent
     # Paket videosi rahbarga (hold bo'lsa ham), izohida qo'lda belgilar soni; ishchiga — faqat matn
-    assert any(c == 1003 and t.startswith("VIDEO V0 ✅ Qadoqlandi") and "Qo'lda belgilangan: 2 dona" in t
+    assert any(c == 1003 and t.startswith("VIDEO V0 ✅ Qadoqlandi") and "Qo'lda belgilangan: 1 dona" in t
                for c, t in bot.sent), bot.sent
     assert not any(c == 1001 and t.startswith("VIDEO") for c, t in bot.sent), bot.sent
 
@@ -444,7 +479,11 @@ async def flow_checks():
         oid2 = (await s.execute(select(PackingOrder.id).where(PackingOrder.order_number == "2300"))).scalar_one()
     both = await asyncio.gather(ps.scan(bot, oid2, rinat.id, "AA2300_01.001"),
                                 ps.scan(bot, oid2, adham.id, "AA2300_01.001"))
-    assert [r.result for r in both] == ["ok", "ok"] and sum(r.packed_now for r in both) == 1, both
+    assert [r.result for r in both] == ["ok", "ok"], both
+    assert await ps.set_mode(oid2, "sized") == "ok"
+    # Ikkalasi bir vaqtda «Tayyor» bosadi -> bir marta yopiladi; faqat QR — videosiz; pul ikkiga bo'linadi
+    finished = await asyncio.gather(ps.finish(bot, oid2, rinat.id), ps.finish(bot, oid2, adham.id))
+    assert sorted(finished) == ["ok", "packed"], finished
     async with async_session() as s:
         task2 = await s.get(Task, t2)
         assert task2.status == TaskStatus.COMPLETED
@@ -489,16 +528,17 @@ async def flow_checks():
     await ps.save_list(bot, "2300", "FASAD_2300_v3.xlsx", fp, kind="fasad")  # qaytadan asl ro'yxat
     fdetail = await ps.order_detail(fid)
     assert [(p["name"], p["scanned"], p["code"]) for p in fdetail["parts"]] == [("Фасад", 1, "№1")], fdetail["parts"]
-    # Fasadning oxirgi donasi ham — faqat video (2026-12-12)
+    # Fasad «100% o'raldi» ham — qo'lda belgilangan, faqat video (2026-12-12)
     fpart = fdetail["parts"][0]["id"]
-    assert (await ps.mark(bot, fid, fpart, rinat.id)).result == "video_needed"
-    assert (await ps.order_detail(fid))["done"] == 1
+    assert (await ps.mark(bot, fid, fpart, rinat.id)).result == "ok"
+    assert await ps.finish(bot, fid, rinat.id) == "video_needed"
+    assert (await ps.order_detail(fid))["packed_at"] is None
     # Mini App so'radi -> bot chatda kutadi; video kelganda zakaz yopiladi, video rahbarga boradi
     from handlers.common import packing_video
     bot.sent.clear()
     assert not ps.waiting_video()
-    await ps.request_video(bot, rinat, fid, fpart)
-    assert ps.pending_video(rinat.id) == (fid, fpart)
+    await ps.request_video(bot, rinat, fid)
+    assert ps.pending_video(rinat.id) == fid
     assert any(c == rinat.telegram_id and "videoxabar" in t for c, t in bot.sent), bot.sent
 
     def msg(**kw):
@@ -522,7 +562,7 @@ async def flow_checks():
             raise AssertionError("o'tkazilishi kerak edi")
         except packing_video.SkipHandler:
             pass
-    assert (await ps.order_detail(fid))["done"] == 1 and ps.pending_video(rinat.id)
+    assert (await ps.order_detail(fid))["packed_at"] is None and ps.pending_video(rinat.id)
     bot.sent.clear()
     ok = msg(video_note=SimpleNamespace(file_id="VN1"))
     await packing_video.on_private_message(ok, bot)

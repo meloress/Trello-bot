@@ -10,6 +10,7 @@ const usersRouter = require('./routes/users');
 const settingsRouter = require('./routes/settings');
 const vazifaRouter = require('./routes/vazifa');
 const checklistRouter = require('./routes/checklist');
+const packingRouter = require('./routes/packing');
 
 if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
   console.error(
@@ -57,6 +58,7 @@ app.use('/api/manage', manageRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/vazifa', vazifaRouter);
 app.use('/api/checklist', checklistRouter);
+app.use('/api/packing', packingRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 
 // React panel (web/client -> `npm run build` -> web/dist). SPA: noma'lum yo'l -> index.html.

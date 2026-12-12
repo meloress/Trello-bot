@@ -1,7 +1,7 @@
 """Upakovka (fasad va korpus): qo'lda yopilayotgan zakazning oxirgi donasi — video bilan (2026-12-12, foydalanuvchi:
 "rasm emas videoxabar ... faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin").
 
-Mini App'da oxirgi dona bosilganda server uni yozmaydi ("video_needed") va bot shu xodimdan chatda
+Mini App'da «Tayyor» bosilganda (qo'lda belgisi bor yoki ro'yxatsiz zakaz) server uni yopmaydi ("video_needed") va bot shu xodimdan chatda
 video kutadi (`packing_service.request_video`). Shu yerda: kutilayotgan xodimning videoxabari yoki videosi
 oxirgi donani belgilaydi va zakazni yopadi (video rahbarlarga boradi). Kutilayotgan paytda boshqa narsa
 (rasm, matn, fayl, ovoz...) qabul qilinmaydi; uzatilgan (forward) video ham — o'sha paytda olingan
@@ -24,10 +24,11 @@ ONLY_VIDEO = ("📹 Faqat videoxabar (dumaloq video) yoki video qabul qilinadi �
 FORWARDED = "📹 Videoni hozir o'zingiz olib yuboring — uzatilgan (forward) video qabul qilinmaydi."
 REPLIES = {
     "packed": "Bu zakaz allaqachon qadoqlangan.",
-    "all_scanned": "Bu detal allaqachon belgilangan — Mini App'ni ochib tekshiring.",
     "not_found": "Zakaz topilmadi — Mini App'ni ochib tekshiring.",
-    "not_last": "Zakazda hali belgilanmagan detal bor — Mini App'ni ochib, qolganini belgilang. "
-                "Oxirgisini bosganingizda video yana so'raladi.",
+    "incomplete": "Zakazda hali belgilanmagan detal bor — Mini App'ni ochib, qolganini belgilang. "
+                  "Keyin «Tayyor»ni bosing — video yana so'raladi.",
+    "no_mode": "Avval Mini App'da qanday o'raganingizni tanlang (blokli / razmerli), keyin «Tayyor».",
+    "no_list": "Detal ro'yxati hali kelmagan — zakazni yopib bo'lmaydi.",
 }
 
 
@@ -56,10 +57,9 @@ async def on_private_message(message: Message, bot: Bot) -> None:
     if message.forward_origin is not None:
         await message.answer(FORWARDED)
         return
-    order_id, part_id = wait
     packing_service.drop_video_wait(employee.id)
-    res = await packing_service.mark(bot, order_id, part_id, employee.id, video=proof)
-    if res.result == "ok":
+    result = await packing_service.finish(bot, wait, employee.id, video=proof)
+    if result == "ok":
         await message.answer("✅ Video qabul qilindi — zakaz qadoqlandi.")
     else:
-        await message.answer(REPLIES.get(res.result, "Belgilanmadi — Mini App'ni ochib qayta urinib ko'ring."))
+        await message.answer(REPLIES.get(result, "Yopilmadi — Mini App'ni ochib qayta urinib ko'ring."))

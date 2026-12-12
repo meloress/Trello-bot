@@ -6,10 +6,11 @@ bog'lanadi; tur — "korpus" yoki "fasad" (2026-12-09: bir zakazning korpusi va
 FASADI bir xil raqamda keladi, ikkalasi alohida qadoqlanadi). Upakovka VAQTI va BALLI bu jadvallarda emas —
 ular `tasks` qatorida (bo'lim holdi, `task_id`), eski ball dvigateli bilan."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import ARRAY, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db.base import TimestampedBase
@@ -33,6 +34,8 @@ class PackingOrder(TimestampedBase):
     list_uploaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Kimga topshirilgan (web panel, 2026-12-12): bo'sh = bo'limning hammasi; to'ldirilgan = faqat shular
     assignee_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False, default=list, server_default="{}")
+    # Korpus: qanday o'raladi (2026-12-12, TZ) — sized (razmerli) | block_qr | block_check (blokli, ptichkali); fasadda NULL
+    corpus_mode: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
 
 class PackingPart(TimestampedBase):
@@ -71,3 +74,70 @@ class PackingScan(TimestampedBase):
     code: Mapped[str] = mapped_column(String(60), nullable=False, default="")
     manual: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PackingSetting(TimestampedBase):
+    """Upakovka narxlari va qoidalari, tur bo'yicha bitta qator (`packing_money` ishlatadi; web panel Sozlamalar
+    → «Upakovka»da o'zgaradi). Korpus narxlari: razmerli / blokli-QR / blokli-ptichkali; fasad — `base_price`."""
+
+    __tablename__ = "packing_settings"
+
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
+    unit: Mapped[str] = mapped_column(String(10), nullable=False, default="m2", server_default="m2")
+    base_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    price_sized: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    price_block_qr: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    price_block_check: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    fast_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24, server_default="24")
+    slow_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=72, server_default="72")
+    fast_bonus: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")
+    slow_penalty: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")
+    rating_bonus: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")
+    rating_bad: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")
+    checklist: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Tayyor bo'lganda karta shu so'z bor listga o'tadi (start listi — departments.trello_start_list)
+    done_list: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    # Bo'limidan qat'i nazar shu turning upakovkachisi (admin panelda biriktiriladi)
+    packer_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False, default=list, server_default="{}")
+
+
+class PackingRecord(TimestampedBase):
+    """Qadoqlangan zakaz bo'yicha bir upakovkachining puli (ulushi — belgilagan donasi bo'yicha)."""
+
+    __tablename__ = "packing_records"
+    __table_args__ = (UniqueConstraint("order_id", "employee_id", name="uq_packing_records_order_employee"),)
+
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("packing_orders.id", ondelete="CASCADE", name="fk_packing_records_order_id"), nullable=False)
+    employee_id: Mapped[int] = mapped_column(
+        ForeignKey("employees.id", name="fk_packing_records_employee_id"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    corpus_mode: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    area_m2: Mapped[float] = mapped_column(Numeric(10, 3, asdecimal=False), nullable=False, default=0)
+    pieces: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # shu odam belgilagan dona
+    share: Mapped[float] = mapped_column(Numeric(6, 4, asdecimal=False), nullable=False, default=1)
+    unit: Mapped[str] = mapped_column(String(10), nullable=False)
+    base_rate: Mapped[int] = mapped_column(Integer, nullable=False)
+    adj_rate: Mapped[int] = mapped_column(Integer, nullable=False)
+    time_zone: Mapped[str] = mapped_column(String(10), nullable=False)  # bonus | standard | penalty
+    base_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    time_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PackingRating(TimestampedBase):
+    """Ustanovka brigadirining upakovka bahosi — zakazga bitta. Pul BAHO oyining balansiga (`balance_month`)."""
+
+    __tablename__ = "packing_ratings"
+
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("packing_orders.id", ondelete="CASCADE", name="fk_packing_ratings_order_id"),
+        nullable=False, unique=True)
+    rated_by: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("employees.id", name="fk_packing_ratings_rated_by"), nullable=True)
+    rating: Mapped[str] = mapped_column(String(10), nullable=False)  # bonus | norm | bad
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    rated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    balance_month: Mapped[date] = mapped_column(Date, nullable=False)

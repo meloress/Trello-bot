@@ -34,13 +34,14 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, func, or_, select
 
+from config import settings as app_config
 from core.database import async_session
 from db.models.department import Department
 from db.models.employee import Employee
-from db.models.packing import PackingOrder, PackingPart, PackingScan
+from db.models.packing import PackingOrder, PackingPart, PackingRating, PackingRecord, PackingScan, PackingSetting
 from db.models.task import Task
 from db.models.task_assignment import TaskAssignment
-from services import notification_service, trello_hold_service as holds
+from services import notification_service, packing_money as pm, trello_hold_service as holds
 from utils.enums import Role, TaskStatus
 from utils.modules import MEBEL
 
@@ -95,10 +96,17 @@ def department_kind(department) -> str:
     return "fasad" if _FASAD_WORD.search(getattr(department, "name", None) or "") else "korpus"
 
 
-def can_see(assignee_ids, kind: str, employee_id: int, staff_kind: str | None) -> bool:
-    """Bo'lim xodimi yoki topshirilgan odam zakazni ko'radimi (admin/rahbar/kuzatuvchi — doim, bu yerga kelmaydi).
-    Topshirilgan zakaz (web panel, 2026-12-12) — faqat topshirilganlarga; topshirilmagani — o'sha turdagi bo'limga."""
-    return employee_id in assignee_ids if assignee_ids else staff_kind == kind
+def can_see(assignee_ids, kind: str, employee_id: int, staff_kinds) -> bool:
+    """Upakovkachi yoki topshirilgan odam zakazni ko'radimi (admin/rahbar/kuzatuvchi — doim, bu yerga kelmaydi).
+    Topshirilgan zakaz (web panel, 2026-12-12) — faqat topshirilganlarga; topshirilmagani — shu turning
+    upakovkachilariga (`staff_kinds`: bo'limi turi + admin panelda biriktirilgan turlar)."""
+    return employee_id in assignee_ids if assignee_ids else kind in (staff_kinds or ())
+
+
+def card_kind_ok(kind: str, card_name: str | None) -> bool:
+    """FASAD kartasi faqat fasad upakovkasiga, korpus kartasi — korpusga (korpus kartasi ham ba'zan
+    "Malyarka sklad"ga tushadi, FASAD kartasi "Korpus sehga keldi"ga — real doska tarixi, 2026-12-12)."""
+    return ("fasad" in (card_name or "").lower()) == (kind == "fasad")
 
 
 def kind_label(kind: str) -> str:
@@ -476,15 +484,10 @@ async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped
         order.list_uploaded_at = _now()
         await session.flush()
         progress = await _progress(session, order.id)
-        packed_now = bool(parts) and progress["done"] >= progress["total"]
-        if packed_now:
-            order.packed_at = _now()
         await session.commit()
-        order_id = order.id
-    if packed_now:
-        await _finish(bot, order_id)
+    # Qadoqlash endi faqat «Tayyor» bilan (`finish`) — ro'yxat qayta tashlanib hammasi belgilangan bo'lib qolsa ham.
     return SaveResult(number, status, kind, kinds=len(parts), pieces=progress["total"],
-                      skipped=skipped, removed=removed, packed_now=packed_now)
+                      skipped=skipped, removed=removed)
 
 
 async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, department) -> int | None:
@@ -495,6 +498,10 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
     kind = department_kind(department)
     if number is None:
         logger.warning("packing: karta nomida zakaz raqami yo'q (%s)", card_name)
+        return None
+    if not card_kind_ok(kind, card_name):
+        logger.info("packing: %s kartasi %s upakovka listiga tushdi — olinmadi (%s)",
+                    "FASAD" if kind == "korpus" else "korpus", kind, card_name)
         return None
     async with async_session() as session:
         order = await _get_or_create(session, number, kind)
@@ -515,8 +522,8 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
         order.arrived_at = order.arrived_at or at
         if task_id is not None:
             order.task_id = task_id
-            if order.assignee_ids:  # oldin topshirilgan — muddat/xabar shu odamlarga
-                await _sync_hold_staff(session, order)
+            # topshirilganlar yoki bo'lim + biriktirilgan upakovkachilar — muddat/xabar shularga
+            await _sync_hold_staff(session, order)
         progress = await _progress(session, order.id)
         await session.commit()
     if task_id is not None:
@@ -531,12 +538,59 @@ async def _sync_hold_staff(session, order: PackingOrder) -> None:
     task = await session.get(Task, order.task_id) if order.task_id else None
     if task is None or task.status == TaskStatus.COMPLETED:
         return
-    staff = list(order.assignee_ids) or holds.label_staff((await session.execute(select(Employee.id, Employee.role).where(
-        Employee.department_id == task.current_department_id, Employee.is_active,
-        Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).all())
+    extra = (await _settings(session, order.kind)).packer_ids
+    staff = list(order.assignee_ids) or list(dict.fromkeys([
+        *holds.label_staff((await session.execute(select(Employee.id, Employee.role).where(
+            Employee.department_id == task.current_department_id, Employee.is_active,
+            Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).all()),
+        *(await session.scalars(select(Employee.id).where(Employee.id.in_(extra), Employee.is_active))).all()]))
     await session.execute(delete(TaskAssignment).where(TaskAssignment.task_id == task.id))
     for employee_id in staff:
         session.add(TaskAssignment(task_id=task.id, employee_id=employee_id))
+
+
+async def _settings(session, kind: str) -> PackingSetting:
+    row = await session.scalar(select(PackingSetting).where(PackingSetting.kind == kind))
+    return row if row is not None else PackingSetting(kind=kind, unit="m2", base_price=0, price_sized=0,
+                                                      price_block_qr=0, price_block_check=0, fast_hours=24,
+                                                      slow_hours=72, fast_bonus=500, slow_penalty=500, rating_bonus=500,
+                                                      rating_bad=500, checklist=[], done_list=None, packer_ids=[])
+
+
+SETTING_FIELDS = ("unit", "base_price", "price_sized", "price_block_qr", "price_block_check", "fast_hours",
+                  "slow_hours", "fast_bonus", "slow_penalty", "rating_bonus", "rating_bad", "checklist", "done_list")
+
+
+async def public_settings() -> dict:
+    """Mini App uchun: tur -> narx/muddat qoidalari va sifat nazorati ro'yxati (upakovkachilar ro'yxati emas)."""
+    async with async_session() as session:
+        return {kind: {f: getattr(await _settings(session, kind), f) for f in SETTING_FIELDS} for kind in KINDS}
+
+
+async def packer_kinds(employee_id: int, department) -> set[str]:
+    """Xodim qaysi turning upakovkachisi: bo'limi (start-listi bor bo'lsa) + admin panelda biriktirilgani."""
+    kinds = {department_kind(department)} if department is not None and department.trello_start_list else set()
+    async with async_session() as session:
+        kinds |= set((await session.scalars(select(PackingSetting.kind)
+                                            .where(PackingSetting.packer_ids.any(employee_id)))).all())
+    return kinds
+
+
+async def set_mode(order_id: int, mode: str) -> str:
+    """Korpus: «Blokli yoki razmerli?» javobi. Qadoqlanguncha o'zgartirsa bo'ladi. ok | not_found | packed | bad_mode."""
+    if mode not in pm.MODES:
+        return "bad_mode"
+    async with async_session() as session:
+        order = await _lock_order(session, order_id=order_id)
+        if order is None:
+            return "not_found"
+        if order.kind != "korpus":
+            return "bad_mode"
+        if order.packed_at is not None:
+            return "packed"
+        order.corpus_mode = mode
+        await session.commit()
+    return "ok"
 
 
 async def assign(bot, order_id: int, employee_ids: list[int]) -> tuple[str, list[int]]:
@@ -574,6 +628,13 @@ async def has_assigned(employee_id: int, open_only: bool = True) -> bool:
         return (await session.scalar(query.limit(1))) is not None
 
 
+async def assigned_kinds(employee_id: int) -> set[str]:
+    """Xodimga topshirilgan ochiq zakazlar turlari — bo'limdan tashqaridagi odamga ham shu tab ochiladi."""
+    async with async_session() as session:
+        return set((await session.scalars(select(PackingOrder.kind).distinct().where(
+            PackingOrder.assignee_ids.any(employee_id), PackingOrder.packed_at.is_(None)))).all())
+
+
 async def order_access(order_id: int) -> tuple[str, list[int]] | None:
     async with async_session() as session:
         row = (await session.execute(select(PackingOrder.kind, PackingOrder.assignee_ids)
@@ -588,8 +649,7 @@ async def _has_manual(session, order_id: int) -> bool:
 
 
 async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: bool,
-                    part_id: int | None = None, label=None,
-                    video: tuple[str, str] | None = None) -> ScanResult:
+                    part_id: int | None = None, label=None) -> ScanResult:
     async with async_session() as session:
         order = await _lock_order(session, order_id=order_id)
         if order is None:
@@ -617,26 +677,9 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
         session.add(row)
         part.scanned += 1
         await session.flush()
-        progress = await _progress(session, order.id)
-        packed_now = progress["done"] >= progress["total"]
-        # Qo'lda yopilayotgan zakaz: oxirgi dona faqat paket videosi/videoxabari bilan (rahbarga boradi) —
-        # fasad ham, korpus ham (2026-12-12, foydalanuvchi: "boshqa hech narsani qabul qilmasin"). Zakazda
-        # qo'lda belgi bo'lsa oxirgisi QR bilan bo'lsa ham video kerak — aks holda video so'ralganda "QR"ga
-        # o'tib oxirgi birkani skanerlab videosiz yopib bo'lardi (2026-12-12 audit).
-        needs_video = packed_now and video is None and (manual or await _has_manual(session, order.id))
-        # Video keldi, lekin bu dona endi oxirgisi emas (orada kimdir belgini bekor qildi) — video
-        # yo'qolib ketmasin: hech narsa yozilmaydi, xodim Mini App'da qaytadan oxirgisini bosadi.
-        if needs_video or (video is not None and not packed_now):
-            before = _part_dict(part) | {"scanned": part.scanned - 1}
-            await session.rollback()
-            return ScanResult("video_needed" if needs_video else "not_last", part=before,
-                              progress={"total": progress["total"], "done": progress["done"] - 1})
-        if packed_now:
-            order.packed_at = _now()
-        result = ScanResult("ok", part=_part_dict(part), progress=progress, packed_now=packed_now, scan_id=row.id)
+        result = ScanResult("ok", part=_part_dict(part), progress=await _progress(session, order.id), scan_id=row.id)
         await session.commit()
-    if packed_now:
-        await _finish(bot, order_id, video=video)
+    # Hammasi belgilansa ham zakaz o'zi yopilmaydi — upakovkachi «Tayyor»ni bosadi (`finish`, TZ 2026-12-12).
     return result
 
 
@@ -647,41 +690,67 @@ async def scan(bot, order_id: int, employee_id: int, code: str) -> ScanResult:
     return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code=code, manual=False, label=label)
 
 
-async def mark(bot, order_id: int, part_id: int, employee_id: int,
-               video: tuple[str, str] | None = None) -> ScanResult:
+async def mark(bot, order_id: int, part_id: int, employee_id: int) -> ScanResult:
     """Qo'lda belgilash (Mini App'da "Qo'lda" rejimi yoki kodsiz detal) — `manual` bilan
-    alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi. Zakazni
-    yopadigan oxirgi dona `video`siz ("video_needed") qabul qilinmaydi. `video` = ("video_note" | "video", Telegram file_id)."""
-    return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True,
-                           part_id=part_id, video=video)
+    alohida yoziladi, rahbar va web panel qo'lda belgilanganlarni alohida ko'radi."""
+    return await _add_scan(bot, order_id=order_id, employee_id=employee_id, code="", manual=True, part_id=part_id)
 
 
-# Oxirgi dona videosi Telegram CHATIDA keladi (Mini App videoxabar yozolmaydi). Mini App'da
-# oxirgi dona bosilganda ("video_needed") bot shu xodimdan video kutadi: xodim -> (zakaz, detal, vaqt).
-# ponytail: jarayon xotirasida — deploy bo'lsa yo'qoladi, xodim oxirgi donani qayta bosadi (bot shuni aytadi).
+async def finish(bot, order_id: int, employee_id: int, video: tuple[str, str] | None = None) -> str:
+    """«Tayyor» (korpus) / «100% o'raldi» (fasad), TZ 2026-12-12: zakaz qadoqlandi, pul yoziladi, karta
+    Trello'da keyingi listga o'tadi. Qaytaradi: ok | not_found | packed | incomplete | no_list | no_mode | video_needed.
+
+    Hamma dona belgilangan bo'lishi shart. Ro'yxatsiz zakaz faqat narx birligi m² bo'lmasa (m²ni o'lchamsiz
+    hisoblab bo'lmaydi). Qo'lda belgisi bor (yoki ro'yxatsiz) zakaz — faqat paket videosi bilan (rahbarga boradi;
+    2026-12-12, foydalanuvchi: "faqat videoxabar yoki video"); faqat QR bilan belgilangani — videosiz.
+    `video` = ("video_note" | "video", Telegram file_id)."""
+    async with async_session() as session:
+        order = await _lock_order(session, order_id=order_id)
+        if order is None:
+            return "not_found"
+        if order.packed_at is not None:
+            return "packed"
+        progress = await _progress(session, order.id)
+        if progress["total"] == 0 and (await _settings(session, order.kind)).unit == "m2":
+            return "no_list"
+        if progress["done"] < progress["total"]:
+            return "incomplete"
+        if order.kind == "korpus" and order.corpus_mode is None:
+            return "no_mode"
+        if video is None and (progress["total"] == 0 or await _has_manual(session, order.id)):
+            return "video_needed"
+        order.packed_at = _now()
+        await session.commit()
+    await _finish(bot, order_id, video=video, finisher_id=employee_id)
+    return "ok"
+
+
+# Paket videosi Telegram CHATIDA keladi (Mini App videoxabar yozolmaydi). «Tayyor» bosilganda video kerak bo'lsa
+# ("video_needed") bot shu xodimdan video kutadi: xodim -> (zakaz, vaqt).
+# ponytail: jarayon xotirasida — deploy bo'lsa yo'qoladi, xodim «Tayyor»ni qayta bosadi (bot shuni aytadi).
 VIDEO_WAIT = timedelta(hours=1)
-_video_wait: dict[int, tuple[int, int, datetime]] = {}
+_video_wait: dict[int, tuple[int, datetime]] = {}
 
 
 def waiting_video() -> bool:
     return bool(_video_wait)
 
 
-def pending_video(employee_id: int) -> tuple[int, int] | None:
+def pending_video(employee_id: int) -> int | None:
     wait = _video_wait.get(employee_id)
-    if wait is None or _now() - wait[2] > VIDEO_WAIT:
+    if wait is None or _now() - wait[1] > VIDEO_WAIT:
         _video_wait.pop(employee_id, None)
         return None
-    return wait[0], wait[1]
+    return wait[0]
 
 
 def drop_video_wait(employee_id: int) -> None:
     _video_wait.pop(employee_id, None)
 
 
-async def request_video(bot, employee, order_id: int, part_id: int) -> None:
-    """Oxirgi dona bosildi — videoni kutamiz va xodimga chatda aytamiz."""
-    _video_wait[employee.id] = (order_id, part_id, _now())
+async def request_video(bot, employee, order_id: int) -> None:
+    """«Tayyor» bosildi, video kerak — kutamiz va xodimga chatda aytamiz."""
+    _video_wait[employee.id] = (order_id, _now())
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
     if order is not None and employee.telegram_id:
@@ -713,20 +782,96 @@ async def undo_scan(scan_id: int, employee) -> str:
     return "ok"
 
 
-async def _finish(bot, order_id: int, video: tuple[str, str] | None = None) -> None:
-    """Zakaz qadoqlandi: hold ijrochilari skaner qilganlarga almashtiriladi va hold
-    eski dvigatel bilan yopiladi (kechiksa ball). Hold yo'q bo'lsa — faqat xabar."""
+async def _write_records(session, order: PackingOrder, finisher_id: int | None) -> dict[int, int]:
+    """Qadoqlangan zakaz puli (`packing_money`): belgilagan ishchi/brigadirlarga donasi ulushida; hech kim
+    belgilamagan bo'lsa (ro'yxatsiz zakaz) — «Tayyor»ni bosganga, u ishchi/brigadir bo'lsa. -> {xodim: dona}"""
+    counts = dict((await session.execute(
+        select(PackingScan.employee_id, func.count(PackingScan.id))
+        .join(PackingPart, PackingPart.id == PackingScan.part_id)
+        .join(Employee, Employee.id == PackingScan.employee_id)
+        .where(PackingPart.order_id == order.id, Employee.role.in_([Role.WORKER, Role.BRIGADIER]))
+        .group_by(PackingScan.employee_id))).all())
+    if not counts and finisher_id is not None and await session.scalar(
+            select(Employee.id).where(Employee.id == finisher_id, Employee.role.in_([Role.WORKER, Role.BRIGADIER]))):
+        counts = {finisher_id: 0}
+    if not counts:
+        return {}
+    s = await _settings(session, order.kind)
+    parts = (await session.execute(select(PackingPart.length, PackingPart.width, PackingPart.quantity)
+                                   .where(PackingPart.order_id == order.id))).all()
+    pieces = sum(q for _, _, q in parts)
+    area = pm.area_m2(parts)
+    mode = order.corpus_mode if order.kind == "korpus" else None
+    money = pm.order_amount(s, order.kind, mode, area, pieces, order.arrived_at, order.packed_at)
+    weights = {k: v for k, v in counts.items() if v} or {k: 1 for k in counts}
+    base, total = pm.split(money["base"], weights), pm.split(money["total"], weights)
+    whole = sum(weights.values())
+    await session.execute(delete(PackingRecord).where(PackingRecord.order_id == order.id))
+    for employee_id, weight in weights.items():
+        session.add(PackingRecord(
+            order_id=order.id, employee_id=employee_id, kind=order.kind, corpus_mode=mode,
+            started_at=order.arrived_at, completed_at=order.packed_at, area_m2=area, pieces=counts[employee_id],
+            share=round(weight / whole, 4), unit=s.unit, base_rate=money["base_rate"], adj_rate=money["adj_rate"],
+            time_zone=money["zone"], base_amount=base[employee_id], time_amount=total[employee_id] - base[employee_id],
+            amount=total[employee_id]))
+    return counts
+
+
+def pick_done_list(lists: list[dict], current_list_id: str, start_words: list[str],
+                   done_list: str | None) -> tuple[str, dict | None]:
+    """Kartani qayerga o'tkazish (sof): faqat hozir start listida tursa, nomida `done_list` bor birinchi listga."""
+    current = next((l["name"].lower() for l in lists if l["id"] == current_list_id), "")
+    if not any(w in current for w in start_words):
+        return "not_in_start", None
+    target = next((l for l in lists if done_list and done_list.lower() in l["name"].lower()), None)
+    return ("moved", target) if target else ("no_target", None)
+
+
+async def _move_card_done(order: PackingOrder) -> str:
+    """Tayyor: Trello'da karta keyingi listga (TZ 2026-12-12 — botning Trello'ga yozadigan yagona joyi
+    Nazorat Trello'da). Faqat karta hali upakovka (start) listida tursa; odam allaqachon ko'chirgan bo'lsa
+    tegilmaydi. Qaytaradi: moved | no_card | not_in_start | no_target | closed."""
+    from trello.client import TrelloClient  # aiohttp sessiyasi faqat shu yerda kerak
+
+    async with async_session() as session:
+        s = await _settings(session, order.kind)
+        words = [w for d in await holds.start_list_departments() if department_kind(d) == order.kind
+                 for w in holds.start_list_words(d)]
+    if not order.trello_card_id:
+        return "no_card"
+    if not s.done_list or not words:
+        return "no_target"
+    async with TrelloClient(app_config.trello_api_key, app_config.trello_token) as trello:
+        card = await trello.get_card(order.trello_card_id)
+        if card.get("closed"):
+            return "closed"
+        lists = await trello._request("GET", f"/boards/{card['idBoard']}/lists",
+                                      params={"fields": "name", "filter": "open"})
+        status, target = pick_done_list(lists, card["idList"], words, s.done_list)
+        if target is None:
+            return status
+        await trello.move_card_to_list(order.trello_card_id, target["id"])
+    return "moved"
+
+
+async def _finish(bot, order_id: int, video: tuple[str, str] | None = None, finisher_id: int | None = None) -> None:
+    """Zakaz qadoqlandi: pul yoziladi, hold ijrochilari belgilaganlarga almashtiriladi va hold eski dvigatel
+    bilan yopiladi (kechiksa ball), karta Trello'da keyingi listga o'tadi. Hold yo'q bo'lsa — pul va xabar."""
     for employee_id, wait in list(_video_wait.items()):  # yopilgan zakaz uchun video kutilmasin
         if wait[0] == order_id:
             _video_wait.pop(employee_id, None)
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
+        await _write_records(session, order, finisher_id)
         scanner_ids = list((await session.scalars(
             select(Employee.id).distinct()
             .join(PackingScan, PackingScan.employee_id == Employee.id)
             .join(PackingPart, PackingPart.id == PackingScan.part_id)
             .where(PackingPart.order_id == order_id, Employee.is_active,
                    Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).all())
+        if not scanner_ids and finisher_id is not None and await session.scalar(select(Employee.id).where(
+                Employee.id == finisher_id, Employee.role.in_([Role.WORKER, Role.BRIGADIER]))):
+            scanner_ids = [finisher_id]
         task = await session.get(Task, order.task_id) if order.task_id else None
         open_task = task is not None and task.status != TaskStatus.COMPLETED
         if open_task and scanner_ids:
@@ -739,22 +884,29 @@ async def _finish(bot, order_id: int, video: tuple[str, str] | None = None) -> N
         department_id = task.current_department_id if task is not None else None
     if open_task:
         await holds.close_label_holds(bot, card_id, at=packed_at, department_id=department_id)
+    try:
+        moved = await _move_card_done(order)
+    except Exception:  # Trello yiqilsa ham qadoqlash yozilgan — odam kartani qo'lda ko'chiradi
+        logger.exception("packing: kartani keyingi listga o'tkazib bo'lmadi (zakaz %s)", order_id)
+        moved = "error"
+    logger.info("packing: zakaz %s qadoqlandi, Trello: %s", order_id, moved)
     await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task,
-                                                   video=video)
+                                                   video=video, moved=moved == "moved")
 
 
 async def list_orders(state: str = "open", kind: str | None = None,
-                      viewer: tuple[int, str | None] | None = None) -> list[dict]:
+                      viewer: tuple[int, set] | None = None) -> list[dict]:
     """Ochiq (qadoqlanmagan) yoki oxirgi qadoqlangan zakazlar; `kind` berilsa — faqat shu tur.
-    `viewer` = (xodim id, bo'limi turi | None) — faqat u ko'radiganlari (`can_see` bilan bir xil qoida)."""
+    `viewer` = (xodim id, upakovkachi turlari) — faqat u ko'radiganlari (`can_see` bilan bir xil qoida)."""
     async with async_session() as session:
         query = select(PackingOrder, Task).outerjoin(Task, Task.id == PackingOrder.task_id)
         if kind is not None:
             query = query.where(PackingOrder.kind == kind)
         if viewer is not None:
             seen = PackingOrder.assignee_ids.any(viewer[0])
-            if viewer[1] is not None:
-                seen = or_(seen, and_(func.cardinality(PackingOrder.assignee_ids) == 0, PackingOrder.kind == viewer[1]))
+            if viewer[1]:
+                seen = or_(seen, and_(func.cardinality(PackingOrder.assignee_ids) == 0,
+                                      PackingOrder.kind.in_(sorted(viewer[1]))))
             query = query.where(seen)
         if state == "packed":
             query = query.where(PackingOrder.packed_at.isnot(None)).order_by(PackingOrder.packed_at.desc()).limit(100)
@@ -772,7 +924,22 @@ async def _order_dict(session, order: PackingOrder, task: Task | None) -> dict:
     progress = await _progress(session, order.id)
     names = dict((await session.execute(select(Employee.id, Employee.full_name)
                                         .where(Employee.id.in_(order.assignee_ids)))).all()) if order.assignee_ids else {}
+    area = pm.area_m2((await session.execute(select(PackingPart.length, PackingPart.width, PackingPart.quantity)
+                                             .where(PackingPart.order_id == order.id))).all())
+    money = None
+    if order.packed_at is not None:
+        rows = (await session.execute(select(PackingRecord, Employee.full_name)
+                                      .join(Employee, Employee.id == PackingRecord.employee_id)
+                                      .where(PackingRecord.order_id == order.id))).all()
+        rating = await session.scalar(select(PackingRating).where(PackingRating.order_id == order.id))
+        money = {
+            "total": sum(r.amount for r, _ in rows), "zone": rows[0][0].time_zone if rows else None,
+            "people": [{"id": r.employee_id, "name": n, "amount": r.amount, "pieces": r.pieces} for r, n in rows],
+            "rating": None if rating is None else {"rating": rating.rating, "amount": rating.amount,
+                                                   "at": rating.rated_at.isoformat()},
+        }
     return {
+        "area_m2": area, "corpus_mode": order.corpus_mode, "money": money,
         "assignee_ids": list(order.assignee_ids),
         "assignees": [{"id": i, "name": names[i]} for i in order.assignee_ids if i in names],
         "id": order.id, "order_number": order.order_number, "kind": order.kind, "card_name": order.card_name,
@@ -833,3 +1000,116 @@ async def order_detail(order_id: int) -> dict | None:
             select(func.count(PackingScan.id)).join(PackingPart, PackingPart.id == PackingScan.part_id)
             .where(PackingPart.order_id == order_id, PackingScan.manual)) or 0)
     return data
+
+
+# ---------------------------------------------------------------- brigadir bahosi va hisobot (TZ 2026-12-12)
+
+async def rating_targets(number: str) -> list[dict]:
+    """Ustanovkasi tugagan zakazning qadoqlangan upakovkalari (fasad, korpus) — baholash bloklari uchun."""
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(PackingOrder.id, PackingOrder.kind, PackingOrder.card_name, PackingOrder.packed_at,
+                   func.string_agg(Employee.full_name, ", "))
+            .join(PackingRecord, PackingRecord.order_id == PackingOrder.id)
+            .join(Employee, Employee.id == PackingRecord.employee_id)
+            .where(PackingOrder.order_number == number, PackingOrder.packed_at.isnot(None))
+            .group_by(PackingOrder.id).order_by(PackingOrder.kind))).all()
+        rated = set((await session.scalars(select(PackingRating.order_id)
+                                           .where(PackingRating.order_id.in_([r[0] for r in rows])))).all())
+    return [{"order_id": i, "kind": k, "card_name": c, "packed_at": p, "packers": who}
+            for i, k, c, p, who in rows if i not in rated]
+
+
+async def rate(order_id: int, rating: str, rated_by: int | None, *, replace: bool = False) -> tuple[str, int]:
+    """Brigadir bahosi: zakazga bitta (ikkinchisi — "already"); `replace` — admin web panelda tuzatadi.
+    Pul baho qo'yilgan oyga. Qaytaradi: (ok | already | not_found | bad_rating, summa)."""
+    if rating not in pm.RATINGS:
+        return "bad_rating", 0
+    async with async_session() as session:
+        order = await _lock_order(session, order_id=order_id)
+        if order is None or order.packed_at is None:
+            return "not_found", 0
+        row = await session.scalar(select(PackingRating).where(PackingRating.order_id == order_id))
+        if row is not None and not replace:
+            return "already", row.amount
+        amount = pm.rating_amount(await _settings(session, order.kind), rating)
+        now = _now()
+        if row is None:
+            session.add(PackingRating(order_id=order_id, rated_by=rated_by, rating=rating, amount=amount,
+                                      rated_at=now, balance_month=pm.balance_month(now)))
+        else:
+            row.rating, row.amount, row.rated_by, row.rated_at = rating, amount, rated_by, now
+            row.balance_month = pm.balance_month(now)
+        await session.commit()
+    return "ok", amount
+
+
+async def report(month, employee_id: int | None = None, kind: str | None = None) -> dict:
+    """Oylik hisobot: shu oyda qadoqlanganlar puli + shu oyda qo'yilgan baholar (asl zakaz va qadoqlangan sanasi
+    bilan, bo'linishi — o'sha zakazdagi ulushi bo'yicha) + hozir qo'lidagi o'ralmaganlar (`employee_id` bo'lsa)."""
+    start, end = pm.month_bounds(month)
+    async with async_session() as session:
+        query = (select(PackingRecord, PackingOrder.order_number, PackingOrder.card_name, Employee.full_name)
+                 .join(PackingOrder, PackingOrder.id == PackingRecord.order_id)
+                 .join(Employee, Employee.id == PackingRecord.employee_id)
+                 .where(PackingRecord.completed_at >= start, PackingRecord.completed_at < end))
+        if employee_id is not None:
+            query = query.where(PackingRecord.employee_id == employee_id)
+        if kind is not None:
+            query = query.where(PackingRecord.kind == kind)
+        records = [{
+            "order_id": r.order_id, "order_number": num, "card_name": card, "employee_id": r.employee_id,
+            "employee": name, "kind": r.kind, "corpus_mode": r.corpus_mode, "packed_at": r.completed_at.isoformat(),
+            "hours": round((r.completed_at - r.started_at).total_seconds() / 3600, 1) if r.started_at else None,
+            "zone": r.time_zone, "area_m2": r.area_m2, "pieces": r.pieces, "share": r.share,
+            "base": r.base_amount, "time": r.time_amount, "amount": r.amount,
+        } for r, num, card, name in (await session.execute(query.order_by(PackingRecord.completed_at))).all()]
+        rquery = (select(PackingRating, PackingOrder, Employee.full_name)
+                  .join(PackingOrder, PackingOrder.id == PackingRating.order_id)
+                  .outerjoin(Employee, Employee.id == PackingRating.rated_by)
+                  .where(PackingRating.balance_month == month))
+        if kind is not None:
+            rquery = rquery.where(PackingOrder.kind == kind)
+        ratings = []
+        for rating, order, rater in (await session.execute(rquery.order_by(PackingRating.rated_at))).all():
+            recs = (await session.execute(select(PackingRecord.employee_id, PackingRecord.pieces, Employee.full_name)
+                                          .join(Employee, Employee.id == PackingRecord.employee_id)
+                                          .where(PackingRecord.order_id == order.id))).all()
+            weights = {e: p for e, p, _ in recs if p} or {e: 1 for e, _, _ in recs}
+            names = {e: n for e, _, n in recs}
+            for emp, amount in pm.split(rating.amount, weights).items() or ():
+                if employee_id is None or emp == employee_id:
+                    ratings.append({"order_id": order.id, "order_number": order.order_number, "card_name": order.card_name,
+                                    "kind": order.kind, "packed_at": order.packed_at.isoformat(), "employee_id": emp,
+                                    "employee": names[emp], "rating": rating.rating, "amount": amount,
+                                    "rated_at": rating.rated_at.isoformat(), "rated_by": rater})
+            if not weights and employee_id is None:
+                ratings.append({"order_id": order.id, "order_number": order.order_number, "card_name": order.card_name,
+                                "kind": order.kind, "packed_at": order.packed_at.isoformat(), "employee_id": None,
+                                "employee": None, "rating": rating.rating, "amount": 0,
+                                "rated_at": rating.rated_at.isoformat(), "rated_by": rater})
+    people: dict = {}
+    for r in records:
+        p = people.setdefault(r["employee_id"], {"employee_id": r["employee_id"], "employee": r["employee"],
+                                                 "orders": 0, "packing": 0, "time": 0, "rating": 0})
+        p["orders"] += 1
+        p["packing"] += r["amount"]
+        p["time"] += r["time"]
+    for r in ratings:
+        if r["employee_id"] is None:
+            continue
+        p = people.setdefault(r["employee_id"], {"employee_id": r["employee_id"], "employee": r["employee"],
+                                                 "orders": 0, "packing": 0, "time": 0, "rating": 0})
+        p["rating"] += r["amount"]
+    for p in people.values():
+        p["total"] = p["packing"] + p["rating"]
+    unpacked = []
+    if employee_id is not None:
+        async with async_session() as session:
+            department = await session.scalar(select(Department).join(Employee, Employee.department_id == Department.id)
+                                              .where(Employee.id == employee_id))
+        unpacked = [o for o in await list_orders("open", kind, (employee_id, await packer_kinds(employee_id, department)))
+                    if o["arrived_at"]]
+    return {"month": month.isoformat()[:7], "records": records, "ratings": ratings, "unpacked": unpacked,
+            "people": sorted(people.values(), key=lambda p: -p["total"]),
+            "total": sum(p["total"] for p in people.values())}

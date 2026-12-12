@@ -405,6 +405,13 @@ button.pk-row:disabled { opacity: .6; }
 .pk-toast .grow { flex: 1; }
 .pk-toast .btn { width: auto; min-height: 40px; padding: 8px 14px; flex: 0 0 auto; }
 
+/* Upakovka: sifat nazorati ro'yxati (TZ 2026-12-12) — zakaz ochilganda ham ko'rinib turadi */
+.pk-check { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 12px; background: var(--warn-bg); margin: 0 0 12px; }
+.pk-check-head { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--warn); }
+.pk-check ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.pk-check.compact ul { font-size: 13px; }
+.pk-count.neg { color: var(--critical); }
+
 /* Fasad qayerda (3-modul): guruhdagi muddati o'tganlar soni */
 .nav-card small.neg { color: var(--critical); font-weight: 600; }
 

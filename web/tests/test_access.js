@@ -55,8 +55,15 @@ const {
   assert.deepStrictEqual(rightFor('POST', '/api/manage/ball'), ['full']);
   assert.deepStrictEqual(rightFor('PUT', '/api/manage/ball/12'), ['full']);
   assert.strictEqual(rightFor('DELETE', '/api/manage/ball/12'), null);
-  assert.deepStrictEqual(rightFor('GET', '/api/manage/packing/people'), ['full']);
-  assert.deepStrictEqual(rightFor('POST', '/api/manage/packing/7/assignees'), ['full']);
+  assert.deepStrictEqual(rightFor('GET', '/api/manage/packing/people'), ['packing.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/packing/7/assignees'), ['packing.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/packing/7/rating'), ['packing.manage']);
+  assert.deepStrictEqual(rightFor('GET', '/api/a/packing/report'), ['packing']);
+  assert.deepStrictEqual(rightFor('GET', '/api/packing/settings'), ['packing', 'settings.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/packing/settings/korpus'), ['settings.manage']);
+  assert.deepStrictEqual(rightFor('POST', '/api/packing/packers/fasad'), ['packing.manage']);
+  assert.strictEqual(rightFor('POST', '/api/packing/settings/mebel'), null);
+  assert.strictEqual(rightFor('POST', '/api/packing/packers/x'), null);
   assert.strictEqual(rightFor('POST', '/api/manage/packing/x/assignees'), null);
   {
     const allRights = rightsOf({ employee_role: 'worker', pages: [...PAGES.map((p) => p.id), 'full'], actions: [...ACTIONS.map((a) => a.id), 'full'] });

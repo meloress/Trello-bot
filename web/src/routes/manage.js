@@ -276,6 +276,27 @@ router.post('/packing/:id/assignees', async (req, res) => {
   }
 });
 
+// Brigadir bahosini tuzatish (2026-12-12, TZ §12.7: "admin tuzatishi mumkin") — bot `packing_service.rate(replace=True)`:
+// summa sozlamadan, pul tuzatilgan oyga yoziladi.
+router.post('/packing/:id/rating', async (req, res) => {
+  const rating = req.body?.rating;
+  if (!['bonus', 'norm', 'bad'].includes(rating)) return res.status(400).json({ error: 'Bahoni tanlang' });
+  try {
+    const { rows: [order] } = await pool.query(
+      `SELECT o.id, o.order_number, o.kind, r.rating AS before FROM packing_orders o
+       LEFT JOIN packing_ratings r ON r.order_id = o.id WHERE o.id = $1 AND o.packed_at IS NOT NULL`, [id(req)]);
+    if (!order) return res.status(404).json({ error: 'Qadoqlangan zakaz topilmadi' });
+    const r = await bot('POST', `/packing/orders/${order.id}/rating`, { rating, rated_by: req.user.employee_id || null });
+    if (r.status >= 300) return res.status(r.status).json({ error: r.data.error || `Bot xatosi (${r.status})` });
+    await audit.log(req.user, 'packing.rate', `${order.kind === 'fasad' ? 'Fasad' : 'Korpus'} ${order.order_number}`,
+      { order_id: order.id, before: order.before, after: rating, amount: r.data.amount });
+    res.json({ ok: true, amount: r.data.amount });
+  } catch (err) {
+    console.error('manage/packing/rating xatosi:', err);
+    res.status(500).json({ error: "Bahoni o'zgartirishda xatolik" });
+  }
+});
+
 module.exports = router;
 module.exports.callBot = callBot;
 module.exports.botUrl = botUrl;
