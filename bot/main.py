@@ -30,7 +30,7 @@ from jobs import (
     trello_ingest_job,
 )
 from miniapp.server import run as run_miniapp_server
-from services import settings_service
+from services import settings_service, supply_service
 from utils import sections
 
 logger = logging.getLogger(__name__)
@@ -170,6 +170,8 @@ async def main() -> None:
         order_topics_job.run, "interval", minutes=5, args=[bot], id="order_topics_job"
     )
     order_topics_job.schedule_daily(bot, app_settings.order_topics_time)
+    # ta'minot: zakazlar order_topics'dan (raqam bo'yicha bitta qator, sotuvchi karta nomidan)
+    scheduler.add_job(supply_service.sync_orders, "interval", minutes=5, id="supply_sync_orders")
 
     scheduler.start()
     me = await bot.get_me()
