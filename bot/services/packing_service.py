@@ -53,7 +53,7 @@ _LABEL = re.compile(r"(\d{3,6})_(\d{1,3})[.\-](\d{1,4})\s*$")
 _CODE = re.compile(r"^\s*(\d{1,3})\s*[-.]\s*(\d{1,4})\s*$")
 _ORDER = re.compile(r"(?<!\d)(\d{3,6})(?!\d)")
 _FASAD_WORD = re.compile(r"fasad|фасад|shpon|шпон", re.I)  # shpon PDF — Fasad seh uchun (2026-12-09)
-_SHPON_WORD = re.compile(r"shpon|шпон", re.I)
+_LIST_PDF_WORD = re.compile(r"shpon|шпон|korpus|корпус", re.I)  # Bazis: "…_Шпон.pdf" / "…_Корпус.pdf"
 _TOTAL_ROW = re.compile(r"^\s*(итог|всего|jami)", re.I)
 KINDS = ("korpus", "fasad")
 
@@ -277,11 +277,12 @@ def _read_xlsx(data: bytes) -> list[list[str]]:
         return rows
 
 
-def is_shpon_pdf(file_name: str | None) -> bool:
-    """Bazis'ning shpon kesish kartasi (PDF, nomida "Шпон") — Fasad seh ro'yxati (2026-12-09, foydalanuvchi).
-    Boshqa PDF'lar (korpus, umumiy chizma) olinmaydi."""
+def is_list_pdf(file_name: str | None) -> bool:
+    """Bazis kesish kartasi (PDF): nomida "Шпон" — fasad ro'yxati (2026-12-09), "Корпус" — korpus ro'yxati
+    (2026-12-13, foydalanuvchi: "korpus qismi ham xuddi shunaqa"); turi `file_kind()`. Boshqa PDF'lar
+    ("…_Размер.pdf", umumiy chizma) olinmaydi."""
     name = file_name or ""
-    return name.lower().endswith(".pdf") and bool(_SHPON_WORD.search(name))
+    return name.lower().endswith(".pdf") and bool(_LIST_PDF_WORD.search(name))
 
 
 # Bazis PDF'i NotoSans shriftini ToUnicode'siz kirill bilan joylaydi (matn "�" bo'lib chiqadi).
@@ -290,7 +291,7 @@ def is_shpon_pdf(file_name: str | None) -> bool:
 _NOTO = re.compile(r"^NotoSans(-[A-Za-z]+)?$")
 _NOTO_CYRILLIC = b"1 beginbfrange\n<01aa><01e9><0410>\nendbfrange\n"
 _PDF_SECTION = re.compile(r"Листовой раскрой:\s*(.+)")
-_PDF_ROW = re.compile(r"Поз:\s*\d+\s+Деталь:\s*(.*?)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(?:Да|Нет)\b", re.S)
+_PDF_ROW = re.compile(r"Поз:\s*\d+\s+Деталь:\s*(.*?)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(?:Д\s*а|Н\s*е\s*т)\b", re.S)
 
 
 def pdf_text(data: bytes) -> str:
@@ -337,8 +338,8 @@ def parse_pdf_text(text: str) -> tuple[list[dict], int]:
 
 
 def parse_file(file_name: str, data: bytes) -> tuple[list[dict], int]:
-    """Ro'yxat fayli -> (detallar, o'tkazilgan qatorlar): shpon PDF yoki Excel/CSV."""
-    if is_shpon_pdf(file_name):
+    """Ro'yxat fayli -> (detallar, o'tkazilgan qatorlar): shpon/korpus PDF yoki Excel/CSV."""
+    if is_list_pdf(file_name):
         return parse_pdf_text(pdf_text(data))
     return parse_rows(read_table(file_name, data))
 

@@ -127,11 +127,12 @@ def pure_checks():
     # 2026-12-09: korpus/fasad turi va kodsiz (o'lcham bo'yicha) ro'yxat
     assert ps.file_kind("FASAD_2644_Ali_aka.xlsx") == "fasad" and ps.file_kind("2644 фасад.xlsx") == "fasad"
     assert ps.file_kind("AA2239_Бахриддин.xlsx") == "korpus" and ps.file_kind(None) == "korpus"
-    # shpon PDF (Bazis kesish kartasi) — Fasad seh ro'yxati; korpus/umumiy PDF olinmaydi
-    shpon = "AA2661_Ali_aka_Kuxnya_Шпон.pdf"
-    assert ps.is_shpon_pdf(shpon) and ps.file_kind(shpon) == "fasad" and ps.order_number(shpon) == "2661"
-    assert not ps.is_shpon_pdf("AA2661_Ali_aka_Kuxnya_Корпус.pdf") and not ps.is_shpon_pdf("AA2661_Kuxnya.pdf")
-    assert not ps.is_shpon_pdf("AA2661_shpon.xlsx")
+    # Bazis PDF: "…_Шпон.pdf" — fasad, "…_Корпус.pdf" — korpus; "…_Размер.pdf"/umumiy chizma olinmaydi
+    shpon, korpus = "AA2661_Ali_aka_Kuxnya_Шпон.pdf", "AA2661 Ali aka Kuxnya Корпус.pdf"
+    assert ps.is_list_pdf(shpon) and ps.file_kind(shpon) == "fasad" and ps.order_number(shpon) == "2661"
+    assert ps.is_list_pdf(korpus) and ps.file_kind(korpus) == "korpus" and ps.order_number(korpus) == "2661"
+    assert not ps.is_list_pdf("AA2661_Kuxnya.pdf") and not ps.is_list_pdf("AA2661_Kuxnya_Размер.pdf")
+    assert not ps.is_list_pdf("AA2661_shpon.xlsx")
     # pdf_text() natijasi (haqiqiy AA2661 shakli, nomlar o'zgartirilgan): nom ikki qatorga bo'linishi,
     # nomida son ("Бока 16 мм"), bir xil detal ikki marta, kesish kartasi qatorlari (Поз:'siz)
     pdf = """4. (CS)  Листовой раскрой: (Tapoichn ok) ОК шагрин 1 tomonli
@@ -165,6 +166,29 @@ Karta:1/2     List razmeri:2800/2070     Detallar soni:7/14
         (6, "Фасад", 2700, 601, 1, "19мм 1 tomonlama (голый)"),
     ], got
     assert skipped == 0 and all(p["block"] == 0 for p in pp)
+    # korpus PDF (haqiqiy AA2436 shakli): "Ткт" ustuni "Не т" bo'lib, ba'zan qatorga bo'linib chiqadi,
+    # orqasidan kromka harflari; nomida son ("Планка 80")
+    korpus_pdf = """2. (CS)  Листовой раскрой: ЛМДФ Белый 16мм
+Наименование Д-на Ш-на Кол Ткт ОВ ОН ОЛ ОП Описание
+Поз: 1  Деталь: Низ тумба 800 510 1 Не т A A A A
+Поз: 10  Деталь: Планка 80 868 96 1 Не т A
+Поз: 2  Деталь: ВМ Бокавина 510 330 1 Не
+т
+A
+Поз: 2  Деталь: ВМ Бокавина 510 330 1 Не т A
+Поз: 33  Деталь: Дно 628 1628 1 Не т
+3. (CS)  Листовой раскрой: (HDF 0058) ХДФ белий
+Поз: 36  Деталь: ХДФ 1136 568 1 Не т
+"""
+    kp, _ = ps.parse_pdf_text(korpus_pdf)
+    got = [(p["name"], p["length"], p["width"], p["quantity"], p["material"]) for p in kp]
+    assert got == [
+        ("Низ тумба", 800, 510, 1, "ЛМДФ Белый 16мм"),
+        ("Планка 80", 868, 96, 1, "ЛМДФ Белый 16мм"),
+        ("ВМ Бокавина", 510, 330, 2, "ЛМДФ Белый 16мм"),
+        ("Дно", 628, 1628, 1, "ЛМДФ Белый 16мм"),
+        ("ХДФ", 1136, 568, 1, "(HDF 0058) ХДФ белий"),
+    ], got
     try:
         ps.pdf_text(b"%PDF-1.4 buzuq")
         raise AssertionError("buzuq PDF qabul qilindi")

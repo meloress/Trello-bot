@@ -307,9 +307,12 @@ A file with no code column is read by size (`_parse_by_size`: quantity + length 
 identical rows merged): `block = 0`, shown as `№N`, no QR — **the real fasad file sample
 has not arrived yet**, columns are assumed Bazis-like. **Shpon PDF (2026-12-09, user: "shpon faylini olishi kerak, u fasad seh uchun"):** the Bazis
 operator posts 3 PDFs per order (`AA2661_…_Корпус.pdf`, `…_Шпон.pdf`, `…Кухния.pdf`); only a `.pdf` whose name has
-"шпон"/"shpon" is taken (`is_shpon_pdf`), as a **fasad** list. `pdf_text()` (pypdf, new dependency) — Bazis embeds
+"шпон"/"shpon" is taken (`is_list_pdf`), as a **fasad** list — and since 2026-12-13 (user: "korpus qismi ham xuddi shunaqa")
+also `…_Корпус.pdf` as a **korpus** list (same layout; its «Ткт» column extracts as "Не т", sometimes split over lines, hence
+`Н\s*е\s*т` in `_PDF_ROW`; checked on 54 real samples in `new/bazis_namunalar/`, every «Поз:» row read; the one old-format
+file AA2268 "№1 ХДФ …" is not read). "…_Размер.pdf" is a drawing and is not taken. `pdf_text()` (pypdf, new dependency) — Bazis embeds
 NotoSans with Cyrillic missing from ToUnicode, so А..я (glyph id = code − 614) is added to the cmap in memory;
-`parse_pdf_text()` reads each "Листовой раскрой: <material>" section's "Поз: N Деталь: <name> <L> <W> <qty> Да|Нет"
+`parse_pdf_text()` reads each "Листовой раскрой: <material>" section's "Поз: N Деталь: <name> <L> <W> <qty> Да|Нет|Не т"
 rows (cutting cards skipped), identical name+size+material merged, `block = 0` → manual marking only. A document the
 bot does not take is logged (`hujjat olinmadi: … file_id=…`) — that is how a posted file can be fetched for analysis. **The bot writes nothing to the channel/group** (2026-12-11, user) — a taken list or a refused file is only logged. Lists also come from **groups**
 now (same `PACKING_CHANNEL_IDS` allowlist; the bot must be a group admin to see

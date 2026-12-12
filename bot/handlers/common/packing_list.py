@@ -5,8 +5,9 @@ Asosiy yo'l — Melores Office KANALI yoki GURUHI (2026-12-09): Bazis operatori
 faqat env `PACKING_CHANNEL_IDS`dagi chatdan (kanal ham, guruh ham; boshqasi jim
 o'tkaziladi va id'si logga yoziladi). Guruhda bot hujjatni ko'rishi uchun u
 guruh ADMINI bo'lishi kerak (yoki BotFather'da privacy o'chirilgan).
-Fayl nomida "fasad"/"фасад" bo'lsa — fasad ro'yxati, aks holda korpus
-(`packing_service.file_kind`).
+Fayl nomida "fasad"/"фасад"/"шпон" bo'lsa — fasad ro'yxati, aks holda korpus
+(`packing_service.file_kind`). PDF'dan faqat Bazis'ning "…_Шпон.pdf" (fasad) va "…_Корпус.pdf" (korpus)
+kesish kartalari olinadi (`is_list_pdf`).
 Zaxira yo'l — admin/rahbar faylni botga SHAXSAN yuboradi (bot hali kanalga
 admin qilinmagan bo'lsa ham ishlaydi).
 
@@ -39,7 +40,7 @@ MAX_BYTES = 10 * 1024 * 1024
 
 def _is_list_file(message: Message) -> bool:
     name = (message.document.file_name or "").lower() if message.document else ""
-    return name.endswith(LIST_EXTENSIONS) or packing_service.is_shpon_pdf(name)
+    return name.endswith(LIST_EXTENSIONS) or packing_service.is_list_pdf(name)
 
 
 async def _is_uploader(message: Message) -> bool:
