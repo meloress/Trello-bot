@@ -235,6 +235,47 @@ router.put('/ball/:id', async (req, res) => {
   }
 });
 
+// Upakovka zakazini kimga topshirish (2026-12-12) — faqat admin/rahbar (access.js: 'full'). Bot yozadi va xabar beradi
+// (packing_service.assign): topshirilgan zakazni Mini App'da faqat shu odamlar ko'radi, bo'sh ro'yxat = bo'limning hammasi.
+router.get('/packing/people', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT e.id, e.full_name AS name, e.role, d.name AS department, e.telegram_id IS NOT NULL AS has_telegram,
+              d.trello_start_list IS NOT NULL AS packing
+       FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+       WHERE e.is_active AND e.role IN ('worker', 'brigadier') AND d.module IS DISTINCT FROM 'mebel'
+       ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.name NULLS LAST, e.full_name`
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('manage/packing/people xatosi:', err);
+    res.status(500).json({ error: "Xodimlarni o'qishda xatolik" });
+  }
+});
+
+router.post('/packing/:id/assignees', async (req, res) => {
+  const ids = req.body?.employee_ids;
+  if (!Array.isArray(ids) || ids.length > 30 || !ids.every((x) => Number.isInteger(x) && x > 0)) {
+    return res.status(400).json({ error: 'Xodimlarni tanlang' });
+  }
+  try {
+    const { rows: [order] } = await pool.query(
+      `SELECT o.id, o.order_number, o.kind,
+              coalesce((SELECT array_agg(e.full_name ORDER BY e.full_name) FROM employees e WHERE e.id = ANY(o.assignee_ids)), '{}') AS before
+       FROM packing_orders o WHERE o.id = $1`, [id(req)]);
+    if (!order) return res.status(404).json({ error: 'Zakaz topilmadi' });
+    const r = await bot('POST', `/packing/orders/${order.id}/assignees`, { employee_ids: ids });
+    if (r.status >= 300) return res.status(r.status).json({ error: r.data.error || `Bot xatosi (${r.status})` });
+    const after = ids.length ? (await pool.query('SELECT full_name FROM employees WHERE id = ANY($1) ORDER BY full_name', [ids])).rows.map((x) => x.full_name) : [];
+    await audit.log(req.user, 'packing.assign', `${order.kind === 'fasad' ? 'Fasad' : 'Korpus'} ${order.order_number}`,
+      { order_id: order.id, before: order.before, after });
+    res.json({ ok: true, added: r.data.added || [] });
+  } catch (err) {
+    console.error('manage/packing/assign xatosi:', err);
+    res.status(500).json({ error: 'Topshirishda xatolik' });
+  }
+});
+
 module.exports = router;
 module.exports.callBot = callBot;
 module.exports.botUrl = botUrl;

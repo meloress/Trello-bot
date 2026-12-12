@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, FileWarning, PackageCheck, ScanLine, Settings2, X } from 'lucide-react';
+import { Clock, FileWarning, PackageCheck, ScanLine, Settings2, UserRound, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
+import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
@@ -65,8 +65,96 @@ function Flow({ daily, range }) {
   );
 }
 
+const names = (o) => (o.assignees || []).map((a) => a.name).join(', ');
+
+/**
+ * Kim qadoqlaydi (2026-12-12): admin/rahbar zakazni tanlangan odam(lar)ga topshiradi — Mini App'da faqat ular ko'radi
+ * va botdan xabar oladi. Hech kim tanlanmasa — bo'limning hammasi (avvalgidek).
+ */
+function Assign({ order, onSaved }) {
+  const [people, setPeople] = useState(null);
+  const [chosen, setChosen] = useState([]);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const open = () => {
+    setChosen((order.assignees || []).map((a) => a.id));
+    setQuery('');
+    setError(null);
+    setPeople([]);
+    api('/api/manage/packing/people').then(setPeople).catch((x) => setError(x.message));
+  };
+  const save = async (ids) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/manage/packing/${order.id}/assignees`, { method: 'POST', body: JSON.stringify({ employee_ids: ids }) });
+      setPeople(null);
+      onSaved();
+    } catch (x) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const has = (order.assignees || []).length > 0;
+  if (people === null) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <p className="flex min-w-0 items-center gap-2 text-[13px]">
+          <UserRound size={15} className="shrink-0 text-soft" aria-hidden />
+          {has ? <span>Qadoqlaydi: <span className="font-medium text-ink">{names(order)}</span> <span className="text-faint">— faqat shular ko'radi</span></span>
+            : <span className="text-soft">Hech kimga alohida topshirilmagan — bo'limning hammasi ko'radi</span>}
+        </p>
+        {can('full') && <Button onClick={open}>{has ? "O'zgartirish" : 'Odamga topshirish'}</Button>}
+      </div>
+    );
+  }
+  const q = query.trim().toLowerCase();
+  const shown = people.filter((p) => !q || `${p.name} ${p.department || ''}`.toLowerCase().includes(q));
+  const groups = [];
+  for (const p of shown) {
+    const g = p.department || "Bo'limsiz";
+    if (!groups.length || groups[groups.length - 1].name !== g) groups.push({ name: g, people: [] });
+    groups[groups.length - 1].people.push(p);
+  }
+  const toggle = (pid) => setChosen((c) => (c.includes(pid) ? c.filter((x) => x !== pid) : [...c, pid]));
+  return (
+    <div className="border-b border-line bg-sunken/40 px-5 py-4">
+      <p className="text-[14px] font-semibold">Kim qadoqlaydi?</p>
+      <p className="mt-0.5 text-[12.5px] text-soft">Tanlanganlarga botdan xabar boradi, zakaz Mini App'ning «Upakovka» bo'limida faqat ularga chiqadi.</p>
+      <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism yoki bo'lim bo'yicha qidirish" aria-label="Xodim qidirish"
+        className="mt-3 w-full rounded-lg border border-line bg-panel px-3 py-2 text-[13px] outline-none focus:border-brand" />
+      <div className="mt-2 max-h-[260px] overflow-y-auto rounded-lg border border-line bg-panel">
+        {!people.length && !error ? <p className="px-3 py-3 text-[13px] text-faint">Yuklanmoqda…</p>
+          : !shown.length ? <p className="px-3 py-3 text-[13px] text-faint">Hech kim topilmadi</p>
+          : groups.map((g) => (
+            <div key={g.name}>
+              <p className="sticky top-0 bg-panel px-3 pb-1 pt-2 text-[12px] font-medium text-faint">{g.name}</p>
+              {g.people.map((p) => (
+                <label key={p.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-[13px] hover:bg-sunken">
+                  <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} className="h-4 w-4 accent-[rgb(var(--brand))]" />
+                  <span className="grow">{p.name}{p.role === 'brigadier' ? <span className="text-faint"> · brigadir</span> : ''}</span>
+                  {!p.has_telegram && <span className="text-[12px] text-warn">botga ulanmagan</span>}
+                </label>
+              ))}
+            </div>
+          ))}
+      </div>
+      {error && <p className="mt-2 text-[13px] text-bad">{error}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={busy || !chosen.length} onClick={() => save(chosen)}>
+          {busy ? 'Saqlanmoqda…' : chosen.length ? `${chosen.length} kishiga topshirish` : 'Odamni tanlang'}
+        </Button>
+        {has && <Button disabled={busy} onClick={() => save([])}>Bo'limning hammasiga qaytarish</Button>}
+        <Button disabled={busy} onClick={() => setPeople(null)}>Bekor</Button>
+      </div>
+    </div>
+  );
+}
+
 /** Bitta zakaz: qaysi detallar hali belgilanmagan va kim qachon belgiladi. */
-function OrderDialog({ order, onClose }) {
+function OrderDialog({ order, onClose, onAssigned }) {
   const ref = useRef(null);
   const [d, setD] = useState(null);
   useEffect(() => {
@@ -93,6 +181,7 @@ function OrderDialog({ order, onClose }) {
         </div>
         <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
+      {!order.packed_at && <Assign order={order} onSaved={onAssigned} />}
       <div>
         {d === null ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p> : (
           <>
@@ -169,6 +258,7 @@ export default function Packing({ period }) {
                   <span className="min-w-0">
                     <span className="block truncate text-[14px] font-medium text-ink">{title(o)}</span>
                     <span className="block text-[12.5px] text-soft">{o.arrived_at ? `raspildan chiqdi ${fmtDt(o.arrived_at)} · ${fmtHours(o.hours)}dan beri` : 'raspildan hali chiqmagan'}</span>
+                    {o.assignees?.length > 0 && <span className="mt-0.5 flex items-center gap-1 text-[12.5px] text-ink"><UserRound size={13} className="text-soft" aria-hidden />{names(o)}</span>}
                   </span>
                   <span className="block">{o.total ? <><PctBar pct={o.progress} tone={o.overdue ? 'bad' : 'good'} /><span className="block text-[12px] text-faint">{o.done} / {o.total} detal</span></> : <span className="text-[12.5px] text-faint">ro'yxat yo'q</span>}</span>
                   <span className="sm:justify-self-end"><Due o={o} /></span>
@@ -226,7 +316,7 @@ export default function Packing({ period }) {
         Muddat — bo'lim rejasi raspildan chiqqan paytdan (Trello'da stop ro'yxatida turgan vaqt qo'shiladi). Oxirgi detal belgilanganda zakaz yopiladi
         va bot belgilagan xodimlarga ballni shu muddat bo'yicha yozadi. "Qo'lda" — QR'siz, ro'yxatdan bosib belgilangan detal.
       </p>
-      <OrderDialog order={picked} onClose={() => setPicked(null)} />
+      <OrderDialog order={picked} onClose={() => setPicked(null)} onAssigned={() => { setPicked(null); reload(); }} />
     </div>
   );
 }

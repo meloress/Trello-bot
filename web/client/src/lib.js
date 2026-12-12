@@ -359,6 +359,8 @@ export function auditLines({ action, details }, ctx) {
     }
     case 'penalty.cancel':
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
+    case 'packing.assign':
+      return [d.after?.length ? `Kimga: ${d.after.join(', ')}` : "Bo'limning hammasiga qaytarildi", d.before?.length ? `Avval: ${d.before.join(', ')}` : null].filter(Boolean);
     case 'ball.add':
       return [`${fmtBall(d.score)} ball`, d.reason && `Sabab: «${d.reason}»`].filter(Boolean);
     case 'ball.edit':

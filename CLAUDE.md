@@ -338,6 +338,7 @@ comma-separated words** (`start_list_words()`); here `"malyarka sklad,laminox 10
 shpon/laminox/eman seh ends, so a FASAD card moving into any of them opens the 24 h packing hold. Cards already sitting
 in those lists before 2026-12-11 got no hold (no move event) — packed without a deadline. All 50 imported fasad lists
 were checked against the board that day: every one still has an open card, so none were removed.
+**Topshirish from the web panel (2026-12-12, user: "rahbar yoki admin xohlagan odamiga topshiriq bera olsin"):** `packing_orders.assignee_ids` (int[], migration `a3e9c5f1b7d2`). Upakovka page → order dialog «Kim qadoqlaydi» (route right `'full'` = admin/rahbar only) → `manage.js` `POST /api/manage/packing/:id/assignees` → bot `/api/internal/packing/orders/{id}/assignees` → `packing_service.assign()` (active WORKER/BRIGADIER, not mebel, any department; packed → 409; new assignees get a DM with the Mini App button, `notify_packing_assigned`; audit `packing.assign`). Assigned order = **only** the assignees see/mark it in the Mini App (`can_see`, `list_orders(viewer=)`, `_hidden` in `miniapp/api/packing.py`) — a non-packing employee with an assigned order passes the middleware and gets the «Upakovka» tab (`/me.packing` via `has_assigned`); empty list = the department as before. The open hold's `task_assignments` = the assignees (`_sync_hold_staff`, also on `card_arrived`) so overdue warnings reach them; the ball still goes to whoever marked the pieces (`_finish`).
 
 ### Nazorat Trello: fasad holati + montajchi da'vosi — 3-modul (2026-12-02)
 

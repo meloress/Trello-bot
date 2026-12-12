@@ -55,6 +55,9 @@ const {
   assert.deepStrictEqual(rightFor('POST', '/api/manage/ball'), ['full']);
   assert.deepStrictEqual(rightFor('PUT', '/api/manage/ball/12'), ['full']);
   assert.strictEqual(rightFor('DELETE', '/api/manage/ball/12'), null);
+  assert.deepStrictEqual(rightFor('GET', '/api/manage/packing/people'), ['full']);
+  assert.deepStrictEqual(rightFor('POST', '/api/manage/packing/7/assignees'), ['full']);
+  assert.strictEqual(rightFor('POST', '/api/manage/packing/x/assignees'), null);
   {
     const allRights = rightsOf({ employee_role: 'worker', pages: [...PAGES.map((p) => p.id), 'full'], actions: [...ACTIONS.map((a) => a.id), 'full'] });
     assert.strictEqual(can(allRights, 'full'), false); // hamma sahifa va amal berilgan login ham ball yoza olmaydi

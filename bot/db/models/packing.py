@@ -9,7 +9,7 @@ ular `tasks` qatorida (bo'lim holdi, `task_id`), eski ball dvigateli bilan."""
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db.base import TimestampedBase
@@ -31,6 +31,8 @@ class PackingOrder(TimestampedBase):
     packed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     list_file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     list_uploaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Kimga topshirilgan (web panel, 2026-12-12): bo'sh = bo'limning hammasi; to'ldirilgan = faqat shular
+    assignee_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False, default=list, server_default="{}")
 
 
 class PackingPart(TimestampedBase):

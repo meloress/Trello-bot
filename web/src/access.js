@@ -75,6 +75,9 @@ const ROUTES = [
   // 'full' — hech qaysi sahifa/amal emas: faqat admin va rahbar (user: "faqat admin bilan rahbar"), boshqaga berib bo'lmaydi
   ['POST', /^\/api\/manage\/ball$/, ['full']],
   ['PUT', /^\/api\/manage\/ball\/\d+$/, ['full']],
+  // Upakovka zakazini kimga topshirish (2026-12-12, user: "rahbar yoki admin")
+  ['GET', /^\/api\/manage\/packing\/people$/, ['full']],
+  ['POST', /^\/api\/manage\/packing\/\d+\/assignees$/, ['full']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

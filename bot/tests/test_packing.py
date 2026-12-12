@@ -78,6 +78,11 @@ def pure_checks():
     assert ps.order_number("2239 Бахриддин ака (Юнусобод) 12.11-20.12") == "2239"
     assert ps.order_number("fayl.xlsx") is None
     assert ps.code_text(7, 5) == "07-05"
+    # Kim ko'radi (2026-12-12): topshirilmagan — o'sha turdagi bo'lim; topshirilgan — faqat topshirilganlar
+    assert ps.can_see([], "fasad", 5, "fasad") and not ps.can_see([], "fasad", 5, "korpus")
+    assert not ps.can_see([], "fasad", 5, None)  # bo'limdan tashqaridagi odam topshirilmaganini ko'rmaydi
+    assert ps.can_see([5], "fasad", 5, None) and ps.can_see([5, 6], "korpus", 5, "fasad")
+    assert not ps.can_see([6], "fasad", 5, "fasad")  # bo'limdagi boshqasi boshqaga topshirilganini ko'rmaydi
 
     parts, skipped = ps.parse_rows(BAZIS_ROWS)
     assert [(p["block"], p["position"], p["quantity"]) for p in parts] == [(1, 1, 1), (7, 5, 2), (7, 6, 4)], parts

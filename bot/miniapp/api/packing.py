@@ -5,7 +5,9 @@ rahbar, kuzatuvchi. Kuzatuvchi faqat ko'radi. Belgini bekor qilish — o'zi
 qo'ygan bo'lsa yoki admin/rahbar (servis ham tekshiradi).
 Bo'lim xodimi faqat o'z bo'limi turidagi zakazni ko'radi va belgilaydi
 (2026-12-09: "Fasad seh" xodimi — fasad, "Korpus upakovka" — korpus);
-admin/rahbar/kuzatuvchi — hammasini (`request["packing_kind"] = None`)."""
+admin/rahbar/kuzatuvchi — hammasini (`request["packing_viewer"] = None`).
+Web paneldan topshirilgan zakaz (2026-12-12) — faqat topshirilganlarga, ular bo'limdan
+tashqarida bo'lsa ham (`packing_service.can_see`)."""
 
 
 from aiohttp import web
@@ -41,12 +43,13 @@ async def packing_access_middleware(request: web.Request, handler):
     employee = request.get("employee")
     if employee is None or current_module(request) == MEBEL:
         return err("forbidden", 403)
-    request["packing_kind"] = None
+    request["packing_viewer"] = None
     if employee.role not in MANAGER_ROLES:
         department = await packing_department(employee)
-        if department is None:
+        staff_kind = packing_service.department_kind(department) if department is not None else None
+        if staff_kind is None and not await packing_service.has_assigned(employee.id, open_only=False):
             return err("forbidden", 403)
-        request["packing_kind"] = packing_service.department_kind(department)
+        request["packing_viewer"] = (employee.id, staff_kind)
     if employee.role == Role.OBSERVER and request.method not in ("GET", "HEAD", "OPTIONS"):
         return err("forbidden", 403)
     return await handler(request)
@@ -64,10 +67,13 @@ def _int(value) -> int | None:
         return None
 
 
-async def _other_kind(request: web.Request, order_id: int) -> bool:
-    """Bo'lim xodimi boshqa turdagi zakazga tegmaydi (masalan korpuschi fasadga)."""
-    kind = request["packing_kind"]
-    return kind is not None and await packing_service.order_kind(order_id) not in (kind, None)
+async def _hidden(request: web.Request, order_id: int) -> bool:
+    """Bo'lim xodimi boshqa turdagi yoki boshqaga topshirilgan zakazga tegmaydi."""
+    viewer = request["packing_viewer"]
+    if viewer is None:
+        return False
+    access = await packing_service.order_access(order_id)
+    return access is None or not packing_service.can_see(access[1], access[0], *viewer)
 
 
 @routes.get("/orders")
@@ -75,17 +81,18 @@ async def list_orders(request: web.Request) -> web.Response:
     state = request.query.get("state", "open")
     if state not in ("open", "packed"):
         return err("invalid_state")
-    kind = request["packing_kind"] or request.query.get("kind") or None
+    kind = request.query.get("kind") or None
     if kind is not None and kind not in packing_service.KINDS:
         return err("invalid_kind")
-    return web.json_response(await packing_service.list_orders(state, kind))
+    return web.json_response(await packing_service.list_orders(state, kind, request["packing_viewer"]))
 
 
 @routes.get("/orders/{order_id}")
 async def order_detail(request: web.Request) -> web.Response:
     order_id = _int(request.match_info["order_id"])
     data = await packing_service.order_detail(order_id) if order_id is not None else None
-    if data is None or (request["packing_kind"] not in (None, data["kind"])):
+    viewer = request["packing_viewer"]
+    if data is None or (viewer is not None and not packing_service.can_see(data["assignee_ids"], data["kind"], *viewer)):
         return err("not_found", 404)
     employee = request["employee"]
     for scan in data["scans"]:
@@ -105,7 +112,7 @@ async def scan(request: web.Request) -> web.Response:
     code = str((body or {}).get("code") or "")[:200]
     if order_id is None or not code:
         return err("invalid_body")
-    if await _other_kind(request, order_id):
+    if await _hidden(request, order_id):
         return err("not_found", 404)
     bot, employee = request.config_dict["bot"], request["employee"]
     res = await packing_service.scan(bot, order_id, employee.id, code)
@@ -119,7 +126,7 @@ async def scan(request: web.Request) -> web.Response:
 @routes.post("/orders/{order_id}/parts/{part_id}/mark")
 async def mark(request: web.Request) -> web.Response:
     order_id, part_id = _int(request.match_info["order_id"]), _int(request.match_info["part_id"])
-    if order_id is None or part_id is None or await _other_kind(request, order_id):
+    if order_id is None or part_id is None or await _hidden(request, order_id):
         return err("not_found", 404)
     bot, employee = request.config_dict["bot"], request["employee"]
     res = await packing_service.mark(bot, order_id, part_id, employee.id)

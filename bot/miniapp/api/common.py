@@ -9,7 +9,7 @@ from db.models.department import Department
 from db.models.employee import Employee
 from db.repositories import BrigadeRepository, DepartmentRepository
 from miniapp.util import err
-from services import employee_service
+from services import employee_service, packing_service
 from utils.enums import Role
 from utils.formatters import ROLE_LABELS
 from utils import sections
@@ -81,7 +81,9 @@ async def get_me(request: web.Request) -> web.Response:
             # Raspilchi: Ball bo'limi yo'q (ball faqat rahbar/nazoratchida).
             "hide_score": bool(department and department.silent_penalty),
             # Korpus upakovka bo'limi xodimi — Mini App'da «Upakovka» tabi (miniapp/api/packing.py).
-            "packing": bool(department and department.trello_start_list),
+            # Web paneldan zakaz topshirilgan bo'lsa — bo'limdan tashqaridagi xodimga ham (2026-12-12).
+            "packing": bool(department and department.trello_start_list)
+                       or await packing_service.has_assigned(employee.id),
             # O'chirilgan modul (`MEBEL_ENABLED`) shu yerda chiqariladi, resolver
             # ichida emas — u muzlatilgan qoidani saqlaydi, qayta yoqish = bayroq.
             "available_modules": [

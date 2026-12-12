@@ -2766,6 +2766,7 @@ async function screenPacking(filter) {
         <button class="task-card ${tone}" data-i="${i}">
           <p class="t-title"><span class="badge">${esc(t(o.kind === "fasad" ? "packingKindFasad" : "packingKindKorpus"))}</span> ${esc(o.card_name || t("packingOrderN", o.order_number))}</p>
           <p class="t-sub">${o.has_list ? esc(t("packingPieces", o.done, o.total)) : esc(t("packingNoList"))}</p>
+          ${o.assignees && o.assignees.length ? `<p class="t-sub">👤 ${esc(t("packingAssigned", o.assignees.map((a) => a.name).join(", ")))}</p>` : ""}
           <span class="t-status">${esc(when)}</span>
         </button>`;
     }).join("") : `<p class="empty-state">${esc(t("packingNoOrders"))}</p>`}

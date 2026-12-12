@@ -301,23 +301,32 @@ async def test_observer_read_only():
 async def test_packing_gate():
     """Upakovka (`/packing`): boshqa bo'lim ishchisi kira olmaydi; kuzatuvchi faqat
     o'qiydi; upakovka bo'limi xodimi middleware'dan o'tadi (handlerga yetadi);
-    fasad bo'limi xodimi korpus zakaziga tegmaydi (2026-12-09)."""
+    fasad bo'limi xodimi korpus zakaziga tegmaydi (2026-12-09); web paneldan topshirilgan zakaz
+    faqat topshirilganga — bo'limdan tashqaridagi ishchi ham kiradi, bo'limdagi boshqasi tegmaydi (2026-12-12)."""
     from types import SimpleNamespace
 
     from miniapp.api import packing
     from miniapp.server import create_app
 
-    original = packing.packing_department, packing.packing_service.order_kind
+    ps = packing.packing_service
+    original = packing.packing_department, ps.order_access, ps.has_assigned
     departments = {82: SimpleNamespace(name="Korpus upakovka", trello_start_list="raspilda tayyor"),
                    83: SimpleNamespace(name="Fasad seh", trello_start_list="malyarka")}
 
     async def fake_department(employee):
         return departments.get(employee.department_id)
 
-    async def fake_kind(order_id):
-        return {1: "korpus", 2: "fasad"}.get(order_id)
+    # _emp id=1: 3 — boshqa odamga (7) topshirilgan fasad, 4 — 1-xodimga topshirilgan korpus
+    orders = {1: ("korpus", []), 2: ("fasad", []), 3: ("fasad", [7]), 4: ("korpus", [1])}
+    now = {"tg": None}  # 906 — bo'limdan tashqaridagi, unga zakaz topshirilgan
 
-    packing.packing_department, packing.packing_service.order_kind = fake_department, fake_kind
+    async def fake_access(order_id):
+        return orders.get(order_id)
+
+    async def fake_assigned(employee_id, open_only=True):
+        return now["tg"] == 906
+
+    packing.packing_department, ps.order_access, ps.has_assigned = fake_department, fake_access, fake_assigned
     try:
         for employee, checks in [
             (_emp(Role.WORKER, department_id=3, telegram_id=901), [("GET", "/packing/orders", 403)]),
@@ -330,9 +339,14 @@ async def test_packing_gate():
                                                                     ("POST", "/packing/orders/2/scan", 404),
                                                                     ("POST", "/packing/orders/2/parts/5/mark", 404)]),
             (_emp(Role.WORKER, department_id=83, telegram_id=905), [("POST", "/packing/orders/1/scan", 404),
-                                                                    ("POST", "/packing/orders/1/parts/5/mark", 404)]),
+                                                                    ("POST", "/packing/orders/1/parts/5/mark", 404),
+                                                                    ("POST", "/packing/orders/3/parts/5/mark", 404)]),
             (_emp(Role.SELLER, None, telegram_id=904), [("GET", "/packing/orders", 403)]),
+            (_emp(Role.WORKER, department_id=3, telegram_id=906), [("GET", "/packing/orders?state=bad", 400),
+                                                                   ("POST", "/packing/orders/2/parts/5/mark", 404),
+                                                                   ("POST", "/packing/orders/3/parts/5/mark", 404)]),
         ]:
+            now["tg"] = employee.telegram_id
             restore = _install_fake_auth_db(employee)
             runner, port = await _serve(create_app(bot=object()))
             try:
@@ -347,9 +361,9 @@ async def test_packing_gate():
                 await runner.cleanup()
                 restore()
         print("  7-qatlam: upakovka — begona ishchi/sotuvchi 403, kuzatuvchi faqat o'qiydi, "
-              "korpus/fasad bir-biriga tegmaydi OK")
+              "korpus/fasad bir-biriga tegmaydi, topshirilgan zakaz faqat topshirilganga OK")
     finally:
-        packing.packing_department, packing.packing_service.order_kind = original
+        packing.packing_department, ps.order_access, ps.has_assigned = original
 
 
 async def test_fasad_gate():

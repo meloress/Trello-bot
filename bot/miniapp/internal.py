@@ -30,7 +30,7 @@ from core.database import async_session
 from db.repositories import DepartmentRepository, EmployeeRepository, PenaltyRuleRepository
 from miniapp.api import admin
 from miniapp.util import err
-from services import employee_service
+from services import employee_service, packing_service
 from utils.enums import Role
 from utils.modules import MEBEL, NAZORAT_TRELLO
 
@@ -204,6 +204,22 @@ async def update_department(request: web.Request) -> web.Response:
     return web.json_response(_department_json(department))
 
 
+PACKING_ERRORS = {"not_found": ("Zakaz topilmadi", 404), "packed": ("Bu zakaz allaqachon qadoqlangan", 409),
+                  "bad_employee": ("Faqat faol ishchi yoki brigadirga topshiriladi", 400)}
+
+
+async def assign_packing(request: web.Request) -> web.Response:
+    """Upakovka zakazini kimga topshirish (2026-12-12): {"employee_ids": [..]} — bo'sh = bo'limning hammasiga."""
+    ids = (await request.json()).get("employee_ids")
+    if not isinstance(ids, list) or len(ids) > 30 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return err("employee_ids — xodim id'lari ro'yxati bo'lishi kerak")
+    result, added = await packing_service.assign(request.config_dict.get("bot"), int(request.match_info["order_id"]), ids)
+    if result != "ok":
+        text, status = PACKING_ERRORS[result]
+        return err(text, status)
+    return web.json_response({"ok": True, "added": added})
+
+
 def create_internal_app() -> web.Application:
     app = web.Application(middlewares=[internal_auth_middleware])
     app.router.add_get("/employees/{employee_id:\\d+}", admin.employee_detail)
@@ -219,4 +235,5 @@ def create_internal_app() -> web.Application:
     app.router.add_post("/penalty-rules", admin.create_penalty_rule)
     app.router.add_post("/penalty-rules/{rule_id:\\d+}", admin.update_penalty_rule)  # ochiq yuqori qator himoyasi o'zida
     app.router.add_delete("/penalty-rules/{rule_id:\\d+}", admin.delete_penalty_rule)
+    app.router.add_post("/packing/orders/{order_id:\\d+}/assignees", assign_packing)
     return app

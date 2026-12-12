@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 
 from core.database import async_session
 from keyboards.miniapp_kb import build_miniapp_button
+from db.models.employee import Employee
 from db.models.packing import PackingOrder, PackingPart, PackingScan
 from db.models.task import Task
 from db.repositories import (
@@ -399,6 +400,26 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
     for employee_id, telegram_id in watchers.items():
         if employee_id not in staff:
             await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
+
+
+async def notify_packing_assigned(bot: Bot, order_id: int, employee_ids: list[int]) -> None:
+    """Web paneldan upakovka zakazi topshirildi (2026-12-12) — o'sha xodim(lar)ga, Mini App tugmasi bilan."""
+    async with async_session() as session:
+        order = await session.get(PackingOrder, order_id)
+        if order is None:
+            return
+        task = await session.get(Task, order.task_id) if order.task_id else None
+        pieces = int(await session.scalar(select(func.coalesce(func.sum(PackingPart.quantity), 0))
+                                          .where(PackingPart.order_id == order_id)) or 0)
+        chats = [c for c in (await session.scalars(select(Employee.telegram_id).where(Employee.id.in_(employee_ids)))).all() if c]
+    title = order.card_name or f"{'Fasad' if order.kind == 'fasad' else 'Zakaz'} {order.order_number}"
+    detail = f"🧩 {pieces} dona detal" if pieces else "⚠️ Detal ro'yxati hali kelmagan — kelgach belgilaysiz"
+    due = f"\n⏰ Muddat: {_format_dt(task.deadline)}{_deadline_window(task.deadline)}" if task and task.deadline else ""
+    button = build_miniapp_button()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None
+    for chat_id in chats:
+        await _send(bot, chat_id, f"📦 Sizga qadoqlash topshirildi: «{title}»\n{detail}{due}\n👉 Mini App → «Upakovka»",
+                    reply_markup=keyboard)
 
 
 async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool,

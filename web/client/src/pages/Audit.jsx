@@ -20,6 +20,7 @@ export const ACTION = {
   'penalty.cancel': 'Jarimani bekor qildi',
   'ball.add': "Qo'lda ball yozdi",
   'ball.edit': "Ballni o'zgartirdi",
+  'packing.assign': 'Upakovkani topshirdi',
   'settings.edit': "Sozlamani o'zgartirdi",
   'vazifa.create': 'Vazifa berdi',
   'vazifa.control': 'Vazifani boshqardi',

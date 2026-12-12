@@ -85,6 +85,11 @@ async def _run() -> None:
     for name in ("delete_department", "update_settings", "add_reminder", "edit_reminder", "delete_reminder",
                  "create_penalty_rule", "update_penalty_rule", "delete_penalty_rule"):
         setattr(internal.admin, name, named(name))
+    async def fake_assign(bot, order_id, ids):
+        calls.append(("assign", order_id, ids))
+        return ("packed", []) if order_id == 9 else ("ok", ids)
+
+    internal.packing_service.assign = fake_assign
     internal.settings.web_session_secret = SECRET
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
@@ -156,6 +161,19 @@ async def _run() -> None:
             async with s.post(url + "/departments/5", headers=good, json=[1, 2]) as r:
                 assert r.status == 400  # obyekt emas
             assert calls == []
+
+            # Upakovka zakazini topshirish (2026-12-12)
+            assert await status("POST", "/packing/orders/3/assignees", {}, {"employee_ids": [5]}) == 403  # kalitsiz
+            assert calls == []
+            for bad in ({}, {"employee_ids": "5"}, {"employee_ids": [True]}, {"employee_ids": ["5"]},
+                        {"employee_ids": list(range(31))}):
+                assert await status("POST", "/packing/orders/3/assignees", good, bad) == 400, bad
+            assert calls == []
+            assert await status("POST", "/packing/orders/3/assignees", good, {"employee_ids": [5, 6]}) == 200
+            assert await status("POST", "/packing/orders/3/assignees", good, {"employee_ids": []}) == 200  # hammaga qaytadi
+            assert await status("POST", "/packing/orders/9/assignees", good, {"employee_ids": [5]}) == 409
+            assert calls == [("assign", 3, [5, 6]), ("assign", 3, []), ("assign", 9, [5])]
+            calls.clear()
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq

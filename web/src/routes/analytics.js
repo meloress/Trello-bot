@@ -639,6 +639,8 @@ async function packingData(range, mine = null) {
   {
     const [allOrders, allScans, dept] = await Promise.all([
       safe(`SELECT o.id, o.order_number, o.kind, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
+                   coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name) ORDER BY e.full_name)
+                             FROM employees e WHERE e.id = ANY(o.assignee_ids)), '[]') AS assignees,
                    coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
             FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
             WHERE o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})

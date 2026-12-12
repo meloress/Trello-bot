@@ -547,6 +547,7 @@ BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.ta
 | packing_orders.order_number | VARCHAR(10) | zakaz raqami (bosh nollarsiz): Excel fayl nomi, karta nomi va QR'dagi raqam shu bilan bog'lanadi |
 | packing_orders.kind | VARCHAR(10) NOT NULL, default `korpus`; UNIQUE (order_number, kind) | `korpus` / `fasad` — bir zakazning korpusi va FASADI bir raqamda, alohida qadoqlanadi. Fayl: nomida "fasad"/"фасад" bo'lsa fasad; Trello: start-listi bor bo'lim nomida "fasad" bo'lsa fasad |
 | packing_orders.trello_card_id, card_name | VARCHAR | karta "raspildan chiqdi" listiga o'tganda yoziladi |
+| packing_orders.assignee_ids | INTEGER[] NOT NULL, default `{}` (`a3e9c5f1b7d2`, 2026-12-12) | web paneldan kimga topshirilgan (admin/rahbar). Bo'sh = bo'limning hammasi ko'radi; to'ldirilgan = Mini App'da faqat shular ko'radi/belgilaydi (bo'limdan tashqaridagi ishchi/brigadir ham), ochiq holdning ijrochilari ham shular. FK yo'q — xodimlar o'chirilmaydi, faqat faolsizlanadi |
 | packing_orders.task_id | FK -> tasks.id, ON DELETE SET NULL | upakovka holdi |
 | packing_orders.arrived_at / packed_at | TIMESTAMPTZ NULL | raspildan chiqdi / oxirgi dona belgilandi. `packed_at` bo'lsa yangi ro'yxat, skaner, bekor qilish qabul qilinmaydi |
 | packing_orders.list_file_name, list_uploaded_at | | oxirgi qabul qilingan Excel |
