@@ -1,7 +1,38 @@
-import { forwardRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, Loader2 } from 'lucide-react';
+import { formatParts, numberParts } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
+
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Formatlangan raqamni sanab ko'rsatadi: birinchi marta 0 dan, keyin avvalgi qiymatdan yangisiga (380 ms).
+ * Son bo'lmagan qiymat ("—", "3 / 10") o'zgarmay qaytadi; animatsiya o'chirilgan bo'lsa — darhol yakuniy qiymat.
+ */
+export function useCountUp(value) {
+  const parts = numberParts(value);
+  const target = parts?.n;
+  const last = useRef(0);
+  const [x, setX] = useState(() => (reduceMotion() ? target : 0));
+  useEffect(() => {
+    if (target === undefined) return undefined;
+    if (reduceMotion()) { last.current = target; setX(target); return undefined; }
+    const from = last.current;
+    const t0 = performance.now();
+    let raf;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 380);
+      const v = from + (target - from) * (1 - (1 - k) ** 3);
+      last.current = v;
+      setX(k < 1 ? v : target);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return parts ? formatParts(parts, x ?? target) : value;
+}
 
 export function Card({ title, hint, actions, children, className, pad = true }) {
   return (
@@ -22,6 +53,7 @@ export function Card({ title, hint, actions, children, className, pad = true }) 
 
 /** Ko'rsatkich: katta raqam + izoh. `tone` — good/bad (faqat ma'noli holat uchun). */
 export function Metric({ label, value, sub, tone, onClick, delta }) {
+  const shown = useCountUp(value);
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
@@ -38,7 +70,7 @@ export function Metric({ label, value, sub, tone, onClick, delta }) {
           tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : 'text-ink'
         )}
       >
-        {value ?? '—'}
+        {shown ?? '—'}
       </span>
       {sub && <span className="text-[12.5px] leading-snug text-faint">{sub}</span>}
       {delta && <Delta {...delta} />}

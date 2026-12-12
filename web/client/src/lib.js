@@ -434,3 +434,31 @@ export function auditLines({ action, details }, ctx) {
       return [];
   }
 }
+
+/* ---------- Raqam sanash (Metric) ---------- */
+
+// Bitta son: ishorasi, butun qismi (ming ajratgich bilan yoki usiz), kasr qismi ("85,3%", "−12,5", "1 234", "+4 ball").
+const NUM_RE = /([+−-]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:([.,])(\d+))?/g;
+
+/** Formatlangan qiymatdan sanaladigan son. Son yo'q yoki bir nechta ("3 / 10", "2 soat 30 daq") — null. */
+export function numberParts(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) v = String(v);
+  if (typeof v !== 'string') return null;
+  const m = [...v.matchAll(NUM_RE)];
+  if (m.length !== 1) return null;
+  const [all, sign, int, sep = '', frac = ''] = m[0];
+  const n = Number(int.replace(/\D/g, '') + (frac ? `.${frac}` : '')) * (sign && sign !== '+' ? -1 : 1);
+  return {
+    pre: v.slice(0, m[0].index), post: v.slice(m[0].index + all.length), n, dec: frac.length, sep,
+    group: int.match(/[ \u00a0\u202f]/)?.[0] || '', plus: sign === '+', minus: sign && sign !== '+' ? sign : '−',
+  };
+}
+
+/** numberParts formatida x ni yozadi (kasr xonalari, ajratgich, ishora, oldi/orqa matn saqlanadi). */
+export function formatParts(p, x) {
+  const r = Math.abs(x).toFixed(p.dec);
+  let [i, f] = r.split('.');
+  if (p.group) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, p.group);
+  const sign = x < 0 && Number(r) !== 0 ? p.minus : x > 0 && p.plus ? '+' : '';
+  return p.pre + sign + i + (f ? p.sep + f : '') + p.post;
+}
