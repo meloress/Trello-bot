@@ -28,6 +28,7 @@ const SOURCE_SQL = `CASE WHEN reason LIKE 'Checklist:%' THEN 'checklist'
                          WHEN reason LIKE 'Qo''lda:%' THEN 'manual' ELSE 'trello' END`;
 
 const { can } = require('../access');
+const { myOrders } = require('../seller');
 
 const router = express.Router();
 
@@ -219,11 +220,16 @@ async function orderViews() {
   }
 }
 
+// Sotuvchi: sukut bo'yicha faqat o'z zakazlari (src/seller.js), ?scope=all — hammasi.
+const mineViews = (views, mine) => (views && mine ? views.filter((v) => mine.names.includes(v.seller)) : views);
+const titleNumber = (t) => (String(t || '').match(/\b(\d{3,5})\b/) || [])[1];
+const mineRows = (rows, mine, key) => (rows && mine ? rows.filter((r) => mine.numbers.has(key(r))) : rows);
+
 router.get(
   '/overview',
   handler('overview', async (req, range) => {
     const prev = prevRange(range);
-    const [kpi, kpiPrev, openKpi, dailyBall, daily, deps, emps, vazifa, claims, packing, attention, views] =
+    const [kpi, kpiPrev, openKpi, dailyBall, daily, deps, emps, vazifa, claims, packing, attention, allViews, mine] =
       await Promise.all([
         periodKpi(range),
         periodKpi(prev),
@@ -272,7 +278,9 @@ router.get(
         ).then((r) => r && r[0]),
         attentionRows(),
         orderViews(),
+        myOrders(req.user, req.query.scope),
       ]);
+    const views = mineViews(allViews, mine);
 
     const ranked = emps.filter((e) => e.stages || e.total || e.open_now);
     const field = emps.filter((e) => ['worker', 'brigadier'].includes(e.role));
@@ -454,10 +462,12 @@ router.get(
   '/departments',
   handler('departments', async (req, range) => {
     const r = { from: range[0], to: range[1] };
-    const [rows, prevRows, staff, open, views] = await Promise.all([
+    const [rows, prevRows, staff, open, allViews, mine] = await Promise.all([
       departmentRows(range), departmentRows(prevRange(range)), employeeRowsFull(range),
       pool.query(`${OPEN_STAGES} ORDER BY t.deadline NULLS LAST`).then((x) => x.rows), orderViews(),
+      myOrders(req.user, req.query.scope),
     ]);
+    const views = mineViews(allViews, mine);
     const prev = new Map(prevRows.map((p) => [p.id, p]));
     const people = views ? stagePeople(views, r) : null;
     const pipeline = views ? summarizeOrders(views, r).pipeline.map((p) => ({ ...p, people: people[p.key] || [] })) : null;
@@ -476,7 +486,7 @@ router.get(
 router.get(
   '/orders',
   handler('orders', async (req, range) => {
-    const [open, done, views] = await Promise.all([
+    const [allOpen, allDone, allViews, mine] = await Promise.all([
       pool.query(
         `SELECT o.*, coalesce(string_agg(e.full_name, ', ' ORDER BY e.full_name), '') AS who
          FROM (${OPEN_STAGES}) o LEFT JOIN task_assignments ta ON ta.task_id = o.id
@@ -494,7 +504,11 @@ router.get(
         range
       ).then((r) => r.rows),
       orderViews(),
+      myOrders(req.user, req.query.scope),
     ]);
+    const views = mineViews(allViews, mine);
+    const open = mineRows(allOpen, mine, (r) => titleNumber(r.title));
+    const done = mineRows(allDone, mine, (r) => titleNumber(r.title));
     // Zakazlar — botning zakaz tahlili (order_topics.view); open/done — Trello'dagi shaxsiy bosqichlar (holdlar).
     let orders = null;
     let prev = null;
@@ -619,11 +633,11 @@ router.get('/checklist/:id', async (req, res) => {
 });
 
 // Upakovka (korpus + fasad, QR yoki qo'lda): jarayondagilari hammasi + davrda qadoqlanganlari (summarizePacking — src/packing.js).
-router.get('/packing', handler('packing', async (req, range) => packingData(range)));
+router.get('/packing', handler('packing', async (req, range) => packingData(range, await myOrders(req.user, req.query.scope))));
 
-async function packingData(range) {
+async function packingData(range, mine = null) {
   {
-    const [orders, scans, dept] = await Promise.all([
+    const [allOrders, allScans, dept] = await Promise.all([
       safe(`SELECT o.id, o.order_number, o.kind, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
                    coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes
             FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
@@ -641,7 +655,10 @@ async function packingData(range) {
          ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.id LIMIT 1`
       ).then((r) => r.rows[0] || null),
     ]);
-    if (orders === null) return { ready: false, dept };
+    if (allOrders === null) return { ready: false, dept };
+    const orders = mineRows(allOrders, mine, (o) => o.order_number);
+    const kept = new Set(orders.map((o) => o.id));
+    const scans = mine ? (allScans || []).filter((x) => kept.has(x.order_id)) : allScans;
     return { ready: true, dept, ...summarizePacking(orders, scans || [], { from: range[0], to: range[1] }, Date.now(), dept?.default_sla_hours ?? 24) };
   }
 }
@@ -691,8 +708,11 @@ const RATING_ROWS = (r) => safe(
 router.get(
   '/claims',
   handler('claims', async (req, range) => {
-    const [claims, prev, ratings] = await Promise.all([CLAIM_ROWS(range), CLAIM_ROWS(prevRange(range)), RATING_ROWS(range)]);
-    if (claims === null) return { ready: false };
+    const [allClaims, allPrev, allRatings, mine] = await Promise.all([
+      CLAIM_ROWS(range), CLAIM_ROWS(prevRange(range)), RATING_ROWS(range), myOrders(req.user, req.query.scope)]);
+    if (allClaims === null) return { ready: false };
+    const byNumber = (r) => r.order_number;
+    const [claims, prev, ratings] = [allClaims, allPrev, allRatings].map((x) => mineRows(x, mine, byNumber));
     const [pf, pt] = prevRange(range);
     return {
       ready: true,
@@ -725,16 +745,22 @@ module.exports = router;
 module.exports.parseRange = parseRange;
 // Chap menyu belgilari: hozir e'tibor kutayotgan narsalar soni — har sahifaning o'z hisobi bilan (davrga bog'liq emas).
 // ponytail: 60 s keshda; menyu har 5 daqiqada so'raydi, ko'p ochiq oyna DB'ni yuklamasin.
-let badgeCache = { at: 0, data: null };
+// Kesh kaliti — sotuvchining nomlari (o'z zakazlari bo'yicha sanaladi) yoki 'all'.
+const badgeCache = new Map();
 router.get('/badges', async (req, res) => {
   try {
-    if (Date.now() - badgeCache.at > 60e3) {
+    const mine = await myOrders(req.user, req.query.scope);
+    const key = mine ? mine.names.join('|') : 'all';
+    let cached = badgeCache.get(key);
+    if (!cached || Date.now() - cached.at > 60e3) {
       const r = parseRange({});
       const range = [r.from, r.to];
-      const [views, vazifa, packing, claims] = await Promise.all([
-        orderViews(), vazifaData(range), packingData(range), CLAIM_ROWS(range),
+      const [allViews, vazifa, packing, allClaims] = await Promise.all([
+        orderViews(), vazifaData(range), packingData(range, mine), CLAIM_ROWS(range),
       ]);
-      badgeCache = {
+      const views = mineViews(allViews, mine);
+      const claims = mineRows(allClaims, mine, (c) => c.order_number);
+      cached = {
         at: Date.now(),
         data: {
           orders: views ? summarizeOrders(views, r).states.late : null, // Umumiy holatdagi "Kechikmoqda" bilan bir xil
@@ -743,9 +769,10 @@ router.get('/badges', async (req, res) => {
           claims: claims ? claims.filter((c) => c.status === 'new').length : null,
         },
       };
+      badgeCache.set(key, cached);
     }
     // Faqat ko'ra oladigan sahifalarining belgilari (kalit = sahifa id'si; tasks = Vazifalar)
-    res.json(Object.fromEntries(Object.entries(badgeCache.data).filter(([page]) => can(req.user.rights, page))));
+    res.json(Object.fromEntries(Object.entries(cached.data).filter(([page]) => can(req.user.rights, page))));
   } catch (err) {
     console.error('analytics/badges xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });

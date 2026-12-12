@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const pool = require('./config/db');
 const { rightsOf, rightFor, can, verifyPassword, hashPassword } = require('./access');
 const audit = require('./audit');
+const { myOrders } = require('./seller');
 
 const COOKIE_NAME = 'session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 soat
@@ -35,7 +36,7 @@ function parseToken(token, now = Date.now()) {
 
 const USER_SQL = `
   SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.token_version, w.pages, w.actions,
-         w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.is_active AS employee_active
+         w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.full_name AS employee_name, e.is_active AS employee_active
   FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id`;
 
 /** Bazadagi qator -> sessiya foydalanuvchisi, yoki null (login o'chgan, xodim bo'shatilgan, token eskirgan). */
@@ -43,6 +44,7 @@ function sessionUser(row, tv) {
   if (!row || !row.is_active || row.employee_active === false || row.token_version !== tv) return null;
   return {
     id: row.id, login: row.login, full_name: row.full_name, employee_id: row.employee_id,
+    employee_role: row.employee_role, employee_name: row.employee_name,
     must_change_password: row.must_change_password, rights: rightsOf(row),
   };
 }
@@ -171,7 +173,7 @@ async function login(req, res) {
   if (user.id) await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
   await audit.log(user, 'login', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) }); // qurilma — client lib.deviceName
   setSession(req, res, user.id, tv);
-  res.json({ ok: true, user: publicUser(user) });
+  res.json({ ok: true, user: await sessionInfo(user) });
 }
 
 const publicUser = (u) => ({
@@ -179,12 +181,18 @@ const publicUser = (u) => ({
   must_change_password: u.must_change_password, rights: u.rights,
 });
 
+/** publicUser + seller: kartalardagi o'z nomi(lar)i — bor bo'lsa panel tepasida «Mening zakazlarim / Hammasi». */
+async function sessionInfo(u) {
+  const mine = await myOrders(u).catch((err) => { console.error('sotuvchi aniqlash xatosi:', err); return null; });
+  return { ...publicUser(u), seller: mine ? mine.names : [] };
+}
+
 function logout(req, res) {
   res.clearCookie(COOKIE_NAME);
   res.json({ ok: true });
 }
 
 module.exports = {
-  requireAuth, guard, login, logout, setSession, publicUser, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
+  requireAuth, guard, login, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
   lockLeft, recordFail, MAX_FAILS, WINDOW_MS,
 };

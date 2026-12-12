@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
@@ -28,11 +28,11 @@ const GROUPS = [
   {
     label: 'Ishlab chiqarish',
     items: [
-      { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview },
-      { id: 'orders', label: 'Zakaz bosqichlari', icon: Workflow, page: Orders, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
-      { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments },
-      { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing, badge: ['packing', 'ta zakaz upakovkada kechikmoqda'] },
-      { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, badge: ['claims', "ta da'vo qaror kutmoqda"] },
+      { id: 'overview', label: 'Umumiy holat', icon: Gauge, page: Overview, scoped: true },
+      { id: 'orders', label: 'Zakaz bosqichlari', icon: Workflow, page: Orders, scoped: true, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
+      { id: 'departments', label: "Bo'limlar", icon: Building2, page: Departments, scoped: true },
+      { id: 'packing', label: 'Upakovka', icon: PackageCheck, page: Packing, scoped: true, badge: ['packing', 'ta zakaz upakovkada kechikmoqda'] },
+      { id: 'claims', label: "Montaj da'volari", icon: ShieldAlert, page: Claims, scoped: true, badge: ['claims', "ta da'vo qaror kutmoqda"] },
     ],
   },
   {
@@ -53,6 +53,8 @@ const GROUPS = [
   },
 ];
 const NAV = GROUPS.flatMap((g) => g.items);
+// scoped: sotuvchi kirganda sukut bo'yicha faqat o'z zakazlari (server: src/seller.js), tepada «Hammasi»ga o'tadi
+const SCOPES = [{ id: 'mine', label: 'Mening zakazlarim' }, { id: 'all', label: 'Hammasi' }];
 const PROFILE = { id: 'profile', label: 'Profil', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
 const allowed = (n) => n === PROFILE || can(n.right || n.id); // server ham tekshiradi — bu faqat menyu
 
@@ -180,7 +182,9 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [badges, setBadges] = useState({});
   const [tick, setTick] = useState(0); // "Yangilash": sahifani qayta yuklaydi
+  const [scope, setScope] = useState('mine'); // sotuvchi uchun; har kirishda yana "meniki"dan boshlanadi
   const route = useRoute();
+  const pagePeriod = useMemo(() => (user?.seller?.length ? { ...period, scope } : period), [period, scope, user]);
 
   useEffect(() => {
     api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
@@ -190,7 +194,7 @@ function App() {
   }, []);
   useEffect(() => setMenu(false), [route.join('/')]);
 
-  const loadBadges = useCallback(() => api('/api/a/badges').then(setBadges).catch(() => {}), []);
+  const loadBadges = useCallback(() => api(`/api/a/badges${scope === 'all' ? '?scope=all' : ''}`).then(setBadges).catch(() => {}), [scope]);
   useEffect(() => {
     if (authed !== true || !user || user.must_change_password) return undefined;
     loadBadges();
@@ -232,6 +236,7 @@ function App() {
 
   const Page = !permitted ? null : pageId === 'employees' && param ? EmployeeDetail : item.page;
   const noPeriod = item.noPeriod || !Page; // yopiq sahifada davr tanlash ma'nosiz
+  const showScope = Boolean(Page && item.scoped && user.seller?.length);
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
@@ -315,7 +320,10 @@ function App() {
           {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
           {!noPeriod && (
             <div className="order-last w-full md:order-none md:ml-auto md:w-auto">
-              <PeriodPicker period={period} setPeriod={setPeriod} />
+              <div className="flex flex-wrap items-center gap-2">
+                {showScope && <Segmented label="Qaysi zakazlar" options={SCOPES} value={scope} onChange={setScope} />}
+                <PeriodPicker period={period} setPeriod={setPeriod} />
+              </div>
             </div>
           )}
           <div className={cx('flex items-center', noPeriod && 'ml-auto')}>
@@ -328,7 +336,7 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        {Page ? <Page key={`${pageId}/${param}/${tick}`} period={period} param={param} onLoggedOut={() => setAuthed(false, null)} />
+        {Page ? <Page key={`${pageId}/${param}/${tick}`} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
           : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
       </main>
     </div>

@@ -2,7 +2,7 @@ require('dotenv').config({ path: '../.env' });
 
 const path = require('path');
 const express = require('express');
-const { login, logout, requireAuth, guard, publicUser } = require('./auth');
+const { login, logout, requireAuth, guard, sessionInfo } = require('./auth');
 const employeesRouter = require('./routes/employees');
 const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
@@ -46,7 +46,7 @@ app.use((req, res, next) => (req.path === BIG_JSON_PATH ? next() : smallJson(req
 
 app.post('/api/login', login);
 app.post('/api/logout', logout);
-app.get('/api/session', requireAuth, (req, res) => res.json({ ok: true, user: publicUser(req.user) }));
+app.get('/api/session', requireAuth, async (req, res) => res.json({ ok: true, user: await sessionInfo(req.user) }));
 // Bundan keyingi har /api yo'li: kirgan bo'lishi va ruxsati bo'lishi shart (access.js xaritasi; yo'q yo'l — rad)
 app.use('/api', requireAuth, guard);
 app.post(BIG_JSON_PATH, express.json({ limit: '15mb' }));

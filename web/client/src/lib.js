@@ -80,7 +80,8 @@ export function presetRange(id) {
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 
-export const qs = (range) => `from=${range.from}&to=${range.to}`;
+// scope: sotuvchining «Hammasi» tanlovi (main.jsx); yo'q bo'lsa server sotuvchiga o'z zakazlarini beradi
+export const qs = (range) => `from=${range.from}&to=${range.to}${range.scope === 'all' ? '&scope=all' : ''}`;
 
 /* ---------- Formatlash ---------- */
 
