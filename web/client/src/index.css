@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme='light'])) {
     color-scheme: dark;
-    --canvas: 17 22 25; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
+    --canvas: 13 17 20; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
     --ink: 232 238 237; --soft: 160 174 178; --faint: 115 129 134;
     --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
     --brand: 45 178 160; --brand-ink: 6 22 20;
@@ -30,7 +30,7 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --canvas: 17 22 25; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
+  --canvas: 13 17 20; --panel: 25 32 36; --sunken: 31 39 44; --line: 45 55 60;
   --ink: 232 238 237; --soft: 160 174 178; --faint: 115 129 134;
   --rail: 12 16 18; --rail-ink: 232 238 237; --rail-soft: 128 143 148;
   --brand: 45 178 160; --brand-ink: 6 22 20;
@@ -90,7 +90,7 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 @media (forced-colors: active) { .ui-grad { background: none; color: CanvasText; } }
 /* Yuklanish: yaltiroq skelet */
 .skel {
-  border-radius: 14px; background: linear-gradient(90deg, rgb(var(--sunken)) 30%, rgb(var(--line) / 0.75) 50%, rgb(var(--sunken)) 70%);
+  border-radius: 14px; background: linear-gradient(90deg, rgb(var(--line) / 0.5) 30%, rgb(var(--line) / 0.95) 50%, rgb(var(--line) / 0.5) 70%);
   background-size: 200% 100%; animation: ui-shimmer 1.4s linear infinite;
 }
 
@@ -139,6 +139,15 @@ dialog[open]::backdrop { animation: ui-fade 240ms ease-out both; -webkit-backdro
 /* Ulush chizig'i chapdan ochilib chiqadi */
 .ui-reveal { animation: ui-reveal 700ms var(--ease-out) both; }
 @keyframes ui-reveal { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+
+/* Fon: juda xira ikki rang dog'i, sekin suzadi (faqat katta ekranda — telefonda o'chadi) */
+.app-glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.app-glow::before, .app-glow::after { content: ''; position: absolute; width: 560px; height: 560px; border-radius: 50%; filter: blur(100px); }
+.app-glow::before { background: rgb(var(--brand) / 0.10); top: -160px; right: 6%; animation: glow-a 28s ease-in-out infinite alternate; }
+.app-glow::after { background: rgb(var(--mel) / 0.05); bottom: -200px; left: 18%; animation: glow-b 34s ease-in-out infinite alternate; }
+@keyframes glow-a { to { transform: translate(-140px, 120px) scale(1.15); } }
+@keyframes glow-b { to { transform: translate(160px, -100px) scale(.9); } }
+@media (max-width: 1023px) { .app-glow { display: none; } }
 
 /* ---------- Kirish sahifasi (pages/Login.jsx): o'ng tomon ---------- */
 :root { --mel: 199 9 9; }
