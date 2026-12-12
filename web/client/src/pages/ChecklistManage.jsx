@@ -180,7 +180,7 @@ export function QuestionsCard({ onChanged }) {
     return [...m.values()];
   }, [data]);
   if (error) return <ErrorBox error={error} onRetry={load} />;
-  if (!data) return <Card title="Har kungi savollar"><Loading /></Card>;
+  if (!data) return <Card title="Har kungi savollar"><Loading compact /></Card>;
   const names = new Map(data.people.map((p) => [p.id, p.full_name]));
   const needle = q.trim().toLowerCase();
   const shown = groups.filter((g) => g.name.toLowerCase().includes(needle) || g.list.some((x) => x.text.toLowerCase().includes(needle)));

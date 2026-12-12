@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox } from 'lucide-react';
 import { formatParts, numberParts } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -36,7 +36,7 @@ export function useCountUp(value) {
 
 export function Card({ title, hint, actions, children, className, pad = true }) {
   return (
-    <section className={cx('min-w-0 rounded-card border border-line bg-panel', className)}>
+    <section className={cx('min-w-0 rounded-card border border-line bg-panel shadow-card', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-3.5">
           <div className="min-w-0">
@@ -59,15 +59,15 @@ export function Metric({ label, value, sub, tone, onClick, delta }) {
     <Tag
       onClick={onClick}
       className={cx(
-        'flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-4 py-3.5 text-left',
-        onClick && 'transition-colors hover:border-brand/50'
+        'flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-4 py-3.5 text-left shadow-card',
+        onClick && 'transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-lift active:translate-y-0'
       )}
     >
       <span className="text-[13px] text-soft">{label}</span>
       <span
         className={cx(
           'num font-display text-[21px] font-semibold leading-tight tracking-tight sm:text-[26px]',
-          tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : 'text-ink'
+          tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : 'ui-grad'
         )}
       >
         {shown ?? '—'}
@@ -94,7 +94,7 @@ export function Delta({ cur, prev, better = 'up', unit = '', fmt = (v) => String
   return (
     <span className={cx('inline-flex flex-wrap items-center gap-x-1 text-[12px] font-medium', good ? 'text-good' : 'text-bad')}>
       <span className="inline-flex items-center whitespace-nowrap">
-        <Arrow size={13} aria-hidden />
+        <Arrow size={13} aria-hidden className="ui-pop" />
         {diff > 0 ? '+' : '−'}
         {fmt(Math.abs(diff))}
         {unit === 'pp' ? ' p.p.' : ''}
@@ -149,7 +149,7 @@ export function Button({ variant = 'ghost', className, ...props }) {
     <button
       {...props}
       className={cx(
-        'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-50 sm:min-h-0',
+        'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100 sm:min-h-0',
         variant === 'primary' && 'bg-brand text-brand-ink hover:bg-brand/90',
         variant === 'ghost' && 'border border-line bg-panel text-ink hover:bg-sunken',
         variant === 'danger' && 'bg-bad text-panel hover:bg-bad/90',
@@ -159,10 +159,22 @@ export function Button({ variant = 'ghost', className, ...props }) {
   );
 }
 
-export function Loading() {
+/** Yuklanish skeleti. compact — karta/oyna ichida (qatorlar), aks holda sahifa (ko'rsatkichlar + katta blok). */
+export function Loading({ compact }) {
   return (
-    <div className="flex items-center gap-2 py-16 text-soft" role="status">
-      <Loader2 size={18} className="animate-spin" aria-hidden /> Yuklanmoqda…
+    <div role="status" className={compact ? 'space-y-2.5 py-2' : 'space-y-4'}>
+      <span className="sr-only">Yuklanmoqda…</span>
+      {compact ? (
+        ['w-3/4', 'w-full', 'w-5/6', 'w-2/3'].map((w) => <div key={w} className={cx('skel h-4 rounded-md', w)} aria-hidden />)
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="skel h-[96px]" aria-hidden />)}
+          </div>
+          <div className="skel h-[280px]" aria-hidden />
+          <div className="skel h-[180px]" aria-hidden />
+        </>
+      )}
     </div>
   );
 }
@@ -208,7 +220,7 @@ export function Bar({ pct, tone = 'brand' }) {
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-sunken">
         <div
-          className={cx('h-full rounded-full', tone === 'bad' ? 'bg-bad' : tone === 'good' ? 'bg-good' : 'bg-brand')}
+          className={cx('ui-grow h-full rounded-full', tone === 'bad' ? 'bg-bad' : tone === 'good' ? 'bg-good' : 'bg-brand')}
           style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
         />
       </div>

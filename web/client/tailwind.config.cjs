@@ -18,6 +18,7 @@ module.exports = {
         good: v('good'), bad: v('bad'), warn: v('warn'),
       },
       borderRadius: { card: '14px' },
+      boxShadow: { card: 'var(--shadow-card)', lift: 'var(--shadow-lift)' },
     },
   },
   plugins: [],

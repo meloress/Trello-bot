@@ -146,7 +146,7 @@ export function NewTaskDialog({ onClose, onDone }) {
       )}>
       {noEmployee && <Note tone="warn">Loginingiz xodimga bog'lanmagan — vazifa kimning nomidan berilishini bilmaymiz. Admin «Panelga kirish»da loginni xodimga bog'lasin.</Note>}
       {optError && <ErrorBox error={optError} />}
-      {!opt && !optError && <Loading />}
+      {!opt && !optError && <Loading compact />}
       {opt && (
         <>
           <Field label="Nima qilish kerak" error={errors.title}>
@@ -256,7 +256,7 @@ export function TaskControls({ task, onDone }) {
               </Field>
               <PersonSelect dep={opt.departments.find((d) => d.key === dep)} value={person} onChange={setPerson} exclude={active} />
             </div>
-          ) : !error && <Loading />)}
+          ) : !error && <Loading compact />)}
           {error && <p className="text-[13px] text-bad" role="alert">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button disabled={busy} onClick={() => pick(null)}>Ortga</Button>

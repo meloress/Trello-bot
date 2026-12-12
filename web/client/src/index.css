@@ -63,6 +63,37 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 /* Shrift kech yuklansa recharts yorliq enini eski shrift bilan o'lchaydi — chetdan chiqqan harf kesilmasin */
 .recharts-surface { overflow: visible; }
 
+/* ---------- Harakat va chuqurlik (panel ichi; Login'ning lg-* klasslari alohida) ---------- */
+:root {
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --shadow-card: 0 1px 2px rgb(16 24 28 / 0.04), 0 3px 10px -4px rgb(16 24 28 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(16 24 28 / 0.05), 0 16px 32px -12px rgb(16 24 28 / 0.20);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme='light'])) {
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 3px 12px -4px rgb(0 0 0 / 0.55);
+    --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 20px 40px -14px rgb(0 0 0 / 0.75);
+  }
+}
+:root[data-theme='dark'] {
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 3px 12px -4px rgb(0 0 0 / 0.55);
+  --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 20px 40px -14px rgb(0 0 0 / 0.75);
+}
+@keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ui-pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes ui-grow { from { transform: scaleX(0); } }
+@keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.ui-pop { animation: ui-pop 320ms var(--ease-spring) both; }
+.ui-grow { transform-origin: left; animation: ui-grow 600ms var(--ease-out) both; }
+/* Asosiy (neytral) raqam: nozik gradient; yuqori kontrast rejimida oddiy matn */
+.ui-grad { background: linear-gradient(135deg, rgb(var(--ink)), rgb(var(--ink) / 0.72)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (forced-colors: active) { .ui-grad { background: none; color: CanvasText; } }
+/* Yuklanish: yaltiroq skelet */
+.skel {
+  border-radius: 14px; background: linear-gradient(90deg, rgb(var(--sunken)) 30%, rgb(var(--line) / 0.75) 50%, rgb(var(--sunken)) 70%);
+  background-size: 200% 100%; animation: ui-shimmer 1.4s linear infinite;
+}
+
 /* ---------- Kirish sahifasi (pages/Login.jsx): o'ng tomon ---------- */
 :root { --mel: 199 9 9; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme='light'])) { --mel: 255 92 82; } }
