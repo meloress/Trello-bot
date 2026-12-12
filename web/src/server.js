@@ -64,6 +64,9 @@ const DIST = path.join(__dirname, '..', 'dist');
 app.use(express.static(DIST));
 app.get('*', (req, res) => res.sendFile(path.join(DIST, 'index.html')));
 
+// Express 4 async xatoni ushlamaydi: bitta ushlanmagan xato butun panelni o'chirmasin (2026-12-12 audit)
+process.on('unhandledRejection', (err) => console.error('ushlanmagan xato:', err));
+
 app.listen(PORT, () => {
   console.log(`Web panel ${PORT}-portda ishga tushdi`);
 });

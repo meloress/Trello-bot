@@ -118,6 +118,8 @@ router.post('/users', wrap('users/create', async (req, res) => {
   if (bad) return res.status(400).json({ error: bad, field: 'password' });
 
   let employee = null;
+  // Xodimga bog'langan login o'sha xodim nomidan ish qiladi (Vazifa beradi) — bog'lashni faqat admin/rahbar qiladi
+  if (b.employee_id && !req.user.rights.full) return res.status(403).json({ error: "Loginni xodimga faqat admin yoki rahbar bog'laydi", field: 'employee_id' });
   if (b.employee_id) {
     ({ rows: [employee] } = await pool.query('SELECT id, full_name, role FROM employees WHERE id = $1 AND is_active', [Number(b.employee_id)]));
     if (!employee) return res.status(400).json({ error: 'Xodim topilmadi yoki ishdan bo\'shagan', field: 'employee_id' });

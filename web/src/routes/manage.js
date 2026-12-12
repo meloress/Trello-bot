@@ -16,6 +16,7 @@ const { validate, conflicts, editFields, changeLog, DEPARTMENTS_SQL } = require(
 
 const audit = require('../audit');
 const { titleError, TITLES_SQL, setTitle } = require('../titles');
+const { employeeDenied } = require('../access');
 const { sourceOf, editable, checkScore, checkNote, manualReason, editedReason } = require('../ball');
 
 const router = express.Router();
@@ -94,6 +95,8 @@ router.post('/employees/:id', async (req, res) => {
     }
     const checked = validate(req.body, departments);
     if (checked.error) return res.status(400).json(checked);
+    const denied = employeeDenied(req.user, cur, checked.value.role);
+    if (denied) return res.status(403).json({ error: denied });
     const fields = editFields(cur, checked.value);
     const titles = (await pool.query(TITLES_SQL)).rows;
     const titleId = checked.value.titleId;
@@ -136,6 +139,9 @@ router.post('/employees/:id', async (req, res) => {
 /** { active: true|false } — holat aniq beriladi, ikki marta bosish teskari qilib qo'ymaydi. */
 router.post('/employees/:id/active', async (req, res) => {
   if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active true yoki false bo\'lishi kerak' });
+  const cur = (await pool.query('SELECT id, role FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0];
+  const denied = cur ? employeeDenied(req.user, cur, null) : null;
+  if (denied) return res.status(403).json({ error: denied });
   const r = await bot('POST', `/employees/${id(req)}/active`, { active: req.body.active });
   if (r.status < 300) {
     const name = (await pool.query('SELECT full_name FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0]?.full_name;

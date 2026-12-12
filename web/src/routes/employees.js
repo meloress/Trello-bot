@@ -16,6 +16,7 @@ const { getMemberId, boardMembers, TrelloLookupError } = require('../trello');
 
 const audit = require('../audit');
 const { checkTitle, titleError, TITLES_SQL, setTitle } = require('../titles');
+const { employeeDenied } = require('../access');
 
 const router = express.Router();
 
@@ -162,7 +163,15 @@ router.post('/', async (req, res) => {
     return;
   }
   const v = checked.value;
-  const titles = v.titleId === null ? [] : (await pool.query(TITLES_SQL)).rows;
+  const denied = employeeDenied(req.user, null, v.role);
+  if (denied) return res.status(403).json({ error: denied });
+  let titles;
+  try {
+    titles = v.titleId === null ? [] : (await pool.query(TITLES_SQL)).rows;
+  } catch (err) {
+    console.error('employees/create titles xatosi:', err);
+    return res.status(500).json({ error: "Saqlashda xatolik" });
+  }
   const badTitle = titleError(v.titleId, v.role, titles);
   if (badTitle) return res.status(400).json(badTitle);
 
@@ -181,7 +190,13 @@ router.post('/', async (req, res) => {
     }
   }
 
-  const client = await pool.connect();
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (err) {
+    console.error('employees/create ulanish xatosi:', err);
+    return res.status(500).json({ error: "Saqlashda xatolik" });
+  }
   try {
     await client.query('BEGIN');
     const result = await insertEmployee(client, v, trelloMemberId, departments);

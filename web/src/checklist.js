@@ -82,7 +82,7 @@ function summarizeChecklist({ employees, days, questions = [], answers = [] }, r
     rows: counted.filter((d) => d.day === lastDay).map((d) => ({
       id: d.employee_id, name: emp.get(d.employee_id)?.full_name || '?', asked: d.asked, answered: d.answered, state: dayState(d),
       penalty: d.cancelled ? 0 : d.penalty,
-    })).sort((a, b) => (a.answered / a.asked) - (b.answered / b.asked) || a.name.localeCompare(b.name)),
+    })).sort((a, b) => (a.asked ? a.answered / a.asked : 1) - (b.asked ? b.answered / b.asked : 1) || a.name.localeCompare(b.name)),
   } : null;
 
   // Savol kesimi: savol hisobga kiradigan kunlarda necha marta yuborildi, nechtasiga javob bor.

@@ -1,7 +1,7 @@
 // node tests/test_access.js — loginlar: kim nimani ko'radi/qila oladi (src/access.js).
 const assert = require('assert');
 const {
-  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, normLogin, hashPassword, verifyPassword,
+  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, normLogin, hashPassword, verifyPassword,
 } = require('../src/access');
 
 (async () => {
@@ -131,7 +131,20 @@ const {
   assert(canManage(lim, 7, { id: 7, full: false }, { pages: [], actions: [] }));            // o'zini
   assert(canManage(lim, 7, { id: 9, full: true }, { pages: [], actions: [] }));             // to'liq huquqli
   assert.strictEqual(canManage(lim, 7, null, { pages: ['orders'], actions: ['users.manage'] }), null);
-  assert.strictEqual(canManage(lim, 7, { id: 9, full: false }, null), null);                 // faqat holat/parol
+  assert.strictEqual(canManage(lim, 7, { id: 9, full: false, pages: ['orders'], actions: [] }, null), null); // faqat holat/parol
+  // Ruxsati ko'proq loginning parolini almashtirib, uning nomidan kirib bo'lmaydi (2026-12-12 audit)
+  assert(canManage(lim, 7, { id: 9, full: false, pages: ['orders'], actions: ['settings.manage'] }, null));
+  assert(canManage(lim, 7, { id: 9, full: false, pages: ['tasks'], actions: [] }, null));
+  // Xodim: admin/rahbar bo'lmagan login hech kimni admin/rahbar qilmaydi, ularga va o'ziga tegmaydi
+  const head = { employee_id: 5, rights: rightsOf({ pages: TEMPLATES.head.pages, actions: TEMPLATES.head.actions }) };
+  assert(employeeDenied(head, { id: 5, role: 'worker' }, 'admin'));   // o'zini admin qilish
+  assert(employeeDenied(head, { id: 5, role: 'worker' }, 'worker'));  // o'zini umuman
+  assert(employeeDenied(head, { id: 6, role: 'worker' }, 'supervisor'));
+  assert(employeeDenied(head, { id: 6, role: 'admin' }, null));       // adminni bo'shatish
+  assert(employeeDenied(head, null, 'admin'));                        // yangi admin qo'shish
+  assert.strictEqual(employeeDenied(head, { id: 6, role: 'worker' }, 'brigadier'), null);
+  assert.strictEqual(employeeDenied(head, null, 'worker'), null);
+  assert.strictEqual(employeeDenied({ employee_id: 1, rights: rightsOf({ employee_role: 'admin' }) }, { id: 1, role: 'admin' }, 'admin'), null);
   const boss = { full: true, pages: [], actions: [] };
   assert.strictEqual(canManage(boss, 1, { id: 9, full: true }, { pages: ['tasks'], actions: ['penalty.cancel'] }), null);
   assert(canManage(boss, 1, { id: 1, full: true }, null)); // o'zini o'chira olmaydi (to'liq huquqli ham)

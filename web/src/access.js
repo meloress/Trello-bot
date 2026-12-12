@@ -114,9 +114,27 @@ function canManage(actor, actorId, target, newRights) {
   if (target && target.id === actorId) return "O'z loginingizni bu yerda o'zgartira olmaysiz — Profil sahifasidan";
   if (actor.full) return null;
   if (target?.full) return "Admin yoki rahbarning loginiga tega olmaysiz";
+  // Sizda yo'q ruxsati bor login: parolini almashtirib o'sha login bilan kirib bo'lmasin (2026-12-12 audit)
+  if (target && [...only(target.pages, PAGES), ...only(target.actions, ACTIONS)].some((r) => !can(actor, r))) {
+    return "Sizda yo'q ruxsati bor loginga tega olmaysiz";
+  }
   if (newRights) {
     const extra = [...only(newRights.pages, PAGES), ...only(newRights.actions, ACTIONS)].filter((r) => !can(actor, r));
     if (extra.length) return "O'zingizda yo'q ruxsatni boshqaga bera olmaysiz";
+  }
+  return null;
+}
+
+/**
+ * Xodim qo'shish/o'zgartirish/bo'shatish: admin/rahbar bo'lmagan login hech kimni admin/rahbar qilmaydi,
+ * admin/rahbarga va o'zining xodimiga tegmaydi (aks holda o'zini admin qilib, hamma ruxsatni olardi — 2026-12-12 audit).
+ * user = req.user, current = { id, role } | null (yangi xodim), newRole — formadagi rol. Xato matni yoki null.
+ */
+function employeeDenied(user, current, newRole) {
+  if (user.rights.full) return null;
+  if (current && user.employee_id === current.id) return "O'zingizni bu yerda o'zgartira olmaysiz";
+  if ((current && FULL_ROLES.includes(current.role)) || FULL_ROLES.includes(newRole)) {
+    return "Admin va rahbarni faqat admin yoki rahbar qo'shadi va o'zgartiradi";
   }
   return null;
 }
@@ -141,4 +159,4 @@ async function verifyPassword(pw, stored) {
   return crypto.timingSafeEqual(got, expected);
 }
 
-module.exports = { PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, normLogin, hashPassword, verifyPassword };
+module.exports = { PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, normLogin, hashPassword, verifyPassword };

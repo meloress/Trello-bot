@@ -43,7 +43,9 @@ function parseRange(query, now = new Date()) {
   const today = tashkentToday(now);
   let from = DAY_RE.test(query.from || '') ? query.from : `${today.slice(0, 8)}01`;
   let to = DAY_RE.test(query.to || '') ? query.to : today;
-  if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return parseRange({}, now); // 2026-13-45 kabi
+  // 2026-13-45, 2026-02-30 (JS qabul qiladi, Postgres yo'q), 0000/9999-yillar — joriy oyga qaytadi
+  const real = (d) => !Number.isNaN(Date.parse(d)) && new Date(`${d}T00:00Z`).toISOString().slice(0, 10) === d && d >= '2020-01-01' && d <= '2100-12-31';
+  if (!real(from) || !real(to)) return parseRange({}, now);
   if (from > to) [from, to] = [to, from];
   return { from, to };
 }
@@ -390,6 +392,7 @@ router.get(
     if (!Number.isInteger(id)) return { error: "Noto'g'ri id" };
     const { rows } = await employeeRowsFull(range);
     const employee = rows.find((r) => r.id === id) || null;
+    if (!employee) return { error: 'Xodim topilmadi' }; // mebel / bo'shagan xodimning ballari ko'rinmasin
     const views = employee ? await orderViews() : null;
     const order_items = views ? personStages(views, { from: range[0], to: range[1] }).get(personKey(employee.full_name))?.items || [] : null;
     const r = { from: range[0], to: range[1] };

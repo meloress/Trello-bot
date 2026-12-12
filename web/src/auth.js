@@ -116,7 +116,9 @@ function recordFail(ip, now = Date.now()) {
   const f = fails.get(ip);
   const next = !f || now - f.first >= WINDOW_MS ? { count: 1, first: now } : { count: f.count + 1, first: f.first };
   fails.set(ip, next);
-  if (fails.size > 10000) fails.clear(); // xotira to'lib ketmasin
+  if (fails.size > 10000) { // xotira to'lib ketmasin — faqat muddati o'tganlar (clear() hamma blokni ochib yuborardi)
+    for (const [k, f] of fails) if (now - f.first >= WINDOW_MS) fails.delete(k);
+  }
   return MAX_FAILS - next.count;
 }
 // Railway proksisi haqiqiy manzilni X-Real-IP'ga yozadi; X-Forwarded-For'ning birinchisini mijoz o'zi yozishi mumkin.
