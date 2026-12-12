@@ -15,7 +15,7 @@ from pathlib import Path
 from aiogram import Bot
 from aiohttp import web
 
-from miniapp.api import admin, brigadier, common, packing, seller, worker
+from miniapp.api import admin, brigadier, common, packing, seller, supply, worker
 from miniapp.internal import create_internal_app
 from miniapp.auth import admin_only_writes_middleware, auth_middleware, observer_read_only_middleware, role_middleware
 from utils import sections
@@ -104,6 +104,10 @@ def create_app(bot: Bot, bot_username: str = "") -> web.Application:
     packing_app = web.Application(middlewares=[packing.packing_access_middleware])
     packing_app.add_routes(packing.routes)
     api_app.add_subapp("/packing", packing_app)
+    # Ta'minot zakazlari: sotuvchi faqat o'ziniki (miniapp/api/supply.py)
+    supply_app = web.Application(middlewares=[supply.supply_access_middleware])
+    supply_app.add_routes(supply.routes)
+    api_app.add_subapp("/supply", supply_app)
 
     # 4 MB: oldin upakovka paket rasmi uchun edi (2026-12-12 dan video chatda keladi) — zarari yo'q, qoldi.
     # 15 MB: Vazifa — web paneldan vazifa fayli (10 MB) base64 bilan; so'rov hajmi ROOT ilovadan olinadi.

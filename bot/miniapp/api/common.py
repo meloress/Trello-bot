@@ -8,6 +8,7 @@ from core.database import async_session
 from db.models.department import Department
 from db.models.employee import Employee
 from db.repositories import BrigadeRepository, DepartmentRepository
+from miniapp.api import supply
 from miniapp.util import err
 from services import employee_service, packing_service
 from utils.enums import Role
@@ -86,6 +87,8 @@ async def get_me(request: web.Request) -> web.Response:
             # bo'limi, admin panelda biriktirilgani yoki web paneldan topshirilgan ochiq zakazi (2026-12-12).
             "packing_kinds": packing_kinds,
             "packing": bool(packing_kinds),
+            # Ta'minot zakazlari (miniapp/api/supply.py): admin/rahbar, sotuvchi yoki ta'minot roli bor
+            "supply": await supply.has_access(employee),
             # O'chirilgan modul (`MEBEL_ENABLED`) shu yerda chiqariladi, resolver
             # ichida emas — u muzlatilgan qoidani saqlaydi, qayta yoqish = bayroq.
             "available_modules": [
