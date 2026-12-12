@@ -2869,9 +2869,12 @@ async function screenPackingOrder(orderId, query, mode) {
         <p class="pk-group-head"><span class="grow">${esc(g.mat || t("packingNoMaterial"))}</span><span class="pk-count" data-gc>${groupCount(g.ps)}</span></p>
         ${[...g.ps.filter((p) => p.scanned < p.quantity), ...g.ps.filter((p) => p.scanned >= p.quantity)].map(row).join("")}
       </div>`).join("") : o.parts.map(row).join("");
-  // Qo'lda yopiladigan zakaz: oxirgi dona faqat qadoqlangan paket rasmi bilan (server ham talab qiladi).
+  // Qo'lda yopiladigan zakaz: oxirgi dona faqat isbot bilan (server ham talab qiladi) — korpusda
+  // paket rasmi, fasadda video: oxirgi dona bosilgach bot chatda videoxabar/video so'raydi (2026-12-12).
+  const needVideo = o.kind === "fasad";
   const photo = packingPhotos[orderId];
-  const photoHtml = manual && o.total - o.done === 1 ? `
+  const photoHtml = manual && o.total - o.done === 1 ? needVideo ? `
+    <div class="pk-photo"><p>${esc(t("packingVideoNeed"))}</p></div>` : `
     <div class="pk-photo">
       <p>${esc(t(photo ? "packingPhotoReady" : "packingPhotoNeed"))}</p>
       ${photo ? `<img src="${photo}" alt="" />` : ""}
@@ -2959,7 +2962,7 @@ async function screenPackingOrder(orderId, query, mode) {
       const last = o.total - o.done === 1;
       const app = tg();
       const haptic = (kind) => app && app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
-      if (last && !packingPhotos[orderId]) {
+      if (last && !needVideo && !packingPhotos[orderId]) {
         haptic("warning");
         showError(t("packingPhotoFirst"));
         window.scrollTo(0, 0);
@@ -2969,8 +2972,15 @@ async function screenPackingOrder(orderId, query, mode) {
       el.classList.add("pk-busy");
       try {
         const res = await api(`/packing/orders/${orderId}/parts/${p.id}/mark`, {
-          method: "POST", body: JSON.stringify(last ? { photo: packingPhotos[orderId] } : {}),
+          method: "POST", body: JSON.stringify(last && !needVideo ? { photo: packingPhotos[orderId] } : {}),
         });
+        if (res.result === "video_needed") {
+          // Bot chatda video so'radi — Mini App yopiladi, xodim o'sha xabarga video yuboradi.
+          haptic("warning");
+          if (app && app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
+          else showError(t("packingVideoSend"));
+          return;
+        }
         if (res.result === "photo_needed") {
           haptic("warning");
           showError(t("packingPhotoFirst"));

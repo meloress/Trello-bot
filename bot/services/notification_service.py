@@ -402,10 +402,11 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
 
 
 async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool,
-                              photo: bytes | None = None) -> None:
+                              photo: bytes | None = None, video: tuple[str, str] | None = None) -> None:
     """Zakaz qadoqlandi. Skaner qilganlarga — tasdiq; hold bo'lgan bo'lsa nazoratchi
     `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham.
-    Qo'lda yopilgan zakazning paket rasmi (`photo`) nazoratchilarga har doim boradi;
+    Qo'lda yopilgan zakazning paket rasmi (`photo`) yoki fasad videosi (`video` = (turi, file_id))
+    nazoratchilarga har doim boradi;
     qo'lda belgilar soni va qancha vaqtda qo'yilgani ham yoziladi (juda tez bo'lsa ko'rinadi)."""
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
@@ -418,7 +419,7 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
             if employee is not None:
                 workers[employee.id] = employee.telegram_id
         bosses = {}
-        if not had_hold or photo:
+        if not had_hold or photo or video:
             await _add_supervisors(session, bosses, None)
         manual_n, first, last = (await session.execute(
             select(func.count(PackingScan.id), func.min(PackingScan.scanned_at), func.max(PackingScan.scanned_at))
@@ -436,6 +437,17 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
         if employee_id not in bosses:
             await _send(bot, telegram_id, text)
     for telegram_id in bosses.values():
+        if video is not None:
+            try:
+                if video[0] == "video_note":  # dumaloq videoga izoh qo'shib bo'lmaydi — matn ketidan
+                    await bot.send_video_note(telegram_id, video[1])
+                    await _send(bot, telegram_id, text)
+                else:
+                    await bot.send_video(telegram_id, video[1], caption=text)
+            except TelegramAPIError:
+                logger.warning("upakovka videosi ketmadi (telegram_id=%s)", telegram_id)
+                await _send(bot, telegram_id, text)
+            continue
         if photo is None:
             await _send(bot, telegram_id, text)
             continue
@@ -444,6 +456,14 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
         except TelegramAPIError:
             logger.warning("upakovka rasmi ketmadi (telegram_id=%s)", telegram_id)
             await _send(bot, telegram_id, text)
+
+
+async def notify_packing_video_needed(bot: Bot, telegram_id: int, title: str) -> None:
+    """Fasad: oxirgi dona bosildi — xodimdan qadoqlangan paket videosi so'raladi (chatda)."""
+    await _send(bot, telegram_id,
+                f"📹 «{title}» — oxirgi dona.\nQadoqlangan paketni videoga olib, shu yerga yuboring: "
+                f"videoxabar (dumaloq video) yoki oddiy video. Rasm va boshqa narsa qabul qilinmaydi.\n"
+                f"Video kelgach zakaz yopiladi.")
 
 
 async def notify_task_started(bot: Bot, task_id: int) -> None:

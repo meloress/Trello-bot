@@ -288,6 +288,12 @@ class FakeBot:
     async def send_photo(self, chat_id, photo, caption=None, **kw):
         self.sent.append((chat_id, "RASM " + (caption or "")))
 
+    async def send_video_note(self, chat_id, video_note, **kw):
+        self.sent.append((chat_id, "VIDEOXABAR " + video_note))
+
+    async def send_video(self, chat_id, video, caption=None, **kw):
+        self.sent.append((chat_id, "VIDEO " + video + " " + (caption or "")))
+
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
@@ -467,10 +473,57 @@ async def flow_checks():
         assert (await s.get(PackingOrder, fid)).task_id == t3
     assert any("Fasad upakovkaga keldi" in t for _, t in bot.sent), bot.sent
     assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "ok"
-    assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "photo_needed"
-    done = await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id, JPEG)
-    assert done.result == "ok" and done.packed_now
-    assert (await ps.order_detail(fid))["manual_count"] == 2
+    # Fasadning oxirgi donasi — faqat video (2026-12-12): rasm ham, hech narsa ham o'tmaydi
+    fpart = fdetail["parts"][0]["id"]
+    assert (await ps.mark(bot, fid, fpart, rinat.id)).result == "video_needed"
+    assert (await ps.mark(bot, fid, fpart, rinat.id, JPEG)).result == "video_needed"
+    assert (await ps.order_detail(fid))["done"] == 1
+    # Mini App so'radi -> bot chatda kutadi; video kelganda zakaz yopiladi, video rahbarga boradi
+    from handlers.common import packing_video
+    bot.sent.clear()
+    assert not ps.waiting_video()
+    await ps.request_video(bot, rinat, fid, fpart)
+    assert ps.pending_video(rinat.id) == (fid, fpart)
+    assert any(c == rinat.telegram_id and "videoxabar" in t for c, t in bot.sent), bot.sent
+
+    def msg(**kw):
+        base = dict(text=None, video=None, video_note=None, reply_to_message=None, forward_origin=None,
+                    from_user=SimpleNamespace(id=rinat.telegram_id), answers=[])
+
+        async def answer(text, **_):
+            base["answers"].append(text)
+        base.update(kw)
+        return SimpleNamespace(**base, answer=answer)
+
+    for bad in (msg(text="mana"), msg(photo=[1])):  # matn, rasm — qabul qilinmaydi
+        await packing_video.on_private_message(bad, bot)
+        assert bad.answers == [packing_video.ONLY_VIDEO], bad.answers
+    fwd = msg(video_note=SimpleNamespace(file_id="eski"), forward_origin=object())
+    await packing_video.on_private_message(fwd, bot)
+    assert fwd.answers == [packing_video.FORWARDED]
+    for skip in (msg(text="/start"), msg(text="javob", reply_to_message=object())):
+        try:
+            await packing_video.on_private_message(skip, bot)
+            raise AssertionError("o'tkazilishi kerak edi")
+        except packing_video.SkipHandler:
+            pass
+    assert (await ps.order_detail(fid))["done"] == 1 and ps.pending_video(rinat.id)
+    bot.sent.clear()
+    ok = msg(video_note=SimpleNamespace(file_id="VN1"))
+    await packing_video.on_private_message(ok, bot)
+    assert ok.answers == ["✅ Video qabul qilindi — zakaz qadoqlandi."], ok.answers
+    assert ps.pending_video(rinat.id) is None and not ps.waiting_video()
+    fdone = await ps.order_detail(fid)
+    assert fdone["packed_at"] is not None and fdone["manual_count"] == 2
+    assert any(c == 1003 and t == "VIDEOXABAR VN1" for c, t in bot.sent), bot.sent
+    assert any(c == 1003 and t.startswith("✅ Qadoqlandi") for c, t in bot.sent), bot.sent
+    assert not any(t.startswith("RASM") for _, t in bot.sent), bot.sent
+    # Kutilmayotgan odamning videosi — boshqa routerlarga o'tadi (Vazifa uni olishi mumkin)
+    try:
+        await packing_video.on_private_message(msg(video=SimpleNamespace(file_id="V2")), bot)
+        raise AssertionError("o'tkazilishi kerak edi")
+    except packing_video.SkipHandler:
+        pass
     print("test_packing (oqim): OK")
 
 

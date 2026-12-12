@@ -319,7 +319,12 @@ toast; **the manual mark that would finish an order is refused without a photo o
 server-enforced in `_add_scan`; Mini App shrinks to ~1280 px JPEG, `decode_photo` accepts JPEG ≤3 MB, root app
 `client_max_size` 4 MB) — the photo goes to supervisors/observers with the «Qadoqlandi» text, which now also says how many
 pieces were marked by hand and over how many minutes (too-fast marking is visible). QR-finished orders need no photo. A
-measurement spot-check was considered and dropped: the size is on screen, so it proves nothing. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
+measurement spot-check was considered and dropped: the size is on screen, so it proves nothing. **Fasad: video, not a photo (2026-12-12, user: "faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin"):**
+for a `kind == "fasad"` order the finishing manual mark returns `video_needed` (a photo does not satisfy it); the Mini App
+closes and the bot asks in chat (`packing_service.request_video` → in-memory `_video_wait`, 1 h, lost on deploy = re-tap);
+`handlers/common/packing_video.py` (right after packing_list) takes only a `video_note`/`video` from that employee — not
+forwarded; anything else gets "faqat videoxabar yoki video"; commands and replies pass through; nobody waiting = `SkipHandler`
+with no DB hit — then calls `mark(video=(kind, file_id))`, and the video goes to supervisors (`notify_packing_done`). A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
 404 otherwise); admin/rahbar/kuzatuvchi see both. **Fasad packing is live (2026-12-11, user):** a separate department **"Fasad upakovka"** (id 107, Nazorat Trello,
 SLA 24) — not "Fasad seh", whose staff keep their Trello member holds. `trello_start_list` may hold **several
 comma-separated words** (`start_list_words()`); here `"malyarka sklad,laminox 100%,eman 100%"` = the three lists where

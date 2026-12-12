@@ -141,9 +141,12 @@ async def mark(request: web.Request) -> web.Response:
         photo = decode_photo(body["photo"])
         if photo is None:
             return err("invalid_photo")
-    res = await packing_service.mark(request.config_dict["bot"], order_id, part_id, request["employee"].id, photo)
+    bot, employee = request.config_dict["bot"], request["employee"]
+    res = await packing_service.mark(bot, order_id, part_id, employee.id, photo)
     if res.result == "not_found":
         return err("not_found", 404)
+    if res.result == "video_needed":  # fasad: oxirgi dona video bilan — bot chatda kutadi
+        await packing_service.request_video(bot, employee, order_id, part_id)
     return _scan_json(res)
 
 
