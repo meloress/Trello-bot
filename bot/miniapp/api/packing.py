@@ -107,9 +107,12 @@ async def scan(request: web.Request) -> web.Response:
         return err("invalid_body")
     if await _other_kind(request, order_id):
         return err("not_found", 404)
-    res = await packing_service.scan(request.config_dict["bot"], order_id, request["employee"].id, code)
+    bot, employee = request.config_dict["bot"], request["employee"]
+    res = await packing_service.scan(bot, order_id, employee.id, code)
     if res.result == "not_found":
         return err("not_found", 404)
+    if res.result == "video_needed":  # qo'lda belgisi bor zakazning oxirgi birkasi — video chatda
+        await packing_service.request_video(bot, employee, order_id, res.part["id"])
     return _scan_json(res)
 
 

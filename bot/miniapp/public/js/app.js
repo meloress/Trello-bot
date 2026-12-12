@@ -3018,6 +3018,15 @@ function startPackingScanner(orderId) {
           }
           return;
         }
+        if (res.result === "video_needed") {
+          // Zakazda qo'lda belgi bor — oxirgi birka ham video bilan: bot chatda so'radi
+          stopped = true;
+          haptic("warning");
+          app.closeScanQrPopup();
+          if (app.showAlert) app.showAlert(t("packingVideoSend"), () => app.close());
+          else showError(t("packingVideoSend"));
+          return;
+        }
         haptic("error");
         app.closeScanQrPopup();
         showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));

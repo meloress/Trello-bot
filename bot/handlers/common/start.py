@@ -100,7 +100,7 @@ def _miniapp_keyboard() -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=[[miniapp_button]])
 
 
-@router.message(Command("start"))
+@router.message(Command("start"), F.chat.type == "private")  # guruhda ro'yxatdan o'tish tugmasi chiqmasin
 async def cmd_start(message: Message, state: FSMContext) -> None:
     try:
         async with async_session() as session:

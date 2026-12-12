@@ -14,6 +14,7 @@ Fayl nomida zakaz raqami bo'lmasa — kanalda jim o'tkaziladi (u yerda boshqa
 Excel'lar ham bo'lishi mumkin). `.b3d`, rasm va h.k. umuman ushlanmaydi.
 Shaxsiy chatdagi boshqa xabarlar `common_start_router` catch-all'iga o'tadi."""
 
+import asyncio
 import logging
 
 from aiogram import Bot, F, Router
@@ -74,7 +75,8 @@ async def handle_list_file(message: Message, bot: Bot, *, quiet_unknown: bool) -
         return "⚠️ Fayl juda katta (10 MB dan ortiq)."
     try:
         data = (await bot.download(document)).getvalue()
-        parts, skipped = packing_service.parse_file(document.file_name, data)
+        # PDF/Excel o'qish sinxron va sekin — alohida oqimda, bot va Mini App to'xtab qolmasin
+        parts, skipped = await asyncio.to_thread(packing_service.parse_file, document.file_name, data)
     except packing_service.UnsupportedFormat as exc:
         return f"⚠️ {number}: {exc}"
     except ValueError as exc:
@@ -129,6 +131,9 @@ async def on_private_list(message: Message, bot: Bot) -> None:
     except Exception:
         logger.exception("packing: shaxsiy fayl xatosi")
         text = "⚠️ Ro'yxatni o'qishda kutilmagan xato."
+    # Nomida raqam bor, lekin ro'yxat emas ("Smeta 2026.xlsx") — vazifa fayli bo'lishi mumkin, Vazifaga o'tadi
+    if sections.VAZIFA_ENABLED and text.startswith("⚠️") and "Fayl juda katta" not in text:
+        raise SkipHandler()
     await message.answer(text)
 
 

@@ -9,6 +9,7 @@ boshqa birovning raqamini yozib uning nomidan bog'lanish mumkin bo'lardi."""
 import logging
 
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup
@@ -55,6 +56,7 @@ async def on_client_contact_received(message: Message, state: FSMContext) -> Non
     try:
         client = await client_service.link_client_to_telegram(phone, message.from_user.id)
     except client_service.ClientNotFoundError:
+        await state.clear()  # aks holda keyingi HAMMA xabari (checklist javobi, /start...) shu yerda qolib ketardi
         await message.answer(
             f"'{phone}' raqami bilan mijoz topilmadi. Raqamni tekshiring "
             "yoki rahbarga murojaat qiling."
@@ -76,9 +78,13 @@ async def on_client_contact_received(message: Message, state: FSMContext) -> Non
 
 
 @router.message(ClientLinkStates.waiting_for_contact)
-async def on_client_non_contact_message(message: Message) -> None:
+async def on_client_non_contact_message(message: Message, state: FSMContext) -> None:
     """Xavfsizlik uchun qo'lda yozilgan raqam endi qabul qilinmaydi — faqat
-    Telegram tomonidan tasdiqlangan kontakt orqali bog'lanish mumkin."""
+    Telegram tomonidan tasdiqlangan kontakt orqali bog'lanish mumkin.
+    Buyruq (/start, /bekor, /ball...) — bu qadamdan chiqadi va o'z joyiga boradi."""
+    if (message.text or "").startswith("/"):
+        await state.clear()
+        raise SkipHandler()
     await message.answer(
         "Iltimos, pastdagi tugmani bosib telefon raqamingizni yuboring — qo'lda yozish qabul qilinmaydi:",
         reply_markup=_CONTACT_KEYBOARD,

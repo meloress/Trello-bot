@@ -9,6 +9,7 @@ bo'lishi kerak. Hech kim kutilmasa — jim o'tkaziladi (`SkipHandler`), bazaga h
 Buyruqlar (/start...) va biror xabarga javob (Checklist javobi) har doim o'tkaziladi."""
 
 from aiogram import Bot, F, Router
+from aiogram.filters import StateFilter
 from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.types import Message
 
@@ -25,6 +26,8 @@ REPLIES = {
     "packed": "Bu zakaz allaqachon qadoqlangan.",
     "all_scanned": "Bu detal allaqachon belgilangan — Mini App'ni ochib tekshiring.",
     "not_found": "Zakaz topilmadi — Mini App'ni ochib tekshiring.",
+    "not_last": "Zakazda hali belgilanmagan detal bor — Mini App'ni ochib, qolganini belgilang. "
+                "Oxirgisini bosganingizda video yana so'raladi.",
 }
 
 
@@ -36,7 +39,8 @@ def video_of(message: Message) -> tuple[str, str] | None:
     return None
 
 
-@router.message(F.chat.type == "private")
+# StateFilter(None): Vazifa/Checklist qadami ochiq bo'lsa (masalan «Bajarildi» isboti) xabar o'shaniki
+@router.message(F.chat.type == "private", StateFilter(None))
 async def on_private_message(message: Message, bot: Bot) -> None:
     if not packing_service.waiting_video() or (message.text or "").startswith("/"):
         raise SkipHandler
@@ -56,7 +60,6 @@ async def on_private_message(message: Message, bot: Bot) -> None:
     packing_service.drop_video_wait(employee.id)
     res = await packing_service.mark(bot, order_id, part_id, employee.id, video=proof)
     if res.result == "ok":
-        await message.answer("✅ Video qabul qilindi — zakaz qadoqlandi." if res.packed_now
-                             else "✅ Video qabul qilindi, detal belgilandi.")
+        await message.answer("✅ Video qabul qilindi — zakaz qadoqlandi.")
     else:
         await message.answer(REPLIES.get(res.result, "Belgilanmadi — Mini App'ni ochib qayta urinib ko'ring."))

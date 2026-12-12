@@ -378,13 +378,23 @@ async def flow_checks():
 
     # 6) Qolganini Rinat skanerlaydi -> qadoqlandi, hold yopildi, ball faqat Rinatga (Adham skanerlamadi)
     bot.sent.clear()
-    for code in ["AA2239_07.006"] * 4:
+    # Video keldi, lekin dona oxirgisi emas — hech narsa yozilmaydi, video yo'qolmaydi (2026-12-12 audit)
+    early = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "EARLY"))
+    assert early.result == "not_last" and (await ps.order_detail(oid))["done"] == 1, early
+    for code in ["AA2239_07.006"] * 3:
         assert (await ps.scan(bot, oid, rinat.id, code)).result == "ok"
+    assert (await ps.mark(bot, oid, by_code["07-06"]["id"], rinat.id)).result == "ok"  # bittasi qo'lda
     # Qo'lda yopilayotgan korpus zakazi ham — videosiz oxirgi dona qabul qilinmaydi (2026-12-12), hech narsa yozilmaydi
     blocked = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id)
     assert blocked.result == "video_needed" and blocked.progress == {"total": 6, "done": 5}, blocked
+    # Qo'lda belgisi bor zakazni "QR"ga o'tib oxirgi birkani skanerlab ham videosiz yopib bo'lmaydi (2026-12-12 audit)
+    via_qr = await ps.scan(bot, oid, rinat.id, "AA2239_02.001")
+    assert via_qr.result == "video_needed" and via_qr.part["id"] == by_code["02-01"]["id"], via_qr
     assert (await ps.order_detail(oid))["done"] == 5 and not bot.sent
+    # Boshqa odam (Adham) ham shu zakazga video kutayotgan edi — zakaz yopilgach kutish o'chadi
+    ps._video_wait[adham.id] = (oid, by_code["02-01"]["id"], datetime.now(timezone.utc))
     last = await ps.mark(bot, oid, by_code["02-01"]["id"], rinat.id, video=("video", "V0"))
+    assert ps.pending_video(adham.id) is None
     assert last.result == "ok" and last.packed_now and last.progress == {"total": 6, "done": 6}, last
     assert last.scan_id is not None
     async with async_session() as s:
@@ -398,7 +408,7 @@ async def flow_checks():
     assert any(c == 1001 and "Qadoqlandi" in t for c, t in bot.sent), bot.sent
     assert any(c == 1003 and "Bosqich yakunlandi" in t for c, t in bot.sent), bot.sent
     # Paket videosi rahbarga (hold bo'lsa ham), izohida qo'lda belgilar soni; ishchiga — faqat matn
-    assert any(c == 1003 and t.startswith("VIDEO V0 ✅ Qadoqlandi") and "Qo'lda belgilangan: 1 dona" in t
+    assert any(c == 1003 and t.startswith("VIDEO V0 ✅ Qadoqlandi") and "Qo'lda belgilangan: 2 dona" in t
                for c, t in bot.sent), bot.sent
     assert not any(c == 1001 and t.startswith("VIDEO") for c, t in bot.sent), bot.sent
 
@@ -460,6 +470,16 @@ async def flow_checks():
         assert (await s.get(PackingOrder, fid)).task_id == t3
     assert any("Fasad upakovkaga keldi" in t for _, t in bot.sent), bot.sent
     assert (await ps.mark(bot, fid, fdetail["parts"][0]["id"], rinat.id)).result == "ok"
+    # Kodsiz ro'yxat qayta tashlandi, tepaga yangi detal qo'shildi: belgi o'z detalida qoladi (2026-12-12 audit)
+    extra = {"block": 0, "position": 1, "name": "Карниз", "length": 2000.0, "width": 80.0, "thickness": 19.0,
+             "material": "МДФ", "quantity": 1}
+    await ps.save_list(bot, "2300", "FASAD_2300_v2.xlsx", [extra, {**fp[0], "position": 2}], kind="fasad")
+    by_name = {p["name"]: p for p in (await ps.order_detail(fid))["parts"]}
+    assert by_name["Фасад"]["scanned"] == 1 and by_name["Карниз"]["scanned"] == 0, by_name
+    assert by_name["Фасад"]["id"] == fdetail["parts"][0]["id"]
+    await ps.save_list(bot, "2300", "FASAD_2300_v3.xlsx", fp, kind="fasad")  # qaytadan asl ro'yxat
+    fdetail = await ps.order_detail(fid)
+    assert [(p["name"], p["scanned"], p["code"]) for p in fdetail["parts"]] == [("Фасад", 1, "№1")], fdetail["parts"]
     # Fasadning oxirgi donasi ham — faqat video (2026-12-12)
     fpart = fdetail["parts"][0]["id"]
     assert (await ps.mark(bot, fid, fpart, rinat.id)).result == "video_needed"

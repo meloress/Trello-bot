@@ -157,7 +157,7 @@ def parse_rows(rows: list[list[str]]) -> tuple[list[dict], int]:
     for row in rows[header_at + 1:]:
         code = parse_code(cell(row, "code"))
         quantity = _number(cell(row, "quantity"))
-        if code is None or not quantity or quantity < 0:
+        if code is None or not quantity or int(quantity) <= 0:  # 0.5 -> int 0: 0 donali detal bo'lmasin
             if any(str(c or "").strip() for c in row):
                 skipped += 1
             continue
@@ -202,7 +202,7 @@ def _parse_by_size(rows: list[list[str]]) -> tuple[list[dict], int]:
         name = str(cell(row, "name") or "").strip()
         length, width = _number(cell(row, "length")), _number(cell(row, "width"))
         quantity = _number(cell(row, "quantity"))
-        if not length or not width or not quantity or quantity < 0 or _TOTAL_ROW.match(name):
+        if not length or not width or not quantity or int(quantity) <= 0 or _TOTAL_ROW.match(name):
             if any(str(c or "").strip() for c in row):
                 skipped += 1
             continue
@@ -218,6 +218,7 @@ def _parse_by_size(rows: list[list[str]]) -> tuple[list[dict], int]:
 
 
 _NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+XLSX_MAX_UNPACKED = 60 * 1024 * 1024
 
 
 def _column_index(ref: str) -> int:
@@ -239,6 +240,9 @@ def _read_xlsx(data: bytes) -> list[list[str]]:
         if not sheets:
             raise UnsupportedFormat("xlsx ichida varaq topilmadi")
         sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in sheets else sheets[0]
+        # 10 MB xlsx ochilganda gigabaytlab bo'lishi mumkin (zip bomba) — butun bot xotirasi to'lmasin
+        if sum(z.getinfo(n).file_size for n in (sheet, "xl/sharedStrings.xml") if n in names) > XLSX_MAX_UNPACKED:
+            raise UnsupportedFormat("Jadval juda katta")
         rows = []
         for row in ET.fromstring(z.read(sheet)).iter(f"{{{_NS['m']}}}row"):
             values: dict[int, str] = {}
@@ -354,7 +358,7 @@ class SaveResult:
 
 @dataclass
 class ScanResult:
-    # ok | unknown_code | other_order | not_in_list | all_scanned | packed | not_found | video_needed
+    # ok | unknown_code | other_order | not_in_list | all_scanned | packed | not_found | video_needed | not_last
     result: str
     part: dict | None = None
     order: str | None = None
@@ -400,6 +404,21 @@ async def _get_or_create(session, number: str, kind: str = "korpus") -> PackingO
     return order
 
 
+def _round(value) -> float | None:
+    return None if value is None else round(float(value), 1)
+
+
+def _part_key(part) -> tuple:
+    """Qayta tashlangan ro'yxatda detal qaysi eski qatorga mos: kodli (QR) — blok+pozitsiya; kodsiz
+    (shpon PDF, o'lchamli Excel) — mazmuni, chunki pozitsiya faqat fayldagi tartib: tepaga bitta detal
+    qo'shilsa hammasi siljib, belgilangan donalar boshqa detallarga o'tib qolardi (2026-12-12 audit)."""
+    get = part.get if isinstance(part, dict) else (lambda k: getattr(part, k))
+    if get("block"):
+        return get("block"), get("position")
+    return (0, (get("name") or "").lower(), _round(get("length")), _round(get("width")),
+            _round(get("thickness")), get("material") or None)
+
+
 async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped: int = 0,
                     kind: str = "korpus") -> SaveResult:
     """Ro'yxatni saqlaydi. Qayta tashlansa — kod bo'yicha yangilanadi, skanerlar
@@ -410,15 +429,27 @@ async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped
         if order.packed_at is not None:
             await session.rollback()
             return SaveResult(number, "packed", kind)
-        existing = {(p.block, p.position): p for p in (await session.scalars(
-            select(PackingPart).where(PackingPart.order_id == order.id).with_for_update())).all()}
+        existing: dict[tuple, PackingPart] = {}
+        doubles = []
+        for p in (await session.scalars(select(PackingPart).where(PackingPart.order_id == order.id)
+                                        .order_by(PackingPart.id).with_for_update())).all():
+            key = _part_key(p)
+            if key in existing:  # eski yuklashdan qolgan bir xil mazmunli qator — bittasi qoladi
+                doubles.append(p)
+            else:
+                existing[key] = p
         status = "updated" if existing or order.list_uploaded_at else "created"
-        wanted = {(p["block"], p["position"]): p for p in parts}
+        wanted = {_part_key(p): p for p in parts}
         removed = 0
-        for code, part in existing.items():
-            if code not in wanted:
-                await session.delete(part)
-                removed += 1
+        for part in [*doubles, *(part for code, part in existing.items() if code not in wanted)]:
+            await session.delete(part)
+            removed += 1
+        await session.flush()  # o'chganlarning pozitsiyasi bo'shasin
+        kept_codeless = [p for code, p in existing.items() if code in wanted and p.block == 0]
+        for part in kept_codeless:  # pozitsiya qayta raqamlanadi — (zakaz, blok, pozitsiya) noyobligi to'qnashmasin
+            part.position = -part.id
+        if kept_codeless:
+            await session.flush()
         for code, data in wanted.items():
             part = existing.get(code)
             if part is None:
@@ -484,6 +515,12 @@ async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, depar
     return task_id
 
 
+async def _has_manual(session, order_id: int) -> bool:
+    return bool((await session.execute(select(
+        select(PackingScan.id).join(PackingPart, PackingPart.id == PackingScan.part_id)
+        .where(PackingPart.order_id == order_id, PackingScan.manual).exists()))).scalar())
+
+
 async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: bool,
                     part_id: int | None = None, label=None,
                     video: tuple[str, str] | None = None) -> ScanResult:
@@ -517,12 +554,16 @@ async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: 
         progress = await _progress(session, order.id)
         packed_now = progress["done"] >= progress["total"]
         # Qo'lda yopilayotgan zakaz: oxirgi dona faqat paket videosi/videoxabari bilan (rahbarga boradi) —
-        # fasad ham, korpus ham (2026-12-12, foydalanuvchi: "boshqa hech narsani qabul qilmasin").
-        missing = "video_needed" if video is None else None
-        if packed_now and manual and missing:
+        # fasad ham, korpus ham (2026-12-12, foydalanuvchi: "boshqa hech narsani qabul qilmasin"). Zakazda
+        # qo'lda belgi bo'lsa oxirgisi QR bilan bo'lsa ham video kerak — aks holda video so'ralganda "QR"ga
+        # o'tib oxirgi birkani skanerlab videosiz yopib bo'lardi (2026-12-12 audit).
+        needs_video = packed_now and video is None and (manual or await _has_manual(session, order.id))
+        # Video keldi, lekin bu dona endi oxirgisi emas (orada kimdir belgini bekor qildi) — video
+        # yo'qolib ketmasin: hech narsa yozilmaydi, xodim Mini App'da qaytadan oxirgisini bosadi.
+        if needs_video or (video is not None and not packed_now):
             before = _part_dict(part) | {"scanned": part.scanned - 1}
             await session.rollback()
-            return ScanResult(missing, part=before,
+            return ScanResult("video_needed" if needs_video else "not_last", part=before,
                               progress={"total": progress["total"], "done": progress["done"] - 1})
         if packed_now:
             order.packed_at = _now()
@@ -592,8 +633,10 @@ async def undo_scan(scan_id: int, employee) -> str:
         row = await session.get(PackingScan, scan_id)
         if row is None:
             return "not_found"
-        part = await session.get(PackingPart, row.part_id, with_for_update=True)
-        order = await _lock_order(session, order_id=part.order_id)
+        # Qulf tartibi skaner bilan bir xil: avval zakaz, keyin detal (teskarisi deadlock berardi)
+        order_id = (await session.get(PackingPart, row.part_id)).order_id
+        order = await _lock_order(session, order_id=order_id)
+        part = await session.get(PackingPart, row.part_id, with_for_update=True, populate_existing=True)
         if order.packed_at is not None:
             return "packed"
         if row.employee_id != employee.id and employee.role not in (Role.ADMIN, Role.SUPERVISOR):
@@ -607,6 +650,9 @@ async def undo_scan(scan_id: int, employee) -> str:
 async def _finish(bot, order_id: int, video: tuple[str, str] | None = None) -> None:
     """Zakaz qadoqlandi: hold ijrochilari skaner qilganlarga almashtiriladi va hold
     eski dvigatel bilan yopiladi (kechiksa ball). Hold yo'q bo'lsa — faqat xabar."""
+    for employee_id, wait in list(_video_wait.items()):  # yopilgan zakaz uchun video kutilmasin
+        if wait[0] == order_id:
+            _video_wait.pop(employee_id, None)
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
         scanner_ids = list((await session.scalars(
