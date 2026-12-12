@@ -12,6 +12,7 @@ from db.models.order_topic import OrderTopic
 from db.models.packing import PackingOrder, PackingPart, PackingRating, PackingRecord, PackingScan, PackingSetting
 from db.models.penalty_rule import PenaltyRule
 from db.models.stop_log import StopLog
+from db.models.supply import CatalogItem, CatalogPriceHistory, SupplyAudit, SupplyOrder, SupplyRole
 from db.models.task import Task
 from db.models.task_assignment import TaskAssignment
 from db.models.task_claim import TaskClaim
@@ -37,6 +38,11 @@ __all__ = [
     "PackingRating",
     "PenaltyRule",
     "StopLog",
+    "SupplyOrder",
+    "SupplyRole",
+    "SupplyAudit",
+    "CatalogItem",
+    "CatalogPriceHistory",
     "Task",
     "TaskAssignment",
     "TaskClaim",

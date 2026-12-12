@@ -578,6 +578,28 @@ Pul — `kpi_logs` balli emas, alohida so'm. Bot (`services/packing_money.py`, s
 | packing_ratings.rating, amount, rated_by, rated_at | | `bonus` / `norm` / `bad`, so'm (o'sha paytdagi sozlama) |
 | packing_ratings.balance_month | DATE (oyning 1-kuni) | baho qo'yilgan Toshkent oyi — pul shu oyga (asl zakaz oyi emas, TZ §6); ulush — `packing_records.pieces` bo'yicha |
 
+### supply_orders / supply_roles / supply_audit / catalog_items / catalog_price_history — Ta'minot moduli F1 (`b8d3f1a6c2e9`, 2026-12-13)
+
+`TZ_Melores_Ezza_platforma.md`, reja `docs/superpowers/plans/2026-12-12-taminot-f1-poydevor.md`. **Faqat Melores** — brand/tenant ustuni
+yo'q (Ezza keyin nusxa). Zakaz Trello'dan keladi: `supply_orders` `order_topics`dan sinxronlanadi, raqam bo'yicha bitta qator.
+
+| Ustun | Tur | Izoh |
+|---|---|---|
+| `supply_orders.number` | varchar(10) UNIQUE | zakaz raqami (`order_topics.order_number`) |
+| `supply_orders.title` / `client` | varchar | karta nomi / "Ism aka Manzil" |
+| `supply_orders.seller_name` | varchar(100) NULL | kartadagi "( Ism )" xom matn ("Abdurahm" kabi xatolar bilan) |
+| `supply_orders.seller_id` | int NULL → employees | sotuvchi; topilmasa NULL (zakaz faqat admin/rahbarga ko'rinadi) |
+| `supply_orders.seller_manual` | bool | admin qo'lda qo'ygan — sinxron qaytarib yozmaydi |
+| `supply_orders.card_ids` | varchar[] | raqamning hamma kartalari (korpus + FASAD) |
+| `supply_orders.stage` | varchar(20) NULL | `order_topics.view.data.current` |
+| `supply_orders.finished_at` | timestamptz NULL | raqamning hamma kartasi tugagan payt |
+| `supply_roles.employee_id` + `role` | int → employees (CASCADE), varchar(20) | unique juft; bir odamda bir nechta rol (`supply_logic.ROLES`) |
+| `supply_audit.*` | actor_id NULL → employees, actor_label, entity, entity_id, action, before/after JSONB, reason | **faqat yoziladi**: `supply_audit_readonly` triggeri UPDATE/DELETE'ni rad etadi |
+| `catalog_items.kind` / `code` / `name` / `unit` | varchar | unique `(kind, lower(name), unit)`; tur va birlik — `supply_logic.KINDS` / `UNITS` |
+| `catalog_items.price` | numeric(14,2) NULL | so'm; NULL = narx yo'q |
+| `catalog_items.supplier` / `is_active` / `note` | | |
+| `catalog_price_history.item_id` | int → catalog_items (CASCADE) | narx o'zgarganda: old_price → new_price, kim |
+
 ### web_users / web_audit_log — Web panel loginlari va "kim nima qildi" (`e7a1c3b5d920`, 2026-12-07)
 
 Faqat `web/` ishlatadi (botda model yo'q, `env.py` `web_` prefiksini autogenerate'dan yashiradi).
