@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
 import { downloadCsv } from '../lib';
 import { Button, Empty, cx } from './ui';
@@ -10,6 +10,9 @@ import { Button, Empty, cx } from './ui';
  */
 export default function DataTable({ columns, rows, initialSort, search = true, exportName, onRowClick, empty, rowTone, toolbar }) {
   const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
+  // Qatorlar faqat birinchi ochilishda ketma-ket chiqadi: saralashda React qatorni ko'chiradi va animatsiya qayta boshlanardi.
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setFresh(false), 800); return () => clearTimeout(t); }, []);
   const [q, setQ] = useState('');
 
   const shown = useMemo(() => {
@@ -98,7 +101,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                   key={r.id ?? i}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   className={cx(
-                    'ui-row border-b border-line transition-colors last:border-0',
+                    fresh && 'ui-row', 'border-b border-line transition-colors last:border-0',
                     onRowClick && 'cursor-pointer hover:bg-sunken/70',
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}

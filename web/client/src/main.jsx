@@ -249,7 +249,7 @@ function App() {
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
-    <div className="min-h-screen lg:pl-[248px]">
+    <div className="isolate min-h-screen lg:pl-[248px]">
       <div className="app-glow" aria-hidden />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2 focus:text-ink">
         Asosiy qismga o'tish
