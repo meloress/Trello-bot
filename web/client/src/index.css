@@ -62,3 +62,91 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 .recharts-tooltip-cursor { fill: rgb(var(--ink) / 0.05); }
 /* Shrift kech yuklansa recharts yorliq enini eski shrift bilan o'lchaydi — chetdan chiqqan harf kesilmasin */
 .recharts-surface { overflow: visible; }
+
+/* ---------- Kirish sahifasi (pages/Login.jsx) ---------- */
+:root { --mel: 199 9 9; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme='light'])) { --mel: 255 92 82; } }
+:root[data-theme='dark'] { --mel: 255 92 82; }
+
+.lg-brand {
+  background:
+    radial-gradient(120% 80% at 30% 20%, rgb(255 255 255 / 0.10), transparent 60%),
+    radial-gradient(90% 70% at 80% 100%, rgb(0 0 0 / 0.22), transparent 70%),
+    #c70909;
+}
+/* Belgi: kirishda yig'iladi, har harfda bir pog'ona buriladi (orqaga sakrab to'xtaydi) */
+.lg-dial { width: 96px; height: 110px; position: relative; z-index: 40; animation: lg-in 900ms cubic-bezier(.2, .8, .2, 1) both; }
+@media (min-width: 1024px) { .lg-dial { width: 170px; height: 196px; } }
+.lg-mark {
+  width: 100%; height: 100%; object-fit: contain; user-select: none;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform 520ms cubic-bezier(.34, 1.56, .64, 1);
+  filter: drop-shadow(0 10px 24px rgb(80 0 0 / 0.35));
+}
+.lg-busy { animation: lg-spin 900ms cubic-bezier(.6, 0, .4, 1) infinite; }
+.lg-shake { animation: lg-shake 480ms cubic-bezier(.36, .07, .19, .97) both; }
+.lg-opening .lg-dial { animation: lg-spin 700ms cubic-bezier(.5, 0, .2, 1) 1 both; }
+.lg-wordmark { position: relative; z-index: 40; user-select: none; animation: lg-rise 800ms 180ms cubic-bezier(.2, .8, .2, 1) both; }
+.lg-tagline { position: relative; z-index: 40; animation: lg-rise 800ms 320ms cubic-bezier(.2, .8, .2, 1) both; }
+.lg-form { animation: lg-rise 700ms 120ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes lg-in { from { opacity: 0; transform: scale(.6) rotate(-120deg); } to { opacity: 1; transform: none; } }
+@keyframes lg-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+@keyframes lg-shake {
+  10%, 90% { transform: translateX(-2px) rotate(-2deg); } 20%, 80% { transform: translateX(4px) rotate(3deg); }
+  30%, 50%, 70% { transform: translateX(-8px) rotate(-6deg); } 40%, 60% { transform: translateX(8px) rotate(6deg); }
+}
+
+/* Maydon: suzuvchi yorliq + fokusda chiziladigan qizil chiziq */
+.lg-field { border-bottom: 1px solid rgb(var(--line)); }
+.lg-label {
+  position: absolute; left: 0; top: 22px; pointer-events: none; transform-origin: left top;
+  font-size: 16px; color: rgb(var(--faint));
+  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), color 200ms;
+}
+.lg-input:focus ~ .lg-label, .lg-input:not(:placeholder-shown) ~ .lg-label { transform: translateY(-17px) scale(.8); color: rgb(var(--soft)); }
+.lg-input:focus ~ .lg-label { color: rgb(var(--mel)); }
+.lg-line {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: rgb(var(--mel));
+  transform: scaleX(0); transform-origin: left; transition: transform 420ms cubic-bezier(.2, .8, .2, 1);
+}
+.lg-input:focus ~ .lg-line { transform: scaleX(1); }
+.lg-invalid .lg-line { transform: scaleX(1); background: rgb(var(--bad)); }
+.lg-invalid .lg-label { color: rgb(var(--bad)) !important; }
+.lg-input:focus-visible { outline: none; } /* fokusni qizil chiziq va yorliq rangi ko'rsatadi */
+.lg-input::-ms-reveal, .lg-input::-ms-clear { display: none; } /* Edge'ning o'z ko'z tugmasi — bizniki bor */
+.lg-input:-webkit-autofill { -webkit-text-fill-color: rgb(var(--ink)); transition: background-color 9999s; }
+
+/* Yashirin parol: harflar o'rniga belgi shaklidagi oltiburchaklar */
+.lg-hidden-text, .lg-hidden-text:-webkit-autofill { color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; }
+.lg-hexes { position: absolute; left: 0; right: 44px; bottom: 15px; height: 14px; display: flex; align-items: center; gap: 6px; overflow: hidden; pointer-events: none; }
+.lg-hex {
+  flex: none; width: 12px; height: 13px; background: rgb(var(--ink));
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: lg-pop 360ms cubic-bezier(.34, 1.8, .64, 1) both;
+}
+.lg-hex-last { background: rgb(var(--mel)); }
+.lg-caret { flex: none; width: 2px; height: 18px; border-radius: 1px; background: rgb(var(--mel)); animation: lg-blink 1s steps(1) infinite; }
+@keyframes lg-pop { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes lg-blink { 50% { opacity: 0; } }
+.lg-eye { display: inline-flex; animation: lg-pop 300ms cubic-bezier(.34, 1.6, .64, 1) both; }
+
+/* Tugma: brend qizili, ustidan yaltiroq o'tadi; tekshirayotganda chiziqlar yuguradi */
+.lg-submit { background: #c70909; box-shadow: 0 10px 24px -12px rgb(199 9 9 / 0.7); transition: transform 160ms, box-shadow 200ms, opacity 200ms; }
+.lg-submit::before {
+  content: ''; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%);
+}
+.lg-submit:not(:disabled):hover::before { transition: transform 700ms ease; transform: translateX(120%); }
+.lg-submit:not(:disabled):hover { box-shadow: 0 14px 30px -12px rgb(199 9 9 / 0.85); }
+.lg-submit:not(:disabled):active { transform: scale(.985); }
+.lg-submit:disabled { opacity: .45; box-shadow: none; }
+.lg-submit-busy:disabled { opacity: 1; background: repeating-linear-gradient(-45deg, #c70909 0 14px, #b00707 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
+@keyframes lg-stripes { to { background-position: 40px 0; } }
+.lg-reveal { animation: lg-rise 300ms cubic-bezier(.2, .8, .2, 1) both; }
+
+/* Kirdi: qizil maydon ekranni yopadi (katta ekranda chapdan o'ngga, telefonda tepadan pastga) */
+.lg-door { position: fixed; inset: 0; z-index: 30; background: #c70909; animation: lg-door-down 700ms cubic-bezier(.7, 0, .2, 1) both; }
+@media (min-width: 1024px) { .lg-door { animation-name: lg-door-right; } }
+@keyframes lg-door-right { from { clip-path: inset(0 50% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes lg-door-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
