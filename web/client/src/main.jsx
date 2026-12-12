@@ -176,7 +176,7 @@ function PeriodPicker({ period, setPeriod }) {
 function Badge({ n, text }) {
   if (!n) return null;
   return (
-    <span title={`${n} ${text}`} className="ml-auto min-w-[20px] rounded-full bg-bad px-1.5 py-px text-center text-[11.5px] font-semibold tabular-nums text-white">
+    <span title={`${n} ${text}`} className="ui-ping relative ml-auto min-w-[20px] rounded-full bg-bad px-1.5 py-px text-center text-[11.5px] font-semibold tabular-nums text-white">
       {n > 99 ? '99+' : n}
       <span className="sr-only"> {text}</span>
     </span>
@@ -257,7 +257,7 @@ function App() {
       <aside
         aria-label="Bo'limlar"
         className={cx(
-          'fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col bg-rail text-rail-ink transition-transform lg:translate-x-0',
+          'app-rail fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col bg-rail text-rail-ink transition-transform duration-300 ease-out lg:translate-x-0',
           menu ? 'translate-x-0' : '-translate-x-full'
         )}
       >
@@ -283,11 +283,13 @@ function App() {
                       href={`#/${n.id}`}
                       aria-current={active ? 'page' : undefined}
                       className={cx(
-                        'flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
-                        active ? 'bg-white/10 font-medium text-rail-ink' : 'text-rail-soft hover:bg-white/5 hover:text-rail-ink'
+                        'group relative isolate flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
+                        active ? 'font-medium text-rail-ink' : 'text-rail-soft hover:bg-white/5 hover:text-rail-ink'
                       )}
                     >
-                      <n.icon size={17} aria-hidden className={active ? 'text-brand' : ''} />
+                      {/* Tanlangan joy foni: sahifa almashganda yangi joyga sirpanib o'tadi (view-transition-name) */}
+                      {active && <span aria-hidden className="nav-pill absolute inset-0 -z-10 rounded-lg bg-white/10" />}
+                      <n.icon size={17} aria-hidden className={cx('transition-transform duration-200 group-hover:translate-x-0.5', active && 'text-brand')} />
                       {n.label}
                       {n.badge && <Badge n={badges[n.badge[0]]} text={n.badge[1]} />}
                     </a>
@@ -314,9 +316,9 @@ function App() {
           </div>
         </div>
       </aside>
-      {menu && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
+      {menu && <div className="ui-fade fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
 
-      <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
+      <header className="app-header sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md backdrop-saturate-150">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
           <button className="relative rounded-lg border border-line bg-panel p-2.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
             <Menu size={18} />

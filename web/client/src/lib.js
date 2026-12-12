@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 
 /* ---------- API ---------- */
 
@@ -176,7 +177,11 @@ export function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '').split('/');
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const on = () => setRoute(read());
+    // Sahifa almashishi: brauzer qo'llasa silliq o'tish (View Transitions), aks holda oddiy almashtirish.
+    const on = () => {
+      if (!document.startViewTransition) return setRoute(read());
+      document.startViewTransition(() => flushSync(() => setRoute(read())));
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
