@@ -260,6 +260,8 @@ async def save_catalog_item(data: dict, actor, item_id: int | None = None) -> di
             if item is None:
                 raise LookupError(item_id)
             diff = {k: v for k, v in fields.items() if getattr(item, k) != v}
+            if not diff:
+                return _item_dict(item)
             merged = {f: diff.get(f, getattr(item, f)) for f in ("kind", "name", "unit")}
             if diff.keys() & {"kind", "name", "unit"} and await _duplicate(session, *merged.values(), item.id):
                 raise ValueError("Bu nom katalogda bor")

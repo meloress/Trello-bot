@@ -11,6 +11,7 @@ const settingsRouter = require('./routes/settings');
 const vazifaRouter = require('./routes/vazifa');
 const checklistRouter = require('./routes/checklist');
 const packingRouter = require('./routes/packing');
+const supplyRouter = require('./routes/supply');
 
 if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
   console.error(
@@ -42,8 +43,9 @@ app.use((req, res, next) => {
 });
 // Paneldan vazifa fayli (10 MB, base64) — katta tana faqat shu yo'lda va faqat kirgandan keyin o'qiladi
 const BIG_JSON_PATH = '/api/vazifa/tasks';
+const CSV_JSON_PATH = '/api/supply/catalog/import'; // katalog CSV matni (bot 1 MB gacha oladi)
 const smallJson = express.json();
-app.use((req, res, next) => (req.path === BIG_JSON_PATH ? next() : smallJson(req, res, next)));
+app.use((req, res, next) => ([BIG_JSON_PATH, CSV_JSON_PATH].includes(req.path) ? next() : smallJson(req, res, next)));
 
 app.post('/api/login', login);
 app.post('/api/logout', logout);
@@ -51,6 +53,7 @@ app.get('/api/session', requireAuth, async (req, res) => res.json({ ok: true, us
 // Bundan keyingi har /api yo'li: kirgan bo'lishi va ruxsati bo'lishi shart (access.js xaritasi; yo'q yo'l — rad)
 app.use('/api', requireAuth, guard);
 app.post(BIG_JSON_PATH, express.json({ limit: '15mb' }));
+app.post(CSV_JSON_PATH, express.json({ limit: '2mb' }));
 app.use('/api', usersRouter); // /api/me*, /api/users*, /api/audit
 app.use('/api/employees', employeesRouter);
 app.use('/api/a', analyticsRouter);
@@ -59,6 +62,7 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/vazifa', vazifaRouter);
 app.use('/api/checklist', checklistRouter);
 app.use('/api/packing', packingRouter);
+app.use('/api/supply', supplyRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 
 // React panel (web/client -> `npm run build` -> web/dist). SPA: noma'lum yo'l -> index.html.

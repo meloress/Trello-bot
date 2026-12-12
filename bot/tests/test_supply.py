@@ -165,6 +165,8 @@ async def price_history_only_on_price_change():
         hist = (await s.execute(text("SELECT old_price, new_price FROM catalog_price_history"))).all()
     assert [(str(h.old_price), str(h.new_price)) for h in hist] == [("1000.00", "1200.00")], hist
     assert await audit_count("catalog") == 3
+    await supply_service.save_catalog_item({"price": "1 200,00", "name": "Petlya Blum"}, ACTOR, item["id"])
+    assert await audit_count("catalog") == 3  # o'zgarishsiz saqlash — audit yo'q
     try:
         await supply_service.save_catalog_item({"kind": "furnitura", "name": "petlya blum", "unit": "dona"}, ACTOR)
     except ValueError as exc:

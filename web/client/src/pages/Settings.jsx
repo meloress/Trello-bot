@@ -8,6 +8,7 @@ import { VazifaSettingsTab } from './VazifaManage';
 import { ChecklistSettingsTab } from './ChecklistManage';
 import { TitlesTab } from './Titles';
 import { PackingSettingsTab } from './PackingSettings';
+import { SupplyRolesTab } from './Catalog';
 
 /**
  * Sozlamalar (2026-12-09): Trello bot Mini App'idagi "Sozlamalar" ekranining hammasi — bo'limlar, jarima jadvali,
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'bot', label: 'Trello bot' },
   { id: 'reminders', label: 'Eslatmalar' },
   { id: 'packing', label: 'Upakovka' },
+  { id: 'supply', label: "Ta'minot rollari" },
   { id: 'vazifa', label: 'Vazifa bot' },
   { id: 'checklist', label: 'Checklist bot' },
 ];
@@ -407,6 +409,7 @@ export default function Settings() {
   if (tab === 'vazifa') body = <VazifaSettingsTab />;
   else if (tab === 'checklist') body = <ChecklistSettingsTab />;
   else if (tab === 'packing') body = <PackingSettingsTab />;
+  else if (tab === 'supply') body = <SupplyRolesTab />;
   else if (tab === 'titles') body = <TitlesTab />; // o'z yuklanishi bor — Trello bot javob bermasa ham ochiladi
   else if (error) body = <ErrorBox error={error} onRetry={reload} />;
   else if (!data) body = <Loading />;
