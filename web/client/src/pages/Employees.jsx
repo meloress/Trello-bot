@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BellOff, Check, Info, Link2Off, Plus, UserMinus, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, BellOff, Check, Crown, Info, Link2Off, Plus, Trophy, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx, Empty } from '../components/ui';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
 import { TitleDialog } from './Titles';
@@ -105,37 +105,80 @@ const COLUMNS = [
 ];
 
 const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
-/** Shohsupa: davrning eng yaxshi uchtasi (lib.js podium). O'rtada 1-o'rin, chapda 2, o'ngda 3. Bosilsa — xodim sahifasi. */
+const PLINTH = [0, 76, 50, 30];
+const initials = (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+/** Shohsupaning bitta o'rni: halqali avatar + medal tangasi, ball (sanaydi), sabab chiplari, ostida yaltiroq poydevor. */
+function Seat({ r, place }) {
+  const ball = useCountUp(fmtBall(r.total));
+  const st = r.order_stages;
+  const plan = st ? st.done - st.late : 0;
+  const chips = [
+    plan ? [`${plan} bosqich rejada`, 'good'] : st?.done ? [`${st.done} bosqich tugatdi`, ''] : null,
+    r.checklist_asked ? [`checklist ${fmtPct(r.checklist_pct)}`, r.checklist_pct >= 90 ? 'good' : ''] : null,
+  ].filter(Boolean);
+  return (
+    <li className={cx('ui-seat', MEDAL[place])} style={{ '--d': `${(3 - place) * 150}ms` }} aria-label={`${place}-o'rin: ${r.full_name}`}>
+      {place === 1 && (
+        <>
+          <span className="ui-rays" aria-hidden />
+          {[0, 1, 2, 3].map((i) => <span key={i} className="ui-star" aria-hidden />)}
+        </>
+      )}
+      <div className="ui-seat-body">
+        {place === 1 && <Crown className="ui-crown" size={26} strokeWidth={1.8} aria-hidden />}
+        <button onClick={() => go(`employees/${r.id}`)} className="ui-seat-card ui-tilt group" data-tilt="8">
+          <span className="ui-seat-ring" style={{ '--s': `${place === 1 ? 68 : 54}px` }}>
+            <span className="ui-seat-av">{initials(r.full_name)}</span>
+            <span className="ui-coin num font-display" aria-hidden>{place}</span>
+          </span>
+          <span className="mt-2.5 line-clamp-2 w-full break-normal text-[12px] font-semibold leading-tight text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>
+          <span className="w-full truncate text-[11.5px] text-faint">{r.department || roleName(r)}</span>
+          <span className="mt-2 flex items-baseline gap-1">
+            <span className={cx('num font-display font-bold leading-none', place === 1 ? 'text-[26px] sm:text-[30px]' : 'text-[21px] sm:text-[24px]', r.total ? ballTone(r.total) : 'ui-grad')}>{ball}</span>
+            <span className="text-[11px] font-medium text-faint">ball</span>
+          </span>
+          {chips.length > 0 && (
+            <span className="mt-2 flex flex-wrap justify-center gap-1">
+              {chips.map(([t, tone]) => <span key={t} className={cx('ui-chip', tone && `is-${tone}`)}>{t}</span>)}
+            </span>
+          )}
+        </button>
+      </div>
+      <span className="ui-plinth" style={{ height: PLINTH[place] }} aria-hidden><span className="font-display">{place}</span></span>
+    </li>
+  );
+}
+
+/** Shohsupa: davrning eng yaxshi uchtasi (lib.js podium). O'rtada 1-o'rin, chapda 2, o'ngda 3; bo'sh o'rin ham ko'rinadi. */
 function Podium({ rows }) {
   const top = podium(rows);
   if (!top.length) return null;
-  const slots = [[top[1], 2], [top[0], 1], [top[2], 3]].filter(([r]) => r);
   return (
-    <Card title="Davrning eng yaxshilari" hint="Jarimasizlar orasidan: ball, keyin rejada tugatgan bosqichlari va checklist bo'yicha">
-      <ol className="mx-auto flex max-w-[560px] items-end justify-center gap-2 sm:gap-4">
-        {slots.map(([r, place]) => {
-          const plan = r.order_stages ? r.order_stages.done - r.order_stages.late : 0;
-          return (
-            <li key={r.id} className={cx('ui-podium flex min-w-0 flex-1 flex-col items-center', MEDAL[place])} style={{ '--d': `${(3 - place) * 140}ms` }}>
-              <button onClick={() => go(`employees/${r.id}`)} className="ui-podium-who group flex w-full min-w-0 flex-col items-center gap-1 rounded-xl px-1 pb-2 text-center">
-                <span className="ui-podium-av relative rounded-full">
-                  <Avatar name={r.full_name} size={place === 1 ? 64 : 52} />
-                </span>
-                <span className="mt-1 w-full truncate text-[13.5px] font-semibold text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>
-                <span className="w-full truncate text-[12px] text-soft">
-                  <span className={cx('num font-semibold', ballTone(r.total))}>{fmtBall(r.total)}</span>
-                  {plan ? ` · ${plan} bosqich rejada` : r.order_stages?.done ? ` · ${r.order_stages.done} bosqich tugatdi`
-                    : r.checklist_asked ? ` · checklist ${fmtPct(r.checklist_pct)}` : ''}
-                </span>
-              </button>
-              <span className="ui-podium-step num font-display" style={{ height: place === 1 ? 104 : place === 2 ? 78 : 58 }} aria-label={`${place}-o'rin`}>
-                {place}
-              </span>
-            </li>
-          );
-        })}
+    <section className="ui-stage min-w-0 rounded-card border border-line bg-panel shadow-card">
+      <header className="relative flex items-start gap-3 px-5 pt-4">
+        <span className="ui-trophy" aria-hidden><Trophy size={18} strokeWidth={2} /></span>
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-ink">Davrning eng yaxshilari</h2>
+          <p className="mt-0.5 text-[13px] text-soft">Jarimasizlar orasidan: ball, keyin rejada tugatgan bosqichlari va checklist bo'yicha</p>
+        </div>
+      </header>
+      <ol className="relative mx-auto grid max-w-[700px] grid-cols-3 items-end gap-2 px-3 pt-12 sm:gap-5 sm:px-6">
+        {[[top[1], 2], [top[0], 1], [top[2], 3]].map(([r, place]) => (r ? <Seat key={place} r={r} place={place} /> : (
+          <li key={place} className={cx('ui-seat is-empty', MEDAL[place])} style={{ '--d': `${(3 - place) * 150}ms` }}>
+            <div className="ui-seat-body">
+              <div className="ui-seat-card">
+                <span className="ui-seat-ring" style={{ '--s': '54px' }}><span className="ui-seat-av"><UserPlus size={20} aria-hidden /></span></span>
+                <span className="mt-2.5 text-[13px] font-semibold text-soft">{place}-o'rin bo'sh</span>
+                <span className="mt-0.5 text-[11.5px] leading-snug text-faint">keyingi jarimasiz xodim uchun</span>
+              </div>
+            </div>
+            <span className="ui-plinth" style={{ height: PLINTH[place] }} aria-hidden><span className="font-display">{place}</span></span>
+          </li>
+        )))}
       </ol>
-    </Card>
+      <div className="ui-floor" aria-hidden />
+    </section>
   );
 }
 

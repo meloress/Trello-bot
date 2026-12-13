@@ -334,28 +334,128 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 .ui-spark-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; animation: ui-dot 2.4s 1.2s ease-out infinite; color: inherit; }
 @keyframes ui-dot { 0% { box-shadow: 0 0 0 0 currentColor; opacity: .5; } 80%, 100% { box-shadow: 0 0 0 7px currentColor; opacity: 0; } }
 
-/* Shohsupa (pages/Employees.jsx Podium): zinalar pastdan o'sadi (3 → 2 → 1), keyin odam tushadi */
-.ui-medal-1 { --medal: 222 160 20; } .ui-medal-2 { --medal: 140 154 160; } .ui-medal-3 { --medal: 196 118 70; }
-.ui-podium-step {
-  position: relative; display: grid; place-items: start center; width: 100%; padding-top: 10px; border-radius: 14px 14px 4px 4px;
-  font-size: 26px; font-weight: 700; color: rgb(var(--medal)); transform-origin: 50% 100%;
-  background: linear-gradient(180deg, rgb(var(--medal) / 0.30), rgb(var(--medal) / 0.08));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(var(--medal) / 0.25), 0 14px 26px -18px rgb(var(--medal) / 0.9);
+/* Shohsupa (pages/Employees.jsx Podium/Seat): sahna yorug'i, shisha kartalar, medal halqasi va tangasi, yaltiroq poydevor.
+   Kirish: poydevorlar o'sadi (3 → 2 → 1), karta prujina bilan tushadi, toj va nurlar oxirida. */
+.ui-medal-1 { --medal: 222 160 20; --medal-hi: 255 226 130; --medal-lo: 160 108 0; }
+.ui-medal-2 { --medal: 146 160 170; --medal-hi: 238 242 246; --medal-lo: 98 112 122; }
+.ui-medal-3 { --medal: 200 120 70; --medal-hi: 246 190 146; --medal-lo: 138 74 36; }
+.ui-stage {
+  position: relative; isolation: isolate; overflow: hidden;
+  background:
+    radial-gradient(46% 70% at 50% 18%, rgb(222 160 20 / 0.10), transparent 70%),
+    radial-gradient(80% 60% at 50% 110%, rgb(var(--brand) / 0.07), transparent 70%),
+    rgb(var(--panel));
+}
+.ui-trophy {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 11px; color: rgb(110 72 0);
+  background: linear-gradient(140deg, rgb(255 226 130), rgb(222 160 20)); box-shadow: 0 8px 18px -10px rgb(222 160 20), inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+/* sahna "poli": kartalar ostidagi yumshoq soya va chiziq */
+.ui-floor {
+  height: 26px; margin: 0 6%; border-top: 1px solid rgb(var(--line));
+  background: radial-gradient(50% 100% at 50% 0, rgb(var(--ink) / 0.07), transparent 70%);
+}
+.ui-seat { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: stretch; }
+.ui-seat-body { position: relative; z-index: 1; animation: ui-drop 640ms calc(var(--d, 0ms) + 360ms) var(--ease-spring) backwards; }
+.ui-seat-card {
+  display: flex; width: 100%; min-width: 0; flex-direction: column; align-items: center; padding: 22px 5px 14px; text-align: center;
+  border-radius: 20px 20px 10px 10px; border: 1px solid rgb(var(--medal) / 0.38); overflow: hidden;
+  background: linear-gradient(180deg, rgb(var(--medal) / 0.16), rgb(var(--panel) / 0.92) 58%), rgb(var(--panel));
+  box-shadow: 0 22px 40px -28px rgb(var(--medal) / 0.85), inset 0 1px 0 rgb(var(--medal-hi) / 0.35);
+}
+.ui-medal-1 .ui-seat-card { padding-top: 26px; border-color: rgb(var(--medal) / 0.6); }
+/* birinchi kartadan vaqti-vaqti bilan yaltiroq o'tadi */
+.ui-medal-1 .ui-seat-card::before {
+  content: ''; position: absolute; inset: -40% auto -40% -60%; width: 45%; pointer-events: none; transform: rotate(18deg);
+  background: linear-gradient(90deg, transparent, rgb(var(--medal-hi) / 0.28), transparent);
+  animation: ui-sheen 5.5s 1.6s ease-in-out infinite;
+}
+@keyframes ui-sheen { 0% { left: -60%; } 28%, 100% { left: 130%; } }
+@media (min-width: 640px) { .ui-seat-card { padding-left: 14px; padding-right: 14px; } }
+
+/* avatar: aylanuvchi medal halqasi (1-o'rinda), ichida medal rangidagi bosh harflar, burchakda tanga */
+.ui-seat-ring { position: relative; display: grid; place-items: center; width: var(--s); height: var(--s); flex: none; border-radius: 50%; }
+.ui-seat-ring::before {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%;
+  background: conic-gradient(from 210deg, rgb(var(--medal-lo)), rgb(var(--medal-hi)), rgb(var(--medal)), rgb(var(--medal-lo)), rgb(var(--medal-hi)), rgb(var(--medal-lo)));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+}
+.ui-medal-1 .ui-seat-ring::before { animation: ui-spin 7s linear infinite; }
+.ui-medal-1 .ui-seat-ring::after {
+  content: ''; position: absolute; inset: -12px; z-index: -1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--medal) / 0.45), transparent); animation: ui-glow 3.2s ease-in-out infinite;
+}
+@keyframes ui-spin { to { transform: rotate(1turn); } }
+@keyframes ui-glow { 50% { opacity: .45; transform: scale(.9); } }
+.ui-seat-av {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-weight: 800; font-size: calc(var(--s) * 0.32); letter-spacing: -0.02em;
+  color: rgb(var(--medal-lo)); background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.9), rgb(var(--medal-hi) / 0.7) 38%, rgb(var(--medal) / 0.55) 100%), #fff;
+  box-shadow: inset 0 -6px 14px -8px rgb(var(--medal-lo) / 0.6);
+}
+.ui-coin {
+  position: absolute; right: -5px; bottom: -3px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px rgb(var(--medal-lo));
+  background: linear-gradient(145deg, rgb(var(--medal-hi)), rgb(var(--medal)) 55%, rgb(var(--medal-lo)));
+  box-shadow: 0 0 0 2.5px rgb(var(--panel)), 0 4px 10px -3px rgb(var(--medal-lo) / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  animation: ui-pop 420ms calc(var(--d, 0ms) + 820ms) var(--ease-spring) backwards;
+}
+.ui-medal-1 .ui-coin { color: rgb(110 72 0); text-shadow: 0 1px 0 rgb(255 255 255 / 0.5); }
+.ui-crown {
+  position: absolute; left: 50%; top: -15px; z-index: 2; color: rgb(var(--medal)); fill: rgb(var(--medal-hi));
+  filter: drop-shadow(0 4px 6px rgb(var(--medal-lo) / 0.55));
+  animation: ui-crown-in 520ms calc(var(--d, 0ms) + 900ms) var(--ease-spring) backwards, ui-bob 3.4s 1.6s ease-in-out infinite;
+  transform: translateX(-50%) rotate(-8deg);
+}
+@keyframes ui-crown-in { from { opacity: 0; transform: translateX(-50%) translateY(-14px) rotate(-30deg) scale(.4); } }
+@keyframes ui-bob { 50% { transform: translateX(-50%) translateY(-3px) rotate(-4deg); } }
+
+/* sabab chiplari */
+.ui-chip {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; padding: 2px 8px;
+  font-size: 11px; font-weight: 500; color: rgb(var(--soft)); background: rgb(var(--ink) / 0.06);
+}
+.ui-chip.is-good { color: rgb(var(--good)); background: rgb(var(--good) / 0.12); }
+
+/* poydevor: medal rangidagi ustki yuza + pastga so'nib ketuvchi old yuza, ichida katta raqam */
+.ui-plinth {
+  position: relative; display: grid; place-items: start center; margin: 0 6px; overflow: hidden; transform-origin: 50% 100%;
+  border-radius: 0 0 6px 6px; border-top: 3px solid rgb(var(--medal) / 0.85);
+  background: linear-gradient(180deg, rgb(var(--medal) / 0.26), rgb(var(--medal) / 0.04));
+  -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent);
   animation: ui-step 620ms var(--d, 0ms) var(--ease-3d) backwards;
 }
-/* zinaning ustki yuzasi — 3D */
-.ui-podium-step::before {
-  content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 12px; border-radius: 10px 10px 0 0;
-  background: rgb(var(--medal) / 0.38); transform: perspective(120px) rotateX(48deg); transform-origin: 50% 100%;
+.ui-plinth > span {
+  margin-top: 2px; font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  background: linear-gradient(180deg, rgb(var(--medal-hi)), rgb(var(--medal))); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.ui-podium-who { animation: ui-drop 560ms calc(var(--d, 0ms) + 380ms) var(--ease-spring) backwards; }
-.ui-podium-who:hover { background: rgb(var(--ink) / 0.04); }
-.ui-podium-av { box-shadow: 0 0 0 3px rgb(var(--panel)), 0 0 0 5px rgb(var(--medal) / 0.7); }
-.ui-medal-1 .ui-podium-av::after {
-  content: ''; position: absolute; left: 50%; top: -15px; width: 22px; height: 14px; transform: translateX(-50%);
-  background: rgb(var(--medal)); clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%);
-  animation: ui-pop 420ms calc(var(--d, 0ms) + 800ms) var(--ease-spring) backwards;
+.ui-medal-1 .ui-plinth > span { font-size: 40px; }
+.ui-medal-3 .ui-plinth > span { font-size: 22px; }
+
+/* 1-o'rin ortida sekin aylanuvchi nurlar va miltillovchi yulduzchalar */
+.ui-rays {
+  position: absolute; left: 50%; top: -46px; width: 340px; height: 340px; margin-left: -170px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgb(var(--medal) / 0.20) 0deg 7deg, transparent 7deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 62%); mask: radial-gradient(circle, #000 8%, transparent 62%);
+  animation: ui-fade 900ms calc(var(--d, 0ms) + 700ms) ease-out backwards, ui-spin 60s linear infinite;
 }
+@keyframes ui-fade { from { opacity: 0; } }
+.ui-star {
+  position: absolute; z-index: 2; width: 10px; height: 10px; pointer-events: none; background: rgb(var(--medal-hi));
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 4px rgb(var(--medal))); animation: ui-twinkle 2.6s ease-in-out infinite backwards;
+}
+.ui-star:nth-of-type(2) { left: 4%; top: 30px; animation-delay: 1.3s; }
+.ui-star:nth-of-type(3) { right: 6%; top: 8px; width: 7px; height: 7px; animation-delay: 2s; }
+.ui-star:nth-of-type(4) { left: 14%; top: -14px; width: 6px; height: 6px; animation-delay: 2.7s; }
+.ui-star:nth-of-type(5) { right: 2%; top: 64px; width: 8px; height: 8px; animation-delay: 3.3s; }
+@keyframes ui-twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+
+/* bo'sh o'rin */
+.ui-seat.is-empty .ui-seat-card { border-style: dashed; border-color: rgb(var(--line)); background: rgb(var(--ink) / 0.02); box-shadow: none; }
+.ui-seat.is-empty .ui-seat-ring::before { opacity: .35; }
+.ui-seat.is-empty .ui-seat-av { color: rgb(var(--faint)); background: rgb(var(--ink) / 0.04); box-shadow: none; }
+.ui-seat.is-empty .ui-plinth { opacity: .45; }
 @keyframes ui-step { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes ui-drop { from { transform: translateY(-26px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
 
