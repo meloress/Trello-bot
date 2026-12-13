@@ -3,8 +3,8 @@
 2026-12 dagi audit natijasi. To'liq hisobot (fayl/qator, hujum misollari, infratuzilma tafsilotlari)
 repoda saqlanmaydi.
 
-> **Holat (2026-12-13):** `melores_app` roli, audit trigger va zaxira kodlar jadvali prod bazaga hali qo'llanmagan —
-> ruxsat kutilmoqda. Qo'llangach shu qator olib tashlanadi.
+> **Holat (2026-12-13):** `melores_app` roli, audit trigger va zaxira kodlar jadvali prod bazada bor. Servislarning
+> `DATABASE_URL`i hali `postgres` bilan — Railway'da `melores_app`ga o'tkazilgach shu qator olib tashlanadi.
 
 ## Web panelga kirish
 
