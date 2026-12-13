@@ -4,7 +4,7 @@ import { ROLE, api, can, fmtDt, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, PageHeader, PasswordInput, Segmented } from '../components/ui';
 import { HistoryList, RightsSummary } from './Users';
 import { Avatar } from './Employees';
-import { PasswordForm } from './ChangePassword';
+import { CodeField, PasswordForm, useConfirm } from './ChangePassword';
 
 /** O'z tarixim: nima qildim, qachon va qayerdan kirdim. */
 function MyHistory({ me }) { // zaxira kirishda parol va chiqish yo'q — maslahat ham yo'q
@@ -39,16 +39,18 @@ function TwoFactorCard({ me, reload }) {
   const [codes, setCodes] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const c = useConfirm('/api/me/backup-codes'); // kodlar Telegram kodini chetlab o'tadi — ular ham Telegram kodi bilan
   const make = async (e) => {
     e.preventDefault();
+    if (busy || !pw || !c.ready) return;
     setBusy(true);
     setError(null);
     try {
-      setCodes((await api('/api/me/backup-codes', { method: 'POST', body: JSON.stringify({ password: pw }) })).codes);
-      setPw('');
-      reload();
+      const r = await c.send({ password: pw });
+      if (r) { setCodes(r.codes); setPw(''); reload(); }
     } catch (err) {
-      setError(err.message);
+      setError({ message: err.message, field: err.field });
+      if (err.field === 'password' || err.status === 429) setPw('');
     }
     setBusy(false);
   };
@@ -72,11 +74,17 @@ function TwoFactorCard({ me, reload }) {
         </div>
       ) : left !== null && (
         <form onSubmit={make} className="mt-3 space-y-2" noValidate>
-          <PasswordInput aria-label="Hozirgi parol" placeholder="Hozirgi parol" autoComplete="current-password" value={pw}
+          <PasswordInput aria-label="Hozirgi parol" placeholder="Hozirgi parol" autoComplete="current-password" value={pw} disabled={Boolean(c.step)}
             onChange={(e) => { setPw(e.target.value); setError(null); }}
             className="w-full rounded-lg border border-line bg-sunken px-3 py-2 text-[14px] text-ink focus:border-brand focus:outline-none" />
-          {error && <p className="text-[13px] text-bad" role="alert">{error}</p>}
-          <Button variant="primary" disabled={busy || !pw}><KeyRound size={15} aria-hidden /> {left > 0 ? 'Yangi zaxira kodlar' : 'Zaxira kodlar yaratish'}</Button>
+          <CodeField c={c} error={error?.field === 'code' ? error.message : null} />
+          {error && error.field !== 'code' && <p className="text-[13px] text-bad" role="alert">{error.message}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" disabled={busy || !pw || !c.ready}>
+              <KeyRound size={15} aria-hidden /> {c.step ? 'Tasdiqlash' : left > 0 ? 'Yangi zaxira kodlar' : 'Zaxira kodlar yaratish'}
+            </Button>
+            {c.step && <Button type="button" onClick={() => { c.reset(); setError(null); }} disabled={busy}>Bekor qilish</Button>}
+          </div>
         </form>
       )}
     </Card>

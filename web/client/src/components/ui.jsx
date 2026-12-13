@@ -304,21 +304,45 @@ export function Bar({ pct, tone = 'brand' }) {
   );
 }
 
+/* Brauzer (yoki parol saqlovchi) o'zi qo'ygan parolni ko'z tugmasi ochmasin — Edge'dagidek (2026-12-13, user: ofisda ochiq
+ * qolgan kompyuterda begona odam saqlangan parolni ko'rib olmasin). Foydalanuvchi o'zi yozmagan qiymat — qulf, maydon
+ * bo'shatilmaguncha (oxiriga bitta harf qo'shib ochib bo'lmaydi). Brauzer sahifa ochilganda qo'ygan qiymatda input hodisasi
+ * bo'lmaydi — shuning uchun fokus/tugma/bosishda ham :autofill tekshiriladi. */
+const autofilled = (el) => ['autofill', '-webkit-autofill'].some((p) => { try { return el.matches(`:${p}`); } catch (e) { return false; } });
+const TYPED = /^(insertText|insertFromPaste|insertFromDrop|insertCompositionText|delete)/; // undo/redo yo'q: o'chirib, Ctrl+Z bilan qaytarmasin
+export function useRevealGuard(value) {
+  const ref = useRef(null);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => { if (!value) setLocked(false); }, [value]); // forma o'zi tozalasa (xato, saqlandi) — qulf ochiladi
+  const check = () => { if (ref.current && autofilled(ref.current)) setLocked(true); };
+  const onInput = (e) => {
+    if (!e.target.value) return setLocked(false);
+    if (autofilled(e.target) || !TYPED.test(e.nativeEvent?.inputType || '')) setLocked(true);
+    return undefined;
+  };
+  return { ref, locked, check, bind: { onInput, onFocus: check, onPointerDown: check } };
+}
+const LOCKED_HINT = "Brauzer saqlagan parolni ko'rsatib bo'lmaydi";
+
 /**
  * Parol maydoni: ko'z tugmasi (ko'rsatish/yashirish) va Caps Lock'ni bildiradi (onCaps). className — inputning o'zi
  * uchun (o'ngda tugmaga joy qoldiriladi; tashqi oraliq — wrapClassName'da). Login, parolni almashtirish oynalarida bir xil.
+ * Brauzer qo'ygan parolda ko'z tugmasi yo'q (useRevealGuard).
  */
 export const PasswordInput = forwardRef(function PasswordInput({ className, wrapClassName, onCaps, ...props }, ref) {
   const [show, setShow] = useState(false);
-  const keys = (e) => onCaps?.(Boolean(e.getModifierState?.('CapsLock')));
+  const g = useRevealGuard(props.value);
+  const keys = (e) => { onCaps?.(Boolean(e.getModifierState?.('CapsLock'))); if (e.type === 'keydown') g.check(); };
+  const setRef = (el) => { g.ref.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; };
+  const visible = show && !g.locked;
   return (
     <div className={cx('relative', wrapClassName)}>
-      <input ref={ref} type={show ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" onKeyDown={keys} onKeyUp={keys}
-        onBlur={() => onCaps?.(false)} {...props} className={cx(className, 'pr-11')} />
-      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"}
-        aria-pressed={show} disabled={props.disabled}
-        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-faint hover:text-ink disabled:opacity-50">
-        {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+      <input ref={setRef} type={visible ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" onKeyDown={keys} onKeyUp={keys}
+        onBlur={() => onCaps?.(false)} {...g.bind} {...props} className={cx(className, 'pr-11')} />
+      <button type="button" onClick={() => { g.check(); setShow(!show); }} aria-label={g.locked ? LOCKED_HINT : visible ? 'Parolni yashirish' : "Parolni ko'rsatish"}
+        title={g.locked ? LOCKED_HINT : undefined} aria-pressed={visible} disabled={props.disabled || g.locked}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-faint hover:text-ink disabled:opacity-40">
+        {visible ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
       </button>
     </div>
   );

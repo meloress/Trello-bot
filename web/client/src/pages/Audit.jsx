@@ -9,6 +9,8 @@ export const ACTION = {
   'login.fail': "Noto'g'ri parol bilan kirmoqchi bo'ldi",
   'backup_codes.create': 'Zaxira kodlar yaratdi',
   'password.change': 'Parolini almashtirdi',
+  'password.fail': "Parol almashtirishda hozirgi parolni noto'g'ri yozdi",
+  'stepup.fail': "Tasdiqlash kodini noto'g'ri yozdi",
   'logout.all': 'Hamma qurilmadan chiqdi',
   'user.create': 'Login ochdi',
   'user.edit': "Login ruxsatlarini o'zgartirdi",
@@ -44,7 +46,7 @@ const KINDS = [
   { id: 'catalog', label: 'Katalog', test: (a) => a.startsWith('catalog.') },
   { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' || a === 'backup_codes.create' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
-  { id: 'fail', label: 'Xato kirishlar', test: (a) => a === 'login.fail' },
+  { id: 'fail', label: 'Xato kirishlar', test: (a) => a === 'login.fail' || a === 'password.fail' || a === 'stepup.fail' },
 ];
 const personKey = (r) => (r.user_id ? `u${r.user_id}` : `l${r.login}`);
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);

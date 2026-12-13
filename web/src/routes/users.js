@@ -5,7 +5,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes } = require('../auth');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { parseRange } = require('./analytics');
 
@@ -54,30 +54,46 @@ router.get('/me/admins', wrap('me/admins', async (req, res) => {
   res.json({ admins: rows.filter((r) => can(rightsOf(r), 'users.manage')).map((r) => r.full_name) });
 }));
 
+/** Hozirgi parolni tekshirish: 15 daqiqada 5 ta xato — blok (ochiq qolgan sessiyada parolni terib topmasin). true — to'g'ri. */
+const PW_WAIT = "Parol ko'p marta noto'g'ri yozildi. Birozdan keyin qayta urinib ko'ring.";
+async function currentPasswordOk(req, res, given, field) {
+  const key = `pw:${req.user.id}`;
+  const wait = lockLeft(key);
+  if (wait) { res.status(429).json({ error: PW_WAIT, retry_after: wait }); return false; }
+  const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
+  if (await verifyPassword(given, row?.password_hash)) return true;
+  const left = recordFail(key);
+  await audit.log(req.user, 'password.fail', '', { ip: req.headers['x-real-ip'] || '' });
+  res.status(left > 0 ? 400 : 429).json(left > 0 ? { error: "Hozirgi parol noto'g'ri", field } : { error: PW_WAIT, retry_after: lockLeft(key) });
+  return false;
+}
+
 router.post('/me/password', wrap('me/password', async (req, res) => {
   const { old_password: oldPw, new_password: newPw } = req.body || {};
   const bad = badPassword(newPw, req.user);
   if (bad) return res.status(400).json({ error: bad, field: 'new_password' });
-  const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
-  if (!(await verifyPassword(oldPw, row?.password_hash))) return res.status(400).json({ error: "Hozirgi parol noto'g'ri", field: 'old_password' });
+  if (!(await currentPasswordOk(req, res, oldPw, 'old_password'))) return;
   if (oldPw === newPw) return res.status(400).json({ error: 'Yangi parol eskisidan farq qilsin', field: 'new_password' });
+  if (!(await stepUp(req, res, 'password'))) return; // Telegram kodi (ochiq qolgan kompyuterda brauzer eski parolni o'zi qo'yadi)
   const { rows: [u] } = await pool.query(
     `UPDATE web_users SET password_hash = $2, must_change_password = false, token_version = token_version + 1, updated_at = now()
      WHERE id = $1 RETURNING token_version`, [req.user.id, await hashPassword(newPw)]
   );
   await audit.log(req.user, 'password.change', '');
   setSession(req, res, req.user.id, u.token_version); // shu qurilmada qoladi, boshqalaridan chiqadi
+  if (!req.user.must_change_password) notifyOwner(req.user.employee_id, `«${req.user.login}» loginining paroli almashtirildi. Boshqa qurilmalardagi kirishlar yopildi`, req);
   res.json({ ok: true });
 }));
 
 /** Zaxira kodlar (2FA, audit M-1): hozirgi parol bilan; eskilari o'chadi, yangilari faqat shu javobda ko'rinadi. */
 router.post('/me/backup-codes', wrap('me/backup-codes', async (req, res) => {
   if (!needs2fa(req.user)) return res.status(400).json({ error: 'Zaxira kodlar faqat ikki bosqichli kirishi bor loginga kerak' });
-  const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
-  if (!(await verifyPassword(req.body?.password, row?.password_hash))) return res.status(400).json({ error: "Hozirgi parol noto'g'ri", field: 'password' });
+  if (!(await currentPasswordOk(req, res, req.body?.password, 'password'))) return;
   if ((await backupLeft(req.user.id)) === null) return res.status(503).json({ error: "Zaxira kodlar hali yoqilmagan (baza yangilanishi kutilmoqda)" });
+  if (!(await stepUp(req, res, 'backup_codes'))) return; // kodlar Telegram kodini chetlab o'tadi — shuning uchun ular ham kod bilan
   const codes = await replaceBackupCodes(req.user.id);
   await audit.log(req.user, 'backup_codes.create', '');
+  notifyOwner(req.user.employee_id, 'yangi zaxira kodlar yaratildi, eskilari endi ishlamaydi', req);
   res.json({ codes });
 }));
 
@@ -209,6 +225,7 @@ router.post('/users/:id/password', wrap('users/password', async (req, res) => {
     [t.id, await hashPassword(req.body.password)]
   );
   await audit.log(req.user, 'user.password_reset', `${t.login} (${t.full_name})`, { user_id: t.id });
+  notifyOwner(t.employee_id, `${req.user.full_name} «${t.login}» loginingizga yangi vaqtinchalik parol berdi. Ochiq sessiyalaringiz yopildi`, req);
   res.json({ ok: true });
 }));
 

@@ -8,6 +8,46 @@ const input = (bad) => cx('w-full rounded-lg border bg-sunken px-3 py-2 text-[14
   bad ? 'border-bad' : 'border-line focus:border-brand');
 const Ok = ({ children }) => <span className="inline-flex items-center gap-1 text-good"><Check size={13} aria-hidden />{children}</span>;
 
+/**
+ * Muhim amal (2026-12-13: parol almashtirish, zaxira kodlar): server Telegram kodini so'rasa ({ two_factor }), forma kod
+ * maydonini ochadi va o'sha so'rovni kod bilan qayta yuboradi. send() — javob, yoki null (kod so'raldi).
+ */
+export function useConfirm(path) {
+  const [step, setStep] = useState(null);
+  const [code, setCode] = useState('');
+  const reset = () => { setStep(null); setCode(''); };
+  const send = async (body) => {
+    try {
+      const res = await api(path, { method: 'POST', body: JSON.stringify(step ? { ...body, challenge: step.challenge, code: code.trim() } : body) });
+      if (res.two_factor) { setStep(res); setCode(''); return null; }
+      reset();
+      return res;
+    } catch (err) {
+      if (err.data?.expired || err.status === 429) reset();
+      else if (err.field === 'code') setCode('');
+      throw err;
+    }
+  };
+  const digits = code.replace(/\s/g, '');
+  const ready = !step || /^\d{6}$/.test(digits) || code.trim().length >= 10; // 6 raqam yoki zaxira kod
+  return { step, code, setCode, send, reset, ready };
+}
+
+/** Kod maydoni (useConfirm kod so'raganda ko'rinadi). */
+export function CodeField({ c, error }) {
+  if (!c.step) return null;
+  const hint = c.step.sent
+    ? `Telegram'ga @melorestrellobot 6 xonali kod yubordi — 5 daqiqa amal qiladi.${c.step.backup_left ? " Telegram'ga kira olmasangiz — zaxira kod yozing." : ''}`
+    : "Kod Telegram'ga yuborilmadi — zaxira kodlardan birini yozing (masalan abcde-fghjk).";
+  return (
+    <Field label="Tasdiqlash kodi" error={error} hint={hint}>
+      <input autoFocus autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} value={c.code}
+        onChange={(e) => c.setCode(e.target.value)} placeholder={c.step.sent ? '123456' : 'abcde-fghjk'} aria-invalid={Boolean(error)}
+        className={cx(input(error), 'mt-1.5 tracking-[0.2em] tabular-nums')} />
+    </Field>
+  );
+}
+
 /** Parolni almashtirish formasi: Profil sahifasida va birinchi kirishda (majburiy) ishlatiladi. */
 export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
   const [f, setF] = useState({ old: '', next: '', again: '' });
@@ -15,20 +55,23 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
   const [caps, setCaps] = useState(false);
+  const c = useConfirm('/api/me/password');
   const on = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setError(null); setOk(false); };
   const st = newPasswordState(f);
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!st.ready) return;
+    if (!st.ready || !c.ready || busy) return;
     setBusy(true);
+    setError(null);
     try {
-      await api('/api/me/password', { method: 'POST', body: JSON.stringify({ old_password: f.old, new_password: f.next }) });
+      if (!(await c.send({ old_password: f.old, new_password: f.next }))) return; // Telegram kodi so'raldi
       setF({ old: '', next: '', again: '' });
       setOk(true);
       onDone?.();
     } catch (x) {
       setError({ message: x.message, field: x.field });
+      if (x.field === 'old_password' || x.status === 429) setF((v) => ({ ...v, old: '' })); // noto'g'ri parol ekranda qolmasin
     } finally {
       setBusy(false);
     }
@@ -36,7 +79,7 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
   const err = (k) => (error?.field === k ? error.message : null);
   // Yozayotganda: yangi parol yetarlimi, ikkinchisi mos keldimi — tugmani bosmasdan ko'rinadi
   const nextErr = err('new_password') || (st.next === 'same' ? 'Eski paroldan farq qilsin' : null);
-  const nextHint = st.next === 'short' ? `Yana ${st.missing} ta belgi kerak (kamida 8 ta)`
+  const nextHint = st.next === 'short' ? `Yana ${st.missing} ta belgi kerak (kamida 10 ta)`
     : st.next === 'ok' ? <Ok>Yetarli</Ok> : "Kamida 10 ta belgi, oson topiladigan emas (12345…, melores…, ismingiz). Boshqa joyda ishlatmagan parolingiz bo'lsin.";
   const againErr = st.again === 'mismatch' ? 'Mos kelmayapti — qaytadan yozing' : null;
   const againHint = st.again === 'match' ? <Ok>Mos keldi</Ok> : null;
@@ -46,15 +89,15 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
       {/* parol saqlovchi (brauzer) yangi parolni qaysi loginga yozishni bilsin */}
       <input type="text" name="username" autoComplete="username" value={getMe()?.login || ''} readOnly hidden />
       <Field label="Hozirgi parol" error={err('old_password')}>
-        <PasswordInput aria-label="Hozirgi parol" autoComplete="current-password" value={f.old} onChange={on('old')} onCaps={setCaps}
+        <PasswordInput aria-label="Hozirgi parol" autoComplete="current-password" value={f.old} onChange={on('old')} onCaps={setCaps} disabled={Boolean(c.step)}
           wrapClassName="mt-1.5" className={input(err('old_password'))} aria-invalid={Boolean(err('old_password'))} />
       </Field>
       <Field label="Yangi parol" error={nextErr} hint={nextHint}>
-        <PasswordInput aria-label="Yangi parol" autoComplete="new-password" value={f.next} onChange={on('next')} onCaps={setCaps}
+        <PasswordInput aria-label="Yangi parol" autoComplete="new-password" value={f.next} onChange={on('next')} onCaps={setCaps} disabled={Boolean(c.step)}
           wrapClassName="mt-1.5" className={input(nextErr)} aria-invalid={Boolean(nextErr)} />
       </Field>
       <Field label="Yangi parolni yana bir marta" error={againErr} hint={againHint}>
-        <PasswordInput aria-label="Yangi parolni yana bir marta" autoComplete="new-password" value={f.again} onChange={on('again')} onCaps={setCaps}
+        <PasswordInput aria-label="Yangi parolni yana bir marta" autoComplete="new-password" value={f.again} onChange={on('again')} onCaps={setCaps} disabled={Boolean(c.step)}
           wrapClassName="mt-1.5" className={input(againErr)} aria-invalid={Boolean(againErr)} />
       </Field>
       {caps && (
@@ -62,11 +105,15 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
           <AlertTriangle size={14} className="shrink-0" aria-hidden /> Caps Lock yoqilgan — harflar katta bo'lib yozilyapti
         </p>
       )}
+      <CodeField c={c} error={err('code')} />
       {error && !error.field && <p className="text-[13px] text-bad" role="alert">{error.message}</p>}
       {ok && <p className="text-[13px] text-good" role="status">Parol almashdi. Boshqa qurilmalarda qayta kirish kerak bo'ladi.</p>}
-      <Button variant="primary" disabled={busy || !st.ready}>
-        <KeyRound size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : submitLabel}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={busy || !st.ready || !c.ready}>
+          <KeyRound size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : c.step ? 'Tasdiqlash' : submitLabel}
+        </Button>
+        {c.step && <Button type="button" onClick={() => { c.reset(); setError(null); }} disabled={busy}>Bekor qilish</Button>}
+      </div>
     </form>
   );
 }

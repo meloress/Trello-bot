@@ -322,9 +322,39 @@ async def security_code(request: web.Request) -> web.Response:
     bot = request.config_dict.get("bot")
     if bot is None:
         return err("bot yo'q", 503)
-    text = (f"🔐 Web panelga kirish kodi: {code}\n\n"
-            "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
-            "Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan: darhol almashtiring.")
+    action = _CODE_ACTIONS.get(str(body.get("purpose") or "login"))
+    if action is None:
+        return err("purpose")
+    if action:  # parol almashtirish / zaxira kod — kirish kodi emas (2026-12-13)
+        text = (f"🔐 Web panel: {action} kodi: {code}\n\n"
+                "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
+                f"Siz hozir {action}ni so'ramagan bo'lsangiz — panelingiz kimdadir ochiq qolgan: kodni bermang va adminga ayting.")
+    else:
+        text = (f"🔐 Web panelga kirish kodi: {code}\n\n"
+                "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
+                "Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan: darhol almashtiring.")
+    if not await notification_service._send(bot, employee.telegram_id, text, report_block=False):
+        return err("not_sent", 502)
+    return web.json_response({"ok": True})
+
+
+_CODE_ACTIONS = {"login": "", "password": "parolni almashtirish", "backup_codes": "zaxira kod yaratish"}
+
+
+async def security_notify(request: web.Request) -> web.Response:
+    """Web panel: login egasining o'z chatiga xavfsizlik xabari (parol almashdi, zaxira kodlar...; 2026-12-13).
+    Matn oddiy (parse_mode yo'q). Telegram'i yo'q — 409, web buni xato deb hisoblamaydi."""
+    body = await request.json()
+    employee_id, text = body.get("employee_id"), str(body.get("text") or "").strip()[:1500]
+    if not isinstance(employee_id, int) or isinstance(employee_id, bool) or not text:
+        return err("employee_id yoki text")
+    async with async_session() as session:
+        employee = await EmployeeRepository(session).get_by_id(employee_id)
+    if employee is None or not employee.telegram_id:
+        return err("no_telegram", 409)
+    bot = request.config_dict.get("bot")
+    if bot is None:
+        return err("bot yo'q", 503)
     if not await notification_service._send(bot, employee.telegram_id, text, report_block=False):
         return err("not_sent", 502)
     return web.json_response({"ok": True})
@@ -359,4 +389,5 @@ def create_internal_app() -> web.Application:
     app.router.add_post("/supply/orders/{order_id:\\d+}/seller", set_supply_seller)
     app.router.add_post("/security/alert", security_alert)
     app.router.add_post("/security/code", security_code)
+    app.router.add_post("/security/notify", security_notify)
     return app

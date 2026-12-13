@@ -46,7 +46,7 @@ function sessionUser(row, tv) {
   return {
     id: row.id, login: row.login, full_name: row.full_name, employee_id: row.employee_id,
     employee_role: row.employee_role, employee_name: row.employee_name,
-    must_change_password: row.must_change_password, rights: rightsOf(row),
+    must_change_password: row.must_change_password, rights: rightsOf(row), has_telegram: Boolean(row.has_telegram),
   };
 }
 
@@ -134,15 +134,15 @@ function recordFail(key, now = Date.now(), max = MAX_FAILS) {
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CODE_TRIES = 5;
 const MAX_CODES = 5;
-const challenges = new Map(); // id -> { userId, tv, codeHash, exp, tries }
+const challenges = new Map(); // id -> { userId, tv, codeHash, exp, tries, purpose }
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const needs2fa = (user) => Boolean(user.id) && Boolean(user.rights.full);
 
-function newChallenge(userId, tv, now = Date.now()) {
+function newChallenge(userId, tv, now = Date.now(), purpose = 'login') {
   for (const [k, c] of challenges) if (c.userId === userId || c.exp <= now) challenges.delete(k); // bitta loginga bitta kod
   const id = crypto.randomBytes(16).toString('hex');
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-  challenges.set(id, { userId, tv, codeHash: sha(`${id}:${code}`), exp: now + CODE_TTL_MS, tries: 0 });
+  challenges.set(id, { userId, tv, codeHash: sha(`${id}:${code}`), exp: now + CODE_TTL_MS, tries: 0, purpose });
   return { id, code };
 }
 function liveChallenge(id, now = Date.now()) {
@@ -234,7 +234,7 @@ async function verifyLogin(req, res) {
   const id = String(req.body?.challenge || '');
   const raw = String(req.body?.code || '').trim().slice(0, 40);
   const c = liveChallenge(id);
-  if (!c) return res.status(410).json({ error: 'Kod muddati tugadi — login va parolni qaytadan yozing', expired: true });
+  if (!c || c.purpose !== 'login') return res.status(410).json({ error: 'Kod muddati tugadi — login va parolni qaytadan yozing', expired: true });
   const digits = raw.replace(/\s/g, '');
   let via = null;
   try {
@@ -273,6 +273,70 @@ async function verifyLogin(req, res) {
   }
   setSession(req, res, user.id, c.tv);
   res.json({ ok: true, user: await sessionInfo(user) });
+}
+
+/* ---------- Muhim amalni tasdiqlash (2026-12-13, user: "parolni yangilash haqiqiy ilovalarnikidek bo'lsin") ----------
+ * Parolni almashtirish va zaxira kod yaratish uchun hozirgi parol yetmaydi: ochiq qolgan kompyuterda brauzer uni o'zi
+ * qo'yib beradi. Telegram'i ulangan (yoki 2FA'li) loginga xuddi kirishdagidek 6 xonali kod so'raladi; kod faqat shu amal
+ * uchun (purpose) — kirish kodi o'rnida ishlamaydi va aksincha. Birinchi kirishdagi majburiy almashtirish — kodsiz (hozirgina
+ * kod bilan kirdi). Telegram'i yo'q oddiy login — kodsiz (ponytail: unda himoya — parol + urinish chegarasi + jurnal). */
+const stepUpNeeded = (user) => !user.must_change_password && (needs2fa(user) || Boolean(user.has_telegram));
+
+/** true — tasdiqlandi, davom eting; false — javob yuborildi (kod ketdi yoki xato). Xato kod — 400 (401 sessiyani yopardi). */
+async function stepUp(req, res, purpose) {
+  const user = req.user;
+  if (!stepUpNeeded(user)) return true;
+  const id = String(req.body?.challenge || '');
+  if (!id) {
+    const key = `code:${user.id}`;
+    const wait = lockLeft(key, Date.now(), MAX_CODES);
+    if (wait) { res.status(429).json({ error: "Juda ko'p kod so'raldi. Birozdan keyin qayta urinib ko'ring.", retry_after: wait }); return false; }
+    const left = needs2fa(user) ? await backupLeft(user.id) : null;
+    if (!user.has_telegram && !left) {
+      res.status(403).json({ error: "Tasdiqlash kodi Telegram'ga yuboriladi, lekin Telegram'ingiz botga ulanmagan. Botda /start bosing." });
+      return false;
+    }
+    recordFail(key, Date.now(), MAX_CODES);
+    const { id: cid, code } = newChallenge(user.id, null, Date.now(), purpose);
+    let sent = false;
+    if (user.has_telegram) {
+      const { callBot } = require('./routes/manage');
+      const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code, purpose });
+      sent = r.status < 300;
+      if (!sent) console.error('tasdiqlash kodi yuborilmadi:', r.status, r.data.error);
+    }
+    res.json({ two_factor: true, challenge: cid, sent, backup_left: left, ttl: CODE_TTL_MS / 1000 });
+    return false;
+  }
+  const c = liveChallenge(id);
+  if (!c || c.purpose !== purpose || c.userId !== user.id) {
+    res.status(400).json({ error: 'Kod muddati tugadi — qaytadan kod oling', field: 'code', expired: true });
+    return false;
+  }
+  const raw = String(req.body?.code || '').trim().slice(0, 40);
+  const digits = raw.replace(/\s/g, '');
+  const ok = /^\d{6}$/.test(digits) ? codeMatches(id, c, digits) : await useBackupCode(user.id, raw);
+  if (!ok) {
+    const left = failTry(id, c);
+    await audit.log(user, 'stepup.fail', '', { purpose, ip: clientIp(req) });
+    res.status(400).json(left > 0
+      ? { error: `Kod noto'g'ri. Yana ${left} ta urinish qoldi`, field: 'code' }
+      : { error: "Kod 5 marta noto'g'ri yozildi — qaytadan kod oling", field: 'code', expired: true });
+    return false;
+  }
+  challenges.delete(id);
+  return true;
+}
+
+/** Login egasining o'z Telegram'iga xabar (parol almashdi va h.k.). Xato bo'lsa faqat log — amalni to'xtatmaydi. */
+const tashkentNow = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+async function notifyOwner(employeeId, what, req) {
+  if (!employeeId) return;
+  const { callBot } = require('./routes/manage');
+  const text = `🔐 Web panel: ${what}.\nVaqt: ${tashkentNow()} (Toshkent), IP: ${clientIp(req)}\n\n`
+    + "Buni siz qilmagan bo'lsangiz — darhol adminga ayting.";
+  const r = await callBot('trello', 'POST', '/security/notify', { employee_id: employeeId, text }).catch((err) => ({ status: 599, data: { error: err.message } }));
+  if (r.status >= 300 && r.status !== 409) console.error('egasiga xabar ketmadi:', r.status, r.data.error);
 }
 
 /** Ko'p xato kirish -> faol adminlarga Telegram (bot orqali; bot tokeni web'da yo'q). Xato bo'lsa faqat log. */
@@ -371,6 +435,6 @@ async function logout(req, res) {
 
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  needs2fa, mustRenew, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
+  needs2fa, mustRenew, stepUp, stepUpNeeded, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

@@ -26,6 +26,13 @@ repoda saqlanmaydi.
   `login.fail` bo'lib ko'rinadi.
 - **Sessiya:** imzolangan cookie (12 soat), har so'rovda `web_users` qatori qayta o'qiladi.
   «Chiqish», parol almashtirish va «hamma qurilmalardan chiqish» eski cookie'larni darhol bekor qiladi.
+  15 daqiqa harakat bo'lmasa panel o'zi chiqadi (hamma vkladkalar bitta hisob; brauzer qayta ochilganda ham tekshiriladi).
+- **Parol almashtirish va zaxira kodlar** (ochiq qolgan kompyuter uchun):
+  - hozirgi paroldan tashqari Telegram'ga kelgan kod so'raladi (Telegram'i ulangan yoki admin/rahbar loginiga).
+    Kod faqat shu amal uchun, kirish kodi o'rnida ishlamaydi. Birinchi kirishdagi majburiy almashtirish kodsiz;
+  - hozirgi parol 15 daqiqada 5 marta xato yozilsa — blok; xatolar jurnalda (`password.fail`, `stepup.fail`);
+  - parol almashganda, zaxira kodlar yaratilganda va admin parolni tiklaganda egasining Telegram'iga xabar boradi;
+  - brauzer yoki parol saqlovchi qo'ygan parolni «ko'z» tugmasi ko'rsatmaydi (maydon tozalanmaguncha).
 - **Huquqlar serverda tekshiriladi.** `access.js` jadvalida yo'q yo'l rad etiladi.
   Tugmani yashirish faqat qulaylik uchun.
 

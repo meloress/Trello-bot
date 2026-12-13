@@ -290,6 +290,22 @@ async def _run() -> None:
             assert sent == []
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "042917"}) == 502  # fake_send: 777 yetmadi
             assert [(c, "042917" in t) for _, c, t, _ in sent] == [(777, True)]
+            assert "kirish kodi" in sent[0][2]
+            # Muhim amal kodi (2026-12-13): matn amalni aytadi — kirish kodi bilan adashtirilmaydi; noma'lum purpose — 400
+            sent.clear()
+            assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "x"}) == 400
+            assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "password"}) == 502
+            assert "parolni almashtirish kodi: 123456" in sent[0][2] and "kirish kodi" not in sent[0][2], sent
+
+            # Egasiga xabar (parol almashdi): faqat kalit bilan, faqat Telegram'i bor xodimga
+            sent.clear()
+            assert await status("POST", "/security/notify", {}, {"employee_id": 7, "text": "x"}) == 403
+            for bad in ({"employee_id": "7", "text": "x"}, {"employee_id": 7, "text": "  "}):
+                assert await status("POST", "/security/notify", good, bad) == 400, bad
+            assert await status("POST", "/security/notify", good, {"employee_id": 8, "text": "x"}) == 409
+            assert sent == []
+            assert await status("POST", "/security/notify", good, {"employee_id": 7, "text": "Parol almashdi"}) == 502
+            assert [(c, t) for _, c, t, _ in sent] == [(777, "Parol almashdi")]
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq

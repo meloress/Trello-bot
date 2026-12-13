@@ -3,7 +3,7 @@ import {
   AlertTriangle, Check, ClipboardCheck, Clock, Eye, EyeOff, KeyRound, ListTodo, Lock, LockOpen, ShieldCheck, User, Workflow,
 } from 'lucide-react';
 import { api, fmtWait } from '../lib';
-import { cx } from '../components/ui';
+import { cx, useRevealGuard } from '../components/ui';
 
 const SOURCES = [
   { icon: Workflow, name: 'Trello', text: "zakaz bosqichlari: kim qaysi bosqichda, rejadan qancha orqada" },
@@ -108,11 +108,12 @@ function TwoFactor({ step, onDone, onBack }) {
   );
 }
 
-export default function Login({ onDone, expired }) {
-  const input = useRef(null);
+export default function Login({ onDone, expired, idle }) {
   const card = useRef(null);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
+  const guard = useRevealGuard(password); // brauzer qo'ygan parolni ko'z tugmasi ochmaydi
+  const input = guard.ref;
   const [show, setShow] = useState(false);
   const [pwFocus, setPwFocus] = useState(false);
   const [forgot, setForgot] = useState(false);
@@ -136,7 +137,8 @@ export default function Login({ onDone, expired }) {
   }, [locked, lockedUntil]);
 
   const change = (set) => (e) => { set(e.target.value); if (!locked) setError(null); };
-  const keys = (e) => setCaps(Boolean(e.getModifierState?.('CapsLock')));
+  const keys = (e) => { setCaps(Boolean(e.getModifierState?.('CapsLock'))); if (e.type === 'keydown') guard.check(); };
+  const visible = show && !guard.locked;
   // kartadagi yorug'lik sichqoncha ortidan yuradi
   const spot = (e) => {
     const r = card.current.getBoundingClientRect();
@@ -237,6 +239,12 @@ export default function Login({ onDone, expired }) {
             </h1>
             <p className="mt-1 text-center text-[14px] text-soft">Sizga berilgan login va parolni yozing.</p>
 
+            {idle && !error && (
+              <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
+                <Clock size={16} className="mt-px shrink-0 text-faint" aria-hidden />
+                15 daqiqa harakat bo'lmadi — xavfsizlik uchun paneldan chiqdingiz. Qayta kiring.
+              </p>
+            )}
             {expired && !error && (
               <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
                 <Clock size={16} className="mt-px shrink-0 text-faint" aria-hidden />
@@ -272,17 +280,19 @@ export default function Login({ onDone, expired }) {
                   invalid={invalid}
                   filled={Boolean(password)}
                   aside={(
-                    <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"}
-                      aria-pressed={show} disabled={Boolean(locked)}
+                    <button type="button" onClick={() => { guard.check(); setShow(!show); }}
+                      aria-label={guard.locked ? "Brauzer saqlagan parolni ko'rsatib bo'lmaydi" : visible ? 'Parolni yashirish' : "Parolni ko'rsatish"}
+                      title={guard.locked ? "Brauzer saqlagan parolni ko'rsatib bo'lmaydi" : undefined}
+                      aria-pressed={visible} disabled={Boolean(locked) || guard.locked}
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-faint hover:text-ink disabled:opacity-50">
-                      <span key={show} className="lg-pop-in inline-flex">{show ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}</span>
+                      <span key={visible} className="lg-pop-in inline-flex">{visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}</span>
                     </button>
                   )}
                 >
                   <input
                     ref={input}
                     id="pw"
-                    type={show ? 'text' : 'password'}
+                    type={visible ? 'text' : 'password'}
                     placeholder=" "
                     autoFocus={Boolean(login)}
                     autoComplete="current-password"
@@ -291,16 +301,18 @@ export default function Login({ onDone, expired }) {
                     value={password}
                     disabled={Boolean(locked)}
                     onChange={change(setPassword)}
+                    onInput={guard.bind.onInput}
+                    onPointerDown={guard.check}
                     onKeyDown={keys}
                     onKeyUp={keys}
-                    onFocus={() => setPwFocus(true)}
+                    onFocus={() => { setPwFocus(true); guard.check(); }}
                     onBlur={() => { setPwFocus(false); setCaps(false); }}
                     aria-invalid={invalid}
                     aria-describedby="pw-msg"
-                    className={cx(inputCls, !show && 'lg-hidden-text')}
+                    className={cx(inputCls, !visible && 'lg-hidden-text')}
                   />
                   {/* Yashirin parol: har harf — kichik oltiburchak (ko'rinish uchun; maydonning o'zi oddiy password) */}
-                  {!show && (
+                  {!visible && (
                     <span className="lg-hexes" aria-hidden>
                       {/* oxirgi 14 tasi — uzun parolda maydon kabi oxiri ko'rinadi */}
                       {[...password].map((_, i) => i).slice(-14).map((i) => (
