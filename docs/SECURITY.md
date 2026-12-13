@@ -18,7 +18,7 @@ repoda saqlanmaydi.
 
   Kod bilan kirgan brauzer eslab qolinadi: keyingi kirishlarda shu brauzerdan parol yetadi. «Chiqish» (istalgan
   qurilmada), parol almashtirish, «hamma qurilmalardan chiqish» yoki admin parolni tiklasa — hamma brauzerda yana kod
-  so'raladi. 15 daqiqalik avtomatik chiqish eslab qolishni o'chirmaydi.
+  so'raladi.
 
   Telegram ishlamasa — Profil'da yaratiladigan 10 ta bir martalik zaxira kod. Bazada faqat xeshi saqlanadi,
   ishlatilganda adminlarga xabar ketadi. Telegram'i ham, zaxira kodi ham yo'q to'liq login kira olmaydi.
@@ -28,9 +28,9 @@ repoda saqlanmaydi.
 
   Blok tushganda hamma faol adminlarga Telegram xabari ketadi. Xato kirishlar "Kim nima qildi" sahifasida
   `login.fail` bo'lib ko'rinadi.
-- **Sessiya:** imzolangan cookie (12 soat), har so'rovda `web_users` qatori qayta o'qiladi.
-  «Chiqish», parol almashtirish va «hamma qurilmalardan chiqish» eski cookie'larni darhol bekor qiladi.
-  15 daqiqa harakat bo'lmasa panel o'zi chiqadi (hamma vkladkalar bitta hisob; brauzer qayta ochilganda ham tekshiriladi).
+- **Sessiya:** imzolangan cookie, «Chiqish» bosilmaguncha amal qiladi (400 kun, har ochilishda yangilanadi); har so'rovda
+  `web_users` qatori qayta o'qiladi. «Chiqish», parol almashtirish va «hamma qurilmalardan chiqish» eski cookie'larni
+  darhol bekor qiladi. Avtomatik chiqish yo'q (user qarori) — umumiy kompyuterda ishlagach «Chiqish»ni bosish kerak.
 - **Parol almashtirish va zaxira kodlar** (ochiq qolgan kompyuter uchun):
   - hozirgi paroldan tashqari Telegram'ga kelgan kod so'raladi (Telegram'i ulangan yoki admin/rahbar loginiga).
     Kod faqat shu amal uchun, kirish kodi o'rnida ishlamaydi. Birinchi kirishdagi majburiy almashtirish kodsiz;

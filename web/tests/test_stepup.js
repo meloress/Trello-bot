@@ -97,9 +97,7 @@ const plain = { id: 5, login: 'ali', employee_id: 12, rights: { full: false }, h
   assert.strictEqual(trusted(withCookie(jar[TRUST_COOKIE].replace(/.$/, (ch) => (ch === 'a' ? 'b' : 'a'))), 5, 3), false); // soxta
   assert.strictEqual(trusted(withCookie('5.3.'), 5, 3), false);
   assert.strictEqual(trusted({ headers: {} }, 5, 3), false);
-  // Harakatsizlikdan chiqish ishonchni o'chirmaydi, «Chiqish» o'chiradi
-  await logout({ body: { idle: true }, headers: {} }, cres);
-  assert.strictEqual(jar[`cleared:${TRUST_COOKIE}`], undefined);
+  // «Chiqish» ishonchni o'chiradi
   await logout({ body: {}, headers: {} }, cres);
   assert.strictEqual(jar[`cleared:${TRUST_COOKIE}`], true);
 

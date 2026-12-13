@@ -13,7 +13,9 @@ const audit = require('./audit');
 const { myOrders } = require('./seller');
 
 const COOKIE_NAME = 'session';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 soat
+// «Chiqish» bosilmaguncha (2026-12-13, user: "avtomatik chiqmasin, o'zi chiqmaguncha"): 400 kun (brauzer chegarasi), har
+// sahifa ochilishida (/api/session) yangilanadi. Bekor qilish — token_version (chiqish, parol, hamma qurilmalardan chiqish).
+const SESSION_TTL_MS = 400 * 24 * 3600e3;
 
 function sign(payload) {
   return crypto.createHmac('sha256', process.env.WEB_SESSION_SECRET).update(payload).digest('hex');
@@ -73,6 +75,7 @@ async function requireAuth(req, res, next) {
   const t = parseToken(parseCookies(req)[COOKIE_NAME]);
   try {
     req.user = t && await loadUser(t.userId, t.tv);
+    req.tv = t && t.tv;
   } catch (err) {
     console.error('sessiya xatosi:', err);
     return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
@@ -104,7 +107,7 @@ function setSession(req, res, userId, tv) {
 /* Ishonchli qurilma (2026-12-13, user: "doimiy eslab qolsin, chiqish bosilsa shundan keyin so'ralsin"): Telegram kodi bilan
  * kirgan brauzerga alohida cookie. Keyingi kirishda shu brauzerdan parol yetadi, kod so'ralmaydi. Cookie token_version'ga
  * bog'langan: «Chiqish», parol almashtirish, «hamma qurilmalardan chiqish» va admin parolni tiklashi uni bekor qiladi.
- * 15 daqiqa harakatsizlikdan chiqish (idle) token_version'ni oshirmaydi — ishonch saqlanadi. Muddati 400 kun (brauzer
+ * Muddati 400 kun (brauzer
  * chegarasi), har kirishda yangilanadi — amalda doimiy. Parol almashtirish/zaxira kodlarda Telegram kodi baribir so'raladi. */
 const TRUST_COOKIE = 'melores_trust';
 const TRUST_TTL_MS = 400 * 24 * 3600e3;
@@ -447,15 +450,9 @@ async function sessionInfo(u) {
 
 /** Chiqish: shu loginning sessiyalari serverda ham tugaydi (token_version+1) — nusxalangan cookie ishlamay qoladi
  * (2026-12-13, audit M-2). Narxi: boshqa qurilmalardan ham chiqadi. */
-/** POST /api/logout. { idle: true } — harakatsizlikdan avtomatik chiqish: faqat shu brauzerning cookie'si o'chadi,
- * ishonchli qurilma saqlanadi. Aks holda («Chiqish» tugmasi) token_version oshadi — hamma sessiya va ishonch bekor. */
 async function logout(req, res) {
   const t = parseToken(parseCookies(req)[COOKIE_NAME]);
-  if (req.body?.idle === true) {
-    res.clearCookie(COOKIE_NAME);
-    return res.json({ ok: true });
-  }
-  res.clearCookie(TRUST_COOKIE);
+  res.clearCookie(TRUST_COOKIE); // keyingi kirishda yana Telegram kodi
   if (t && t.userId) {
     await pool.query('UPDATE web_users SET token_version = token_version + 1, updated_at = now() WHERE id = $1 AND token_version = $2',
       [t.userId, t.tv]).catch((err) => console.error('logout xatosi:', err.message));

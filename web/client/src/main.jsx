@@ -199,36 +199,8 @@ function Badge({ n, text }) {
   );
 }
 
-/* Harakatsiz qolsa chiqish (2026-12-13, user: ofisda kompyuter ochiq qolsa begona odam panelni ishlatmasin). Oxirgi harakat
- * vaqti localStorage'da — hamma vkladkalar bitta hisob; brauzer yopilib qayta ochilsa ham tekshiriladi.
- * ponytail: faqat brauzerda (server cookie'si 12 soat) — qattiqroq kerak bo'lsa serverda oxirgi so'rov vaqtini tekshirish. */
-const IDLE_MS = 15 * 60e3;
-const ACTIVE_KEY = 'lastActive';
-const lastActive = () => { try { return Number(localStorage.getItem(ACTIVE_KEY)) || 0; } catch (e) { return 0; } };
-const markActive = () => { try { localStorage.setItem(ACTIVE_KEY, String(Date.now())); } catch (e) { /* bo'sh */ } };
-const IDLE_LOGOUT = { method: 'POST', body: JSON.stringify({ idle: true }) }; // ishonchli qurilma saqlanadi — keyin kod so'ralmaydi
-const idleTooLong = () => { const t = lastActive(); return Boolean(t) && Date.now() - t > IDLE_MS; };
-
-function useIdleLogout(active, onIdle) {
-  useEffect(() => {
-    if (!active) return undefined;
-    let last = 0;
-    const touch = () => { const now = Date.now(); if (now - last > 5e3) { last = now; markActive(); } }; // har harakatda yozmaydi
-    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
-    events.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
-    const check = () => { if (idleTooLong()) onIdle(); };
-    const t = setInterval(check, 30e3);
-    document.addEventListener('visibilitychange', check); // uxlagan kompyuter uyg'onganda darhol
-    return () => {
-      events.forEach((e) => window.removeEventListener(e, touch, { capture: true }));
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', check);
-    };
-  }, [active, onIdle]);
-}
-
 function App() {
-  const [authed, setAuthedState] = useState(null); // null (tekshirilmoqda) | true | false | 'expired' | 'idle'
+  const [authed, setAuthedState] = useState(null); // null (tekshirilmoqda) | true | false | 'expired'
   const [user, setUser] = useState(null);
   const setAuthed = (v, u) => { if (u !== undefined) { setMe(u); setUser(u); } setAuthedState(v); };
   const [period, setPeriodState] = useState(storedPeriod);
@@ -240,20 +212,12 @@ function App() {
   const pagePeriod = useMemo(() => (user?.seller?.length ? { ...period, scope } : period), [period, scope, user]);
 
   useEffect(() => {
-    api('/api/session').then((r) => {
-      if (!idleTooLong()) { markActive(); return setAuthed(true, r.user); }
-      return api('/api/logout', IDLE_LOGOUT).catch(() => {}).then(() => setAuthed('idle', null)); // uzoq turgan sahifa/brauzer
-    }).catch(() => setAuthed(false));
+    api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
     const off = () => setAuthedState((a) => (a === true ? 'expired' : false)); // ishlab turganda 401 = sessiya tugadi
     window.addEventListener('unauthorized', off);
     return () => window.removeEventListener('unauthorized', off);
   }, []);
   useEffect(() => setMenu(false), [route.join('/')]);
-  const onIdle = useCallback(() => {
-    api('/api/logout', IDLE_LOGOUT).catch(() => {});
-    setAuthed('idle', null);
-  }, []);
-  useIdleLogout(authed === true, onIdle);
 
   const loadBadges = useCallback(() => api(`/api/a/badges${scope === 'all' ? '?scope=all' : ''}`).then(setBadges).catch(() => {}), [scope]);
   useEffect(() => {
@@ -287,8 +251,8 @@ function App() {
   };
 
   if (authed === null) return null;
-  if (authed !== true) return <Login expired={authed === 'expired'} idle={authed === 'idle'} onDone={(u) => { markActive(); setAuthed(true, u); }} />;
-  const relogin = () => api('/api/session').then((r) => { markActive(); setAuthed(true, r.user); }).catch(() => setAuthed(false));
+  if (authed !== true) return <Login expired={authed === 'expired'} onDone={(u) => setAuthed(true, u)} />;
+  const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
   const signOut = async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});
     setAuthed(false, null);

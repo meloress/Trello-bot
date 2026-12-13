@@ -112,7 +112,7 @@ function TwoFactor({ step, onDone, onBack }) {
   );
 }
 
-export default function Login({ onDone, expired, idle }) {
+export default function Login({ onDone, expired }) {
   const card = useRef(null);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
@@ -243,12 +243,6 @@ export default function Login({ onDone, expired, idle }) {
             </h1>
             <p className="mt-1 text-center text-[14px] text-soft">Sizga berilgan login va parolni yozing.</p>
 
-            {idle && !error && (
-              <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
-                <Clock size={16} className="mt-px shrink-0 text-faint" aria-hidden />
-                15 daqiqa harakat bo'lmadi — xavfsizlik uchun paneldan chiqdingiz. Qayta kiring.
-              </p>
-            )}
             {expired && !error && (
               <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
                 <Clock size={16} className="mt-px shrink-0 text-faint" aria-hidden />
@@ -378,7 +372,7 @@ export default function Login({ onDone, expired, idle }) {
           </div>
 
           <p className="mt-5 px-2 text-center text-[12.5px] leading-relaxed text-faint">
-            Kirgandan keyin bu brauzerda 12 soat parol qayta so'ralmaydi. Begona kompyuter yoki telefonda ishlagach, menyudagi «Chiqish» tugmasini bosing.
+            Kirgandan keyin bu brauzerda «Chiqish» bosmaguningizcha parol qayta so'ralmaydi. Begona kompyuter yoki telefonda ishlagach, menyudagi «Chiqish» tugmasini bosing.
           </p>
         </div>
       </main>

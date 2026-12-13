@@ -18,7 +18,8 @@ const { issueToken, parseToken, sessionUser } = require('../src/auth');
 const now = Date.now();
 assert.deepStrictEqual(parseToken(issueToken(5, 2, now), now + 1000), { userId: 5, tv: 2 });
 assert.deepStrictEqual(parseToken(issueToken(0, 7, now), now), { userId: 0, tv: 7 });
-assert.strictEqual(parseToken(issueToken(5, 2, now), now + 13 * 3600e3), null);        // 12 soatdan keyin tugaydi
+assert.ok(parseToken(issueToken(5, 2, now), now + 399 * 86400e3));                     // «Chiqish»gacha (400 kun, har ochilishda yangilanadi)
+assert.strictEqual(parseToken(issueToken(5, 2, now), now + 401 * 86400e3), null);
 const tok = issueToken(5, 2, now);
 assert.strictEqual(parseToken(tok.replace(/^5\./, '6.'), now), null);                  // boshqa user id — imzo buziladi
 assert.strictEqual(parseToken(tok.slice(0, -2) + (tok.endsWith('00') ? '11' : '00'), now), null);
