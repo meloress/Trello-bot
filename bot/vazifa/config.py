@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     bot_token: str
     # Trello botniki bilan BIR XIL baza (Railway'dagi o'sha Postgres).
     database_url: str
+    # Web panel -> bot ichki API kaliti (Trello bot bilan bir xil sir; 2026-12-13 audit H-1: DATABASE_URL paroldan ajratildi)
+    web_session_secret: str = ""
     # Trello botning Mini App domeni (o'sha MINIAPP_BASE_URL). Bu bo'lim shu domenning
     # /vazifa/ yo'lida turadi (2026-12-11: uchala bot bitta botga birlashtirildi).
     trello_miniapp_url: str = Field("", validation_alias="MINIAPP_BASE_URL")

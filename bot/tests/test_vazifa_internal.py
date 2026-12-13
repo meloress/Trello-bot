@@ -10,6 +10,7 @@ from pathlib import Path
 
 os.environ.setdefault("BOT_TOKEN", "123456:TEST")
 os.environ["DATABASE_URL"] = "postgresql://u:p@127.0.0.1:1/x"
+os.environ["WEB_SESSION_SECRET"] = "test-web-secret"  # audit H-1: kalit endi shundan
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import aiohttp  # noqa: E402
@@ -33,6 +34,7 @@ async def _run() -> None:
     await site.start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}"
     good = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["DATABASE_URL"])}
+    new = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["WEB_SESSION_SECRET"])}
     try:
         async with aiohttp.ClientSession() as s:
             async def call(path, headers=None):
@@ -42,6 +44,7 @@ async def _run() -> None:
             assert (await call("/api/internal/x"))[0] == 403
             assert (await call("/api/internal/x", {webapp.INTERNAL_HEADER: "x" * 64}))[0] == 403
             assert (await call("/api/internal/x", {webapp.INTERNAL_HEADER: os.environ["DATABASE_URL"]}))[0] == 403
+            assert (await call("/api/internal/x", new))[0] == 200  # yangi kalit (WEB_SESSION_SECRET)
             assert await call("/api/internal/x", good) == (200, {"id": None, "role": "admin", "name": "Web panel"})
             assert (await call("/api/y", good))[0] == 401  # kalit oddiy API'ni ochmaydi
     finally:

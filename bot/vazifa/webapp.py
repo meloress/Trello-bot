@@ -50,6 +50,13 @@ def internal_key(secret: str) -> str:
     return hmac.new(secret.encode(), b"melores-internal-api", hashlib.sha256).hexdigest()
 
 
+def internal_key_ok(given: str) -> bool:
+    """Kalit WEB_SESSION_SECRET'dan (2026-12-13, audit H-1: baza paroli almashsa panel uzilmasin).
+    ponytail: eski DATABASE_URL kaliti ham o'tadi — web panel yangisiga o'tib deploy bo'lgach olib tashlang."""
+    secrets = [s for s in (settings.web_session_secret, settings.database_url) if s]
+    return any(hmac.compare_digest(given.encode(), internal_key(s).encode()) for s in secrets)
+
+
 KIND_LABELS = {"direct": "Ijrochi", "brigadier": "Brigadir", "delegated": "Brigadir bergan"}
 STATUS_FILTERS = {"open": None, "overdue": None, "review": (REVIEW,), "refused": (REFUSED,),
                   "done": (logic.DONE,), "cancelled": (logic.CANCELLED,)}
@@ -82,7 +89,7 @@ async def auth(request: web.Request, handler):
         return await handler(request)
     if path.startswith("/api/internal/"):
         given = request.headers.get(INTERNAL_HEADER, "")
-        if not settings.database_url or not hmac.compare_digest(given.encode(), internal_key(settings.database_url).encode()):
+        if not internal_key_ok(given):
             return web.json_response({"error": "forbidden"}, status=403)
         request["me"] = PANEL
         return await handler(request)
