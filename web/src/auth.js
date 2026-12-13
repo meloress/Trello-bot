@@ -1,6 +1,6 @@
 /**
  * Web panelga kirish (2026-12-07): har kimning o'z logini (`web_users`), ruxsatlar `access.js`da.
- * Zaxira kirish: login `admin` + WEB_ADMIN_PASSWORD (bazada yozuvi yo'q, id 0) — hech kim qulflanib qolmasin.
+ * Umumiy (nomsiz) admin kirishi 2026-12-13 olib tashlandi (audit M-4): favqulodda holatga — 2FA zaxira kodlari.
  *
  * Sessiya stateless imzolangan cookie: `userId.tokenVersion.muddat.HMAC(WEB_SESSION_SECRET)`. Har so'rovda
  * login bazadan o'qiladi (sessionUser) — o'chirish, ruxsat o'zgarishi, "hamma qurilmadan chiqish"
@@ -50,12 +50,7 @@ function sessionUser(row, tv) {
   };
 }
 
-// Zaxira admin: token versiyasi parolning o'zidan — Railway'da parol almashsa eski sessiyalar tugaydi.
-const backupTv = () => parseInt(crypto.createHash('sha256').update(process.env.WEB_ADMIN_PASSWORD || '').digest('hex').slice(0, 8), 16);
-const BACKUP_ADMIN = { id: 0, login: 'admin', full_name: 'Admin', employee_id: null, must_change_password: false, rights: rightsOf({ full: true }) };
-
 async function loadUser(userId, tv) {
-  if (userId === 0) return tv === backupTv() ? BACKUP_ADMIN : null;
   const { rows: [row] } = await pool.query(`${USER_SQL} WHERE w.id = $1`, [userId]);
   return sessionUser(row, tv);
 }
@@ -310,26 +305,20 @@ async function login(req, res) {
   let user = null;
   let tv = 0;
   try {
-    if (name === 'admin') {
-      const a = crypto.createHash('sha256').update(password).digest();
-      const b = crypto.createHash('sha256').update(process.env.WEB_ADMIN_PASSWORD || '').digest();
-      if (process.env.WEB_ADMIN_PASSWORD && crypto.timingSafeEqual(a, b)) { user = BACKUP_ADMIN; tv = backupTv(); }
-    } else {
-      const { rows: [row] } = name ? await pool.query(`${USER_SQL} WHERE lower(w.login) = $1`, [name]) : { rows: [] };
-      const ok = await verifyPassword(password, row ? row.password_hash : await DUMMY_HASH);
-      if (row && ok) {
-        if (!row.is_active || row.employee_active === false) {
-          fails.delete(ip);
-          return res.status(403).json({ error: "Bu login o'chirib qo'yilgan. Adminga murojaat qiling." });
-        }
-        user = sessionUser(row, row.token_version);
-        tv = row.token_version;
-        if (mustRenew(user, password)) {
-          await pool.query('UPDATE web_users SET must_change_password = true, updated_at = now() WHERE id = $1', [user.id]);
-          user.must_change_password = true;
-        }
-        if (needs2fa(user)) return await startTwoFactor(req, res, user, tv, row, ip);
+    const { rows: [row] } = name ? await pool.query(`${USER_SQL} WHERE lower(w.login) = $1`, [name]) : { rows: [] };
+    const ok = await verifyPassword(password, row ? row.password_hash : await DUMMY_HASH);
+    if (row && ok) {
+      if (!row.is_active || row.employee_active === false) {
+        fails.delete(ip);
+        return res.status(403).json({ error: "Bu login o'chirib qo'yilgan. Adminga murojaat qiling." });
       }
+      user = sessionUser(row, row.token_version);
+      tv = row.token_version;
+      if (mustRenew(user, password)) {
+        await pool.query('UPDATE web_users SET must_change_password = true, updated_at = now() WHERE id = $1', [user.id]);
+        user.must_change_password = true;
+      }
+      if (needs2fa(user)) return await startTwoFactor(req, res, user, tv, row, ip);
     }
   } catch (err) {
     console.error('login xatosi:', err);
@@ -369,7 +358,7 @@ async function sessionInfo(u) {
 }
 
 /** Chiqish: shu loginning sessiyalari serverda ham tugaydi (token_version+1) — nusxalangan cookie ishlamay qoladi
- * (2026-12-13, audit M-2). Narxi: boshqa qurilmalardan ham chiqadi. Zaxira admin (id 0) — faqat parol almashsa. */
+ * (2026-12-13, audit M-2). Narxi: boshqa qurilmalardan ham chiqadi. */
 async function logout(req, res) {
   const t = parseToken(parseCookies(req)[COOKIE_NAME]);
   if (t && t.userId) {

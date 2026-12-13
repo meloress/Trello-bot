@@ -24,7 +24,7 @@ function MyHistory({ me }) { // zaxira kirishda parol va chiqish yo'q — maslah
         {cur.rows.length ? <HistoryList rows={cur.rows} ctx={ctx} extra={tab === 'did' ? (x) => x.target : null} />
           : <p className="text-[13px] text-faint">{cur.empty}</p>}
       </div>
-      {tab === 'logins' && logins.length > 0 && !me.backup && (
+      {tab === 'logins' && logins.length > 0 && (
         <p className="mt-3 text-[12.5px] text-soft">
           Tanimagan qurilma yoki IP ko'rsangiz — parolni almashtiring va hamma qurilmalardan chiqing.
         </p>
@@ -109,7 +109,7 @@ export default function Profile({ onLoggedOut }) {
             {me.employee && <> · {ROLE[me.employee.role] || me.employee.role}</>}
           </p>
           <p className="mt-1 text-[12.5px] text-faint">
-            {me.backup ? 'Zaxira kirish (umumiy parol bilan)' : me.last_login_at ? `Oxirgi kirish: ${fmtDt(me.last_login_at)}` : null}
+            {me.last_login_at ? `Oxirgi kirish: ${fmtDt(me.last_login_at)}` : null}
           </p>
         </div>
         {me.employee && can('employees') && (
@@ -122,7 +122,7 @@ export default function Profile({ onLoggedOut }) {
         {r.full && (
           <p className="mb-4 flex gap-2 text-[14px] text-ink">
             <ShieldCheck size={18} className="shrink-0 text-good" aria-hidden />
-            {me.backup ? 'Hamma narsa ochiq (zaxira admin).' : 'Hamma narsa ochiq — siz admin yoki rahbarsiz.'}
+            Hamma narsa ochiq — siz admin yoki rahbarsiz.
           </p>
         )}
         <RightsSummary rights={r} catalog={me.catalog} self />
@@ -132,32 +132,20 @@ export default function Profile({ onLoggedOut }) {
         <MyHistory me={me} />
         <div className="space-y-5">
           {me.two_factor && <TwoFactorCard me={me} reload={reload} />}
-          {!me.backup && (
-            <Card title="Parolni almashtirish">
-              <PasswordForm />
-            </Card>
-          )}
-          {!me.backup && (
-            <Card title="Hamma qurilmalardan chiqish" hint="Telefon yo'qolsa yoki parolni kimdir bilib qolgan bo'lsa">
-              {confirm ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-medium text-bad">Hamma joydan, shu brauzerdan ham chiqasiz. Davom etamizmi?</span>
-                  <Button onClick={() => setConfirm(false)} disabled={busy}>Yo'q</Button>
-                  <Button variant="danger" onClick={logoutAll} disabled={busy}>Ha, chiqish</Button>
-                </div>
-              ) : (
-                <Button onClick={() => setConfirm(true)}><LogOut size={15} aria-hidden /> Hamma qurilmalardan chiqish</Button>
-              )}
-            </Card>
-          )}
-          {me.backup && (
-            <Card title="Zaxira kirish">
-              <p className="text-[13.5px] text-soft">
-                Bu — hech kim panelga kira olmay qolmasligi uchun umumiy parol bilan kirish. Kundalik ish uchun o'zingizga
-                «Panelga kirish» sahifasidan shaxsiy login oching. Bu parol Railway'dagi WEB_ADMIN_PASSWORD orqali almashtiriladi.
-              </p>
-            </Card>
-          )}
+          <Card title="Parolni almashtirish">
+            <PasswordForm />
+          </Card>
+          <Card title="Hamma qurilmalardan chiqish" hint="Telefon yo'qolsa yoki parolni kimdir bilib qolgan bo'lsa">
+            {confirm ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-medium text-bad">Hamma joydan, shu brauzerdan ham chiqasiz. Davom etamizmi?</span>
+                <Button onClick={() => setConfirm(false)} disabled={busy}>Yo'q</Button>
+                <Button variant="danger" onClick={logoutAll} disabled={busy}>Ha, chiqish</Button>
+              </div>
+            ) : (
+              <Button onClick={() => setConfirm(true)}><LogOut size={15} aria-hidden /> Hamma qurilmalardan chiqish</Button>
+            )}
+          </Card>
         </div>
       </div>
     </div>

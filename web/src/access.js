@@ -155,7 +155,7 @@ function employeeDenied(user, current, newRole) {
   return null;
 }
 
-/** Login nomi: kichik harf, a-z 0-9 . _ -, 3–32 belgi; "admin" — zaxira kirish uchun band. */
+/** Login nomi: kichik harf, a-z 0-9 . _ -, 3–32 belgi; "admin" band (eski umumiy kirish — yangi odam shu nom bilan ko'rinmasin). */
 function normLogin(s) {
   const v = String(s ?? '').trim().toLowerCase();
   return /^[a-z0-9._-]{3,32}$/.test(v) && v !== 'admin' ? v : null;

@@ -67,7 +67,6 @@ console.log('test_login xavfsizlik: OK');
 const { needs2fa, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES, makeBackupCodes, normBackup } = require('../src/auth');
 assert.strictEqual(needs2fa({ id: 5, rights: { full: true } }), true);
 assert.strictEqual(needs2fa({ id: 5, rights: { full: false } }), false);
-assert.strictEqual(needs2fa({ id: 0, rights: { full: true } }), false); // zaxira admin — M-4 bilan olib tashlanadi
 const n0 = 9_000_000;
 const ch = newChallenge(7, 3, n0);
 assert.ok(/^\d{6}$/.test(ch.code) && /^[0-9a-f]{32}$/.test(ch.id));

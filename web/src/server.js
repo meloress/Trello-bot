@@ -13,9 +13,9 @@ const checklistRouter = require('./routes/checklist');
 const packingRouter = require('./routes/packing');
 const supplyRouter = require('./routes/supply');
 
-if (!process.env.WEB_SESSION_SECRET || !process.env.WEB_ADMIN_PASSWORD) {
+if (!process.env.WEB_SESSION_SECRET) {
   console.error(
-    'WEB_SESSION_SECRET va WEB_ADMIN_PASSWORD .env faylida sozlanishi shart (root .env, bot/ bilan bir xil).'
+    'WEB_SESSION_SECRET .env faylida sozlanishi shart (root .env, bot/ bilan bir xil).'
   );
   process.exit(1);
 }
