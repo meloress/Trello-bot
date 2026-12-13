@@ -7,6 +7,7 @@ uchidan-uchigacha (lokal Postgres, soxta Telegram — test_flow yordamchilari).
 
 import asyncio
 import base64
+import os
 from datetime import timedelta
 
 import test_vazifa_flow as tf  # noqa: E402  (TEST_DATABASE_URL yo'q bo'lsa — o'sha yerda SKIP)
@@ -58,7 +59,7 @@ async def main():
     site = web.TCPSite(runner, host="127.0.0.1", port=0)
     await site.start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}{prefix}/api/internal"
-    key = {webapp.INTERNAL_HEADER: webapp.internal_key(tf.URL)}
+    key = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["WEB_SESSION_SECRET"])}
     later = lambda **kw: (now + timedelta(**kw)).isoformat()  # noqa: E731
     base = {"actor_id": 2, "title": "Stol yig'ish", "text": "Stol yig'ish\n2 ta", "dep": "kroy", "assignee_id": 5,
             "deadline": later(hours=5), "penalty_ball": 1, "penalty_sum": 50000}

@@ -32,6 +32,7 @@ assert _u.hostname in ("127.0.0.1", "localhost") and _u.path.lstrip("/").startsw
 os.environ["DATABASE_URL"] = URL
 os.environ["BOT_TOKEN"] = "123456:TEST"
 os.environ["MINIAPP_BASE_URL"] = "https://vz.example"
+os.environ["WEB_SESSION_SECRET"] = "test-web-secret"  # ichki API kaliti (audit H-1)
 os.environ.setdefault("TRELLO_API_KEY", "x")
 os.environ.setdefault("TRELLO_TOKEN", "x")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))

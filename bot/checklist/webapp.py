@@ -45,10 +45,10 @@ def internal_key(secret: str) -> str:
 
 
 def internal_key_ok(given: str) -> bool:
-    """Kalit WEB_SESSION_SECRET'dan (2026-12-13, audit H-1: baza paroli almashsa panel uzilmasin).
-    ponytail: eski DATABASE_URL kaliti ham o'tadi — web panel yangisiga o'tib deploy bo'lgach olib tashlang."""
-    secrets = [s for s in (settings.web_session_secret, settings.database_url) if s]
-    return any(hmac.compare_digest(given.encode(), internal_key(s).encode()) for s in secrets)
+    """Kalit faqat WEB_SESSION_SECRET'dan (2026-12-13, audit H-1). Eski DATABASE_URL kaliti endi o'tmaydi.
+    Sir bo'sh bo'lsa — hech kim kirmaydi."""
+    secret = settings.web_session_secret
+    return bool(secret) and hmac.compare_digest(given.encode(), internal_key(secret).encode())
 
 
 def verify_init_data(init_data: str, bot_token: str, now: float | None = None) -> int:

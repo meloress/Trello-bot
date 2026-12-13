@@ -33,8 +33,8 @@ async def _run() -> None:
     site = web.TCPSite(runner, host="127.0.0.1", port=0)
     await site.start()
     url = f"http://127.0.0.1:{runner.addresses[0][1]}"
-    good = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["DATABASE_URL"])}
-    new = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["WEB_SESSION_SECRET"])}
+    old = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["DATABASE_URL"])}
+    good = {webapp.INTERNAL_HEADER: webapp.internal_key(os.environ["WEB_SESSION_SECRET"])}
     try:
         async with aiohttp.ClientSession() as s:
             async def call(path, headers=None):
@@ -44,7 +44,7 @@ async def _run() -> None:
             assert (await call("/api/internal/x"))[0] == 403
             assert (await call("/api/internal/x", {webapp.INTERNAL_HEADER: "x" * 64}))[0] == 403
             assert (await call("/api/internal/x", {webapp.INTERNAL_HEADER: os.environ["DATABASE_URL"]}))[0] == 403
-            assert (await call("/api/internal/x", new))[0] == 200  # yangi kalit (WEB_SESSION_SECRET)
+            assert (await call("/api/internal/x", old))[0] == 403  # eski DATABASE_URL kaliti endi o'tmaydi
             assert await call("/api/internal/x", good) == (200, {"id": None, "role": "admin", "name": "Web panel"})
             assert (await call("/api/y", good))[0] == 401  # kalit oddiy API'ni ochmaydi
     finally:

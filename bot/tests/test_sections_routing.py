@@ -32,7 +32,7 @@ assert _u.hostname in ("127.0.0.1", "localhost") and _u.path.lstrip("/").startsw
     "faqat localhost'dagi vz_test* baza!"
 BOT_DIR = Path(__file__).resolve().parent.parent
 os.environ.update(DATABASE_URL=URL, BOT_TOKEN="123456:TEST", TRELLO_API_KEY="x", TRELLO_TOKEN="x",
-                  MINIAPP_BASE_URL="https://bot.example")
+                  MINIAPP_BASE_URL="https://bot.example", WEB_SESSION_SECRET="test-web-secret")
 sys.path.insert(0, str(BOT_DIR))
 
 import asyncpg  # noqa: E402
@@ -348,7 +348,7 @@ async def main_test() -> None:
         assert (await get("/checklist/api/me"))[0] == 401
         assert (await get("/checklist/api/employees", 104))[0] == 403  # oddiy ishchi — panel yo'q
         assert (await get("/checklist/api/internal/settings"))[0] == 403
-        key = {cl_webapp.INTERNAL_HEADER: cl_webapp.internal_key(URL)}
+        key = {cl_webapp.INTERNAL_HEADER: cl_webapp.internal_key(os.environ["WEB_SESSION_SECRET"])}
         assert (await get("/checklist/api/internal/settings", headers=key))[0] == 200
         r = await client.post("/checklist/api/internal/questions", headers=key,
                               json={"actor_id": 1, "text": "Web paneldan savol?", "points": 0.5, "employee_ids": [2]})
