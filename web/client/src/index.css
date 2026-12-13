@@ -65,7 +65,7 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 
 /* ---------- Harakat va chuqurlik (panel ichi; Login'ning lg-* klasslari alohida) ---------- */
 :root {
-  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); --ease-3d: cubic-bezier(.22, 1.25, .36, 1);
   --shadow-card: 0 1px 2px rgb(16 24 28 / 0.04), 0 3px 10px -4px rgb(16 24 28 / 0.08);
   --shadow-lift: 0 2px 4px rgb(16 24 28 / 0.05), 0 16px 32px -12px rgb(16 24 28 / 0.20);
 }
@@ -79,7 +79,7 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 3px 12px -4px rgb(0 0 0 / 0.55);
   --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 20px 40px -14px rgb(0 0 0 / 0.75);
 }
-@keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ui-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes ui-pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes ui-grow { from { transform: scaleX(0); } }
 @keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -97,24 +97,40 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 /* Sahifa almashishi (lib.js useRoute → View Transitions). Menyu joyida turadi, tanlangan fon sirpanadi. */
 .app-rail { view-transition-name: rail; }
 .nav-pill { view-transition-name: nav-pill; }
-::view-transition-old(root) { animation: 160ms ease-in both vt-out; }
-::view-transition-new(root) { animation: 260ms var(--ease-out) both vt-in; }
+::view-transition-old(root) { animation: 200ms cubic-bezier(.4, 0, 1, 1) both vt-out; transform-origin: 50% 0; }
+::view-transition-new(root) { animation: 520ms var(--ease-3d) both vt-in; transform-origin: 50% 0; }
 ::view-transition-group(nav-pill) { animation-duration: 340ms; animation-timing-function: var(--ease-spring); }
-@keyframes vt-out { to { opacity: 0; transform: translateY(-4px); } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+/* 3D: eski sahifa orqaga yotib ketadi, yangisi chuqurlikdan tik turib chiqadi */
+@keyframes vt-out { to { opacity: 0; transform: perspective(1400px) rotateX(7deg) translateZ(-120px); } }
+@keyframes vt-in { from { opacity: 0; transform: perspective(1400px) rotateX(-9deg) translateY(36px) translateZ(-60px); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
 /* Sahifa ochilganda bloklar ketma-ket chiqadi (faqat mount'da — ma'lumot yangilanganda takrorlanmaydi) */
 /* :where() — selektor kuchi 0: elementning o'z animatsiyasi (.skel, animate-spin) ustun turadi; <dialog> o'z animatsiyasida.
    Fill mode backwards: tugagach animatsiya ta'siri yo'qoladi — hover transform, opacity-50, z-index buzilmaydi. */
-:where(#main > * > *):not(dialog) { animation: ui-rise 380ms var(--ease-out) backwards; }
-:where(#main > * > *):not(dialog):nth-child(2) { animation-delay: 50ms; } :where(#main > * > *):not(dialog):nth-child(3) { animation-delay: 100ms; }
-:where(#main > * > *):not(dialog):nth-child(4) { animation-delay: 150ms; } :where(#main > * > *):not(dialog):nth-child(5) { animation-delay: 200ms; }
-:where(#main > * > *):not(dialog):nth-child(n+6) { animation-delay: 240ms; }
-:where(#main .grid > *):not(dialog) { animation: ui-rise 360ms var(--ease-out) backwards; }
-:where(#main .grid > *):not(dialog):nth-child(2) { animation-delay: 40ms; } :where(#main .grid > *):not(dialog):nth-child(3) { animation-delay: 80ms; }
-:where(#main .grid > *):not(dialog):nth-child(4) { animation-delay: 120ms; } :where(#main .grid > *):not(dialog):nth-child(5) { animation-delay: 160ms; }
-:where(#main .grid > *):not(dialog):nth-child(6) { animation-delay: 200ms; } :where(#main .grid > *):not(dialog):nth-child(n+7) { animation-delay: 240ms; }
+:where(#main > * > *):not(dialog) { animation: ui-rise3d 560ms var(--ease-3d) backwards; transform-origin: 50% 0; }
+:where(#main > * > *):not(dialog):nth-child(2) { animation-delay: 80ms; } :where(#main > * > *):not(dialog):nth-child(3) { animation-delay: 160ms; }
+:where(#main > * > *):not(dialog):nth-child(4) { animation-delay: 230ms; } :where(#main > * > *):not(dialog):nth-child(5) { animation-delay: 290ms; }
+:where(#main > * > *):not(dialog):nth-child(n+6) { animation-delay: 340ms; }
+/* Kartalar (.grid bolalari): yotgan holatdan tik turib chiqadi */
+:where(#main .grid > *):not(dialog) { animation: ui-flip 640ms var(--ease-3d) backwards; transform-origin: 50% 100%; }
+:where(#main .grid > *):not(dialog):nth-child(2) { animation-delay: 70ms; } :where(#main .grid > *):not(dialog):nth-child(3) { animation-delay: 140ms; }
+:where(#main .grid > *):not(dialog):nth-child(4) { animation-delay: 210ms; } :where(#main .grid > *):not(dialog):nth-child(5) { animation-delay: 270ms; }
+:where(#main .grid > *):not(dialog):nth-child(6) { animation-delay: 320ms; } :where(#main .grid > *):not(dialog):nth-child(n+7) { animation-delay: 360ms; }
+@keyframes ui-rise3d { from { opacity: 0; transform: perspective(1600px) rotateX(-10deg) translateY(34px); } to { opacity: 1; transform: none; } }
+@keyframes ui-flip { from { opacity: 0; transform: perspective(900px) rotateX(-55deg) translateY(26px) scale(.94); } to { opacity: 1; transform: none; } }
+
+/* 3D egilish (components/ui.jsx installTilt): sichqoncha tomonga og'adi, ustidan yorug'lik o'tadi */
+.ui-tilt {
+  position: relative; transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+  transition: transform 450ms var(--ease-out), box-shadow 300ms, border-color 300ms;
+}
+.ui-tilt.is-tilting { transition: transform 90ms linear, box-shadow 300ms, border-color 300ms; --lift: -4px; box-shadow: var(--shadow-lift); }
+.ui-tilt::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgb(var(--brand) / 0.13), transparent 50%);
+}
+.ui-tilt.is-tilting::after { opacity: 1; }
 
 /* Yuqori panel: sahifa aylantirilganda soya paydo bo'ladi (qo'llamaydigan brauzerda — oddiy) */
 @supports (animation-timeline: scroll()) {
@@ -128,9 +144,9 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 @keyframes ui-fade { from { opacity: 0; } }
 
 /* Oynalar (barcha <dialog>): prujina bilan ochiladi, orqa fon xiralashadi */
-dialog[open] { animation: ui-dialog 300ms var(--ease-spring) backwards; }
-dialog[open]::backdrop { animation: ui-fade 240ms ease-out backwards; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-@keyframes ui-dialog { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+dialog[open] { animation: ui-dialog 460ms var(--ease-3d) backwards; transform-origin: 50% 0; }
+dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+@keyframes ui-dialog { from { opacity: 0; transform: perspective(1100px) rotateX(-24deg) translateY(40px) scale(.9); } to { opacity: 1; transform: none; } }
 /* Jadval qatorlari: birinchi 15 tasi ketma-ket */
 .ui-row { animation: ui-rise 300ms var(--ease-out) backwards; }
 .ui-row:nth-child(2) { animation-delay: 25ms; } .ui-row:nth-child(3) { animation-delay: 50ms; } .ui-row:nth-child(4) { animation-delay: 75ms; } 

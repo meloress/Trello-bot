@@ -20,7 +20,7 @@ export function OrdersHero({ o, onPick }) {
   const total = o.open || 0;
   const shownTotal = useCountUp(total);
   return (
-    <section className="grid overflow-hidden rounded-card border border-line bg-panel shadow-card lg:grid-cols-[1.35fr_1fr]">
+    <section data-tilt="2.5" className="ui-tilt grid overflow-hidden rounded-card border border-line bg-panel shadow-card lg:grid-cols-[1.35fr_1fr]">
       <div className="p-5 sm:p-6">
         <p className="text-[14px] font-medium text-soft">Ishlab chiqarishda</p>
         <p className="mt-1 flex items-baseline gap-2">

@@ -21,3 +21,14 @@
 - QA: headless Edge 1440/390, light/dark; web testlar; build.
 
 **Builder'ga qoldi:** aniq easing/delay qiymatlari, qaysi elementga qaysi effekt.
+
+## 2-bosqich: 3D (2026-12-13, user: "xech narsa sezmadim, sezilarliroq 3D animatsiya" → A varianti)
+
+Birinchi bosqich juda nozik chiqdi (10 px, ≤400 ms). Endi brauzerning o'z 3D transformlari bilan, yangi paketsiz:
+- `Metric` kartalari va zakazlar hero bloki (`.ui-tilt`, `data-tilt` = eng katta burchak, default 7°) sichqoncha tomonga og'adi,
+  ustidan brand rangli yorug'lik o'tadi (`installTilt()` — bitta umumiy `pointermove`, faqat `(hover: hover) and (pointer: fine)`).
+- Sahifa almashishi: eski sahifa orqaga yotadi, yangisi chuqurlikdan tik turib chiqadi (`vt-out`/`vt-in`, perspective + rotateX).
+- Kirish: bloklar `ui-rise3d` (560 ms), `.grid` kartalari `ui-flip` (rotateX −55° → 0, 640 ms, pastki chetidan).
+- Oynalar `ui-dialog` — varaqdek aylanib ochiladi (460 ms), fon xiralashishi 6 px.
+- Davomiylik chegarasi 400 → 650 ms ga ko'tarildi (sezilarli bo'lishi uchun). Qoidalar o'zgarmadi: `:where`, `backwards`, reduced-motion.
+- B varianti (three.js 3D sahna) qilinmadi — yuklanishni sekinlashtiradi.

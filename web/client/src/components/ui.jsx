@@ -34,6 +34,34 @@ export function useCountUp(value) {
   return parts ? formatParts(parts, x ?? target) : value;
 }
 
+/**
+ * 3D egilish: `.ui-tilt` elementi sichqoncha tomonga og'adi (`data-tilt` — eng katta burchak, default 7°).
+ * Bitta umumiy tinglovchi; faqat sichqonchali qurilmada va animatsiya yoqilgan bo'lsa.
+ */
+export function installTilt() {
+  if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches || reduceMotion()) return;
+  let el = null;
+  let raf = 0;
+  const reset = (t) => { t.classList.remove('is-tilting'); t.style.removeProperty('--rx'); t.style.removeProperty('--ry'); };
+  document.addEventListener('pointermove', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('.ui-tilt') : null;
+    if (t !== el) { if (el) reset(el); el = t; }
+    if (!t) return;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const r = t.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      const max = Number(t.dataset.tilt) || 7;
+      t.classList.add('is-tilting');
+      t.style.setProperty('--ry', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
+      t.style.setProperty('--rx', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
+      t.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+      t.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+    });
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { if (el) reset(el); el = null; });
+}
+
 export function Card({ title, hint, actions, children, className, pad = true }) {
   return (
     <section className={cx('min-w-0 rounded-card border border-line bg-panel shadow-card', className)}>
@@ -59,8 +87,8 @@ export function Metric({ label, value, sub, tone, onClick, delta }) {
     <Tag
       onClick={onClick}
       className={cx(
-        'flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-4 py-3.5 text-left shadow-card',
-        onClick && 'transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-lift active:translate-y-0'
+        'ui-tilt flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-4 py-3.5 text-left shadow-card',
+        onClick && 'hover:border-brand/50'
       )}
     >
       <span className="text-[13px] text-soft">{label}</span>

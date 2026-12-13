@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
-import { Segmented, cx } from './components/ui';
+import { Segmented, cx, installTilt } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Employees from './pages/Employees';
@@ -355,4 +355,5 @@ function App() {
   );
 }
 
+installTilt();
 createRoot(document.getElementById('root')).render(<App />);
