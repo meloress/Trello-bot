@@ -11,7 +11,7 @@ export async function api(path, options = {}) {
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
     ...options,
   });
-  if (res.status === 401 && path !== '/api/login') { // login'da 401 = noto'g'ri parol, sessiya tugashi emas
+  if (res.status === 401 && !path.startsWith('/api/login')) { // login va 2FA'da 401 = noto'g'ri parol/kod, sessiya tugashi emas
     window.dispatchEvent(new Event('unauthorized'));
     throw new Unauthorized('unauthorized');
   }
@@ -348,7 +348,7 @@ export function auditLines({ action, details }, ctx) {
     case 'login':
     case 'login.fail': {
       const dev = deviceName(d.ua);
-      const parts = [dev, d.ip && `IP ${String(d.ip).replace(/^::ffff:/, '')}`].filter(Boolean); // IPv4 IPv6 ichida keladi
+      const parts = [dev, d.ip && `IP ${String(d.ip).replace(/^::ffff:/, '')}`, d.via === 'telegram' ? 'Telegram kodi bilan' : d.via === 'backup' ? 'zaxira kod bilan' : d.step === 'code' && "kod noto'g'ri"].filter(Boolean); // IPv4 IPv6 ichida keladi
       return parts.length ? [parts.join(' · ')] : [];
     }
     case 'employee.add':

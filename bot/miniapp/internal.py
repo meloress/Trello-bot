@@ -308,6 +308,28 @@ async def security_alert(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "sent": sent})
 
 
+async def security_code(request: web.Request) -> web.Response:
+    """Web panel 2FA (2026-12-13, audit M-1): 6 xonali kirish kodi xodimning O'Z chatiga. Kodni web yaratadi va
+    tekshiradi (5 daqiqa, bir martalik) — bot faqat yetkazadi va hech qayerga yozmaydi."""
+    body = await request.json()
+    employee_id, code = body.get("employee_id"), str(body.get("code") or "")
+    if not isinstance(employee_id, int) or isinstance(employee_id, bool) or not re.fullmatch(r"\d{6}", code):
+        return err("employee_id yoki kod noto'g'ri")
+    async with async_session() as session:
+        employee = await EmployeeRepository(session).get_by_id(employee_id)
+    if employee is None or not employee.is_active or not employee.telegram_id:
+        return err("no_telegram", 409)
+    bot = request.config_dict.get("bot")
+    if bot is None:
+        return err("bot yo'q", 503)
+    text = (f"🔐 Web panelga kirish kodi: {code}\n\n"
+            "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
+            "Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan: darhol almashtiring.")
+    if not await notification_service._send(bot, employee.telegram_id, text, report_block=False):
+        return err("not_sent", 502)
+    return web.json_response({"ok": True})
+
+
 async def _admin_chat_ids() -> list[int]:
     async with async_session() as session:
         return [e.telegram_id for e in await EmployeeRepository(session).list_by_role(Role.ADMIN) if e.telegram_id]
@@ -336,4 +358,5 @@ def create_internal_app() -> web.Application:
     app.router.add_post("/supply/roles/{employee_id:\\d+}", set_supply_roles)
     app.router.add_post("/supply/orders/{order_id:\\d+}/seller", set_supply_seller)
     app.router.add_post("/security/alert", security_alert)
+    app.router.add_post("/security/code", security_code)
     return app

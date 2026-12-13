@@ -7,6 +7,7 @@ import { Button, Card, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } fro
 export const ACTION = {
   login: 'Panelga kirdi',
   'login.fail': "Noto'g'ri parol bilan kirmoqchi bo'ldi",
+  'backup_codes.create': 'Zaxira kodlar yaratdi',
   'password.change': 'Parolini almashtirdi',
   'logout.all': 'Hamma qurilmadan chiqdi',
   'user.create': 'Login ochdi',
@@ -41,7 +42,7 @@ const KINDS = [
   { id: 'checklist', label: 'Checklist', test: (a) => a.startsWith('checklist.') },
   { id: 'settings', label: 'Sozlamalar', test: (a) => a.startsWith('settings.') || a === 'supply.roles' },
   { id: 'catalog', label: 'Katalog', test: (a) => a.startsWith('catalog.') },
-  { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' },
+  { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' || a === 'backup_codes.create' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
   { id: 'fail', label: 'Xato kirishlar', test: (a) => a === 'login.fail' },
 ];

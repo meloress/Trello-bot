@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { Copy, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { ROLE, api, can, fmtDt, useApi } from '../lib';
-import { Button, Card, ErrorBox, Loading, PageHeader, Segmented } from '../components/ui';
+import { Button, Card, ErrorBox, Loading, PageHeader, PasswordInput, Segmented } from '../components/ui';
 import { HistoryList, RightsSummary } from './Users';
 import { Avatar } from './Employees';
 import { PasswordForm } from './ChangePassword';
@@ -28,6 +28,56 @@ function MyHistory({ me }) { // zaxira kirishda parol va chiqish yo'q — maslah
         <p className="mt-3 text-[12.5px] text-soft">
           Tanimagan qurilma yoki IP ko'rsangiz — parolni almashtiring va hamma qurilmalardan chiqing.
         </p>
+      )}
+    </Card>
+  );
+}
+
+/** 2FA (2026-12-13): admin/rahbar kirishda Telegram kodi; Telegram'ga kira olmasa — bir martalik zaxira kodlar. */
+function TwoFactorCard({ me, reload }) {
+  const [pw, setPw] = useState('');
+  const [codes, setCodes] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const make = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      setCodes((await api('/api/me/backup-codes', { method: 'POST', body: JSON.stringify({ password: pw }) })).codes);
+      setPw('');
+      reload();
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  };
+  const left = me.backup_codes_left;
+  return (
+    <Card title="Ikki bosqichli kirish" hint="Paroldan keyin Telegram'ga kelgan kod so'raladi">
+      <p className="text-[13.5px] text-soft">
+        Har kirishda bot sizga 6 xonali kod yuboradi. Telegram'ga kira olmay qolsangiz — zaxira kod bilan kirasiz.
+        {left === null ? ' Zaxira kodlar hali yoqilmagan.' : left > 0 ? ` Qolgan zaxira kodlar: ${left} ta.` : " Zaxira kodlaringiz yo'q — hozir yarating."}
+      </p>
+      {codes ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-[13px] font-medium text-bad">Bu kodlarni hozir yozib oling yoki saqlang — ular boshqa ko'rsatilmaydi. Eskilari endi ishlamaydi.</p>
+          <ul className="grid grid-cols-2 gap-1.5 rounded-lg bg-sunken p-3 font-mono text-[14px] tabular-nums text-ink">
+            {codes.map((c) => <li key={c}>{c}</li>)}
+          </ul>
+          <div className="flex gap-2">
+            <Button onClick={() => navigator.clipboard?.writeText(codes.join('\n'))}><Copy size={14} aria-hidden /> Nusxa olish</Button>
+            <Button onClick={() => setCodes(null)}>Yozib oldim</Button>
+          </div>
+        </div>
+      ) : left !== null && (
+        <form onSubmit={make} className="mt-3 space-y-2" noValidate>
+          <PasswordInput aria-label="Hozirgi parol" placeholder="Hozirgi parol" autoComplete="current-password" value={pw}
+            onChange={(e) => { setPw(e.target.value); setError(null); }}
+            className="w-full rounded-lg border border-line bg-sunken px-3 py-2 text-[14px] text-ink focus:border-brand focus:outline-none" />
+          {error && <p className="text-[13px] text-bad" role="alert">{error}</p>}
+          <Button variant="primary" disabled={busy || !pw}><KeyRound size={15} aria-hidden /> {left > 0 ? 'Yangi zaxira kodlar' : 'Zaxira kodlar yaratish'}</Button>
+        </form>
       )}
     </Card>
   );
@@ -81,6 +131,7 @@ export default function Profile({ onLoggedOut }) {
       <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <MyHistory me={me} />
         <div className="space-y-5">
+          {me.two_factor && <TwoFactorCard me={me} reload={reload} />}
           {!me.backup && (
             <Card title="Parolni almashtirish">
               <PasswordForm />

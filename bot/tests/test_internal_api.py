@@ -136,6 +136,25 @@ async def _run() -> None:
         return chat_id == 111
 
     internal._admin_chat_ids = fake_admins
+
+    class FakeEmployees:
+        def __init__(self, session):
+            pass
+
+        async def get_by_id(self, employee_id):
+            from types import SimpleNamespace as NS
+            return {7: NS(id=7, is_active=True, telegram_id=777), 8: NS(id=8, is_active=True, telegram_id=None),
+                    9: NS(id=9, is_active=False, telegram_id=999)}.get(employee_id)
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    internal.EmployeeRepository = FakeEmployees
+    internal.async_session = FakeSession
     internal.notification_service._send = fake_send
     app = internal.create_internal_app()
     app["bot"] = "BOT"
@@ -258,6 +277,19 @@ async def _run() -> None:
             assert sent == []
             assert await status("POST", "/security/alert", good, {"text": "Ko'p xato kirish"}) == 200
             assert sent == [("BOT", 111, "Ko'p xato kirish", False), ("BOT", 222, "Ko'p xato kirish", False)]
+
+            # 2FA kodi (audit M-1): faqat kalit bilan, faqat 6 raqam, faqat faol va Telegram'i bor xodimga
+            sent.clear()
+            assert await status("POST", "/security/code", {}, {"employee_id": 7, "code": "123456"}) == 403
+            for bad in ({"employee_id": "7", "code": "123456"}, {"employee_id": True, "code": "123456"},
+                        {"employee_id": 7, "code": "12345"}, {"employee_id": 7, "code": "12345a"}):
+                assert await status("POST", "/security/code", good, bad) == 400, bad
+            assert await status("POST", "/security/code", good, {"employee_id": 8, "code": "123456"}) == 409  # Telegram yo'q
+            assert await status("POST", "/security/code", good, {"employee_id": 9, "code": "123456"}) == 409  # bo'shatilgan
+            assert await status("POST", "/security/code", good, {"employee_id": 5, "code": "123456"}) == 409  # yo'q
+            assert sent == []
+            assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "042917"}) == 502  # fake_send: 777 yetmadi
+            assert [(c, "042917" in t) for _, c, t, _ in sent] == [(777, True)]
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq

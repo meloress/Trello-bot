@@ -36,7 +36,8 @@ function parseToken(token, now = Date.now()) {
 
 const USER_SQL = `
   SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.token_version, w.pages, w.actions,
-         w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.full_name AS employee_name, e.is_active AS employee_active
+         w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.full_name AS employee_name, e.is_active AS employee_active,
+         e.telegram_id IS NOT NULL AS has_telegram
   FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id`;
 
 /** Bazadagi qator -> sessiya foydalanuvchisi, yoki null (login o'chgan, xodim bo'shatilgan, token eskirgan). */
@@ -131,6 +132,154 @@ function recordFail(key, now = Date.now(), max = MAX_FAILS) {
   return max - next.count;
 }
 
+/* ---------- Ikki bosqichli kirish (2026-12-13, audit M-1): admin/rahbar — parol + Telegram kodi ----------
+ * Kod 6 raqam, 5 daqiqa, bir martalik, 5 ta urinish; bitta loginga 15 daqiqada ko'pi bilan 5 ta kod yuboriladi
+ * (parolni bilgan odam ham 15 daqiqada 25 tadan ortiq taxmin qila olmaydi). Telegram'ga kira olmasa — zaxira kod
+ * (web_backup_codes, har biri bir marta). ponytail: kutilayotgan kodlar xotirada — deploy bo'lsa qayta kiriladi. */
+const CODE_TTL_MS = 5 * 60 * 1000;
+const CODE_TRIES = 5;
+const MAX_CODES = 5;
+const challenges = new Map(); // id -> { userId, tv, codeHash, exp, tries }
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const needs2fa = (user) => Boolean(user.id) && Boolean(user.rights.full);
+
+function newChallenge(userId, tv, now = Date.now()) {
+  for (const [k, c] of challenges) if (c.userId === userId || c.exp <= now) challenges.delete(k); // bitta loginga bitta kod
+  const id = crypto.randomBytes(16).toString('hex');
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  challenges.set(id, { userId, tv, codeHash: sha(`${id}:${code}`), exp: now + CODE_TTL_MS, tries: 0 });
+  return { id, code };
+}
+function liveChallenge(id, now = Date.now()) {
+  const c = challenges.get(String(id || ''));
+  if (c && c.exp > now && c.tries < CODE_TRIES) return c;
+  challenges.delete(String(id || ''));
+  return null;
+}
+const codeMatches = (id, c, code) => /^\d{6}$/.test(code) && crypto.timingSafeEqual(sha(`${id}:${code}`), c.codeHash);
+function failTry(id, c) {
+  c.tries += 1;
+  if (c.tries >= CODE_TRIES) challenges.delete(id);
+  return CODE_TRIES - c.tries;
+}
+
+// Zaxira kodlar: 10 ta, "abcde-fghjk" (o/0, l/1 yo'q), bazada faqat sha256. Jadval hali yo'q bo'lsa (migratsiya) — o'chiq.
+const BACKUP_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+const normBackup = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function makeBackupCodes(n = 10) {
+  return Array.from({ length: n }, () => {
+    const s = Array.from(crypto.randomBytes(10), (b) => BACKUP_ABC[b % BACKUP_ABC.length]).join('');
+    return `${s.slice(0, 5)}-${s.slice(5)}`;
+  });
+}
+const backupHash = (code) => sha(normBackup(code)).toString('hex');
+async function useBackupCode(userId, code) {
+  if (normBackup(code).length !== 10) return false;
+  try {
+    const r = await pool.query('UPDATE web_backup_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id',
+      [userId, backupHash(code)]); // bir vaqtda ikki so'rov — faqat bittasi o'tadi (used_at IS NULL)
+    return r.rowCount === 1;
+  } catch (err) {
+    if (err.code === '42P01') return false;
+    throw err;
+  }
+}
+/** Ishlatilmagan zaxira kodlar soni; jadval yo'q bo'lsa null. */
+async function backupLeft(userId) {
+  try {
+    return (await pool.query('SELECT count(*)::int AS n FROM web_backup_codes WHERE user_id = $1 AND used_at IS NULL', [userId])).rows[0].n;
+  } catch (err) {
+    if (err.code === '42P01') return null;
+    throw err;
+  }
+}
+async function replaceBackupCodes(userId) {
+  const codes = makeBackupCodes();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM web_backup_codes WHERE user_id = $1', [userId]);
+    for (const c of codes) await client.query('INSERT INTO web_backup_codes (user_id, code_hash) VALUES ($1, $2)', [userId, backupHash(c)]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  return codes;
+}
+
+/** Parol to'g'ri, 2FA kerak: kod yuboriladi, cookie hali berilmaydi. */
+async function startTwoFactor(req, res, user, tv, row, ip) {
+  const key = `code:${user.id}`;
+  const wait = lockLeft(key, Date.now(), MAX_CODES);
+  if (wait) return res.status(429).json({ error: "Juda ko'p kod so'raldi. Birozdan keyin qayta urinib ko'ring.", retry_after: wait });
+  const left = await backupLeft(user.id);
+  if (!row.has_telegram && !left) {
+    return res.status(403).json({ error: "Kirish kodi Telegram'ga yuboriladi, lekin sizning Telegram'ingiz botga ulanmagan. Botda /start bosing yoki adminga ayting." });
+  }
+  recordFail(key, Date.now(), MAX_CODES); // yuborilgan kodlar hisobi (xato emas — shu hisoblagich)
+  const { id, code } = newChallenge(user.id, tv);
+  let sent = false;
+  if (row.has_telegram) {
+    const { callBot } = require('./routes/manage');
+    const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code });
+    sent = r.status < 300;
+    if (!sent) console.error('2FA kodi yuborilmadi:', r.status, r.data.error);
+  }
+  res.json({ two_factor: true, challenge: id, sent, backup_left: left, ttl: CODE_TTL_MS / 1000 });
+}
+
+/** POST /api/login/verify { challenge, code } — Telegram kodi (6 raqam) yoki zaxira kod. */
+async function verifyLogin(req, res) {
+  const ip = clientIp(req);
+  const locked = lockLeft(ip);
+  if (locked) return res.status(429).json({ error: TOO_MANY, retry_after: locked });
+  const id = String(req.body?.challenge || '');
+  const raw = String(req.body?.code || '').trim().slice(0, 40);
+  const c = liveChallenge(id);
+  if (!c) return res.status(410).json({ error: 'Kod muddati tugadi — login va parolni qaytadan yozing', expired: true });
+  const digits = raw.replace(/\s/g, '');
+  let via = null;
+  try {
+    if (/^\d{6}$/.test(digits)) via = codeMatches(id, c, digits) ? 'telegram' : null;
+    else via = (await useBackupCode(c.userId, raw)) ? 'backup' : null;
+  } catch (err) {
+    console.error('2FA xatosi:', err);
+    return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
+  }
+  const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+  if (!via) {
+    const left = failTry(id, c);
+    recordFail(ip);
+    const { rows: [u] } = await pool.query('SELECT login FROM web_users WHERE id = $1', [c.userId]).catch(() => ({ rows: [] }));
+    await audit.log({ id: null, login: u?.login || '-' }, 'login.fail', '', { ip, ua, step: 'code' });
+    if (left <= 0) return res.status(410).json({ error: "Kod 5 marta noto'g'ri yozildi — login va parolni qaytadan yozing", expired: true });
+    return res.status(401).json({ error: "Kod noto'g'ri", attempts_left: left });
+  }
+  challenges.delete(id);
+  let user;
+  try {
+    user = await loadUser(c.userId, c.tv); // kod kutilayotganda login o'chirilgan / parol almashgan bo'lsa — kirmaydi
+  } catch (err) {
+    console.error('2FA xatosi:', err);
+    return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
+  }
+  if (!user) return res.status(401).json({ error: 'Login o\'chirilgan yoki paroli almashgan', expired: true });
+  fails.delete(ip);
+  fails.delete(acctKey(user.login));
+  await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
+  await audit.log(user, 'login', '', { ip, ua, via });
+  if (via === 'backup') {
+    const left = await backupLeft(user.id).catch(() => null);
+    alertAdmins(`🔑 Web panel: ${user.full_name} (${user.login}) zaxira kod bilan kirdi. Qolgan zaxira kodlar: ${left ?? '?'}. IP: ${ip}`)
+      .catch((err) => console.error('ogohlantirish xatosi:', err.message));
+  }
+  setSession(req, res, user.id, c.tv);
+  res.json({ ok: true, user: await sessionInfo(user) });
+}
+
 /** Ko'p xato kirish -> faol adminlarga Telegram (bot orqali; bot tokeni web'da yo'q). Xato bo'lsa faqat log. */
 async function alertAdmins(text) {
   const { callBot } = require('./routes/manage'); // kech import: yuklanish tartibi toza qolsin
@@ -171,6 +320,7 @@ async function login(req, res) {
         }
         user = sessionUser(row, row.token_version);
         tv = row.token_version;
+        if (needs2fa(user)) return await startTwoFactor(req, res, user, tv, row, ip);
       }
     }
   } catch (err) {
@@ -223,6 +373,7 @@ async function logout(req, res) {
 }
 
 module.exports = {
-  requireAuth, guard, login, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
+  requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
+  needs2fa, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

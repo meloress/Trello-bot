@@ -5,7 +5,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { setSession, publicUser, USER_SQL, COOKIE_NAME } = require('../auth');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { parseRange } = require('./analytics');
 
@@ -40,6 +40,8 @@ router.get('/me', wrap('me', async (req, res) => {
   const [history, departments] = await Promise.all([ownHistory(req.user.id), departmentNames()]);
   const me = { ...publicUser(req.user), catalog: { pages: PAGES, actions: ACTIONS }, history, departments }; // profilda nomlari bilan
   if (!req.user.id) return res.json({ ...me, backup: true, last_login_at: null, employee: null });
+  me.two_factor = needs2fa(req.user);
+  me.backup_codes_left = me.two_factor ? await backupLeft(req.user.id) : null; // null — jadval hali yo'q
   const { rows: [r] } = await pool.query(
     `SELECT w.last_login_at, e.id AS emp_id, e.full_name AS emp_name, e.role AS emp_role
      FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id WHERE w.id = $1`, [req.user.id]
@@ -68,6 +70,17 @@ router.post('/me/password', wrap('me/password', async (req, res) => {
   await audit.log(req.user, 'password.change', '');
   setSession(req, res, req.user.id, u.token_version); // shu qurilmada qoladi, boshqalaridan chiqadi
   res.json({ ok: true });
+}));
+
+/** Zaxira kodlar (2FA, audit M-1): hozirgi parol bilan; eskilari o'chadi, yangilari faqat shu javobda ko'rinadi. */
+router.post('/me/backup-codes', wrap('me/backup-codes', async (req, res) => {
+  if (!req.user.id || !needs2fa(req.user)) return res.status(400).json({ error: 'Zaxira kodlar faqat ikki bosqichli kirishi bor loginga kerak' });
+  const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
+  if (!(await verifyPassword(req.body?.password, row?.password_hash))) return res.status(400).json({ error: "Hozirgi parol noto'g'ri", field: 'password' });
+  if ((await backupLeft(req.user.id)) === null) return res.status(503).json({ error: "Zaxira kodlar hali yoqilmagan (baza yangilanishi kutilmoqda)" });
+  const codes = await replaceBackupCodes(req.user.id);
+  await audit.log(req.user, 'backup_codes.create', '');
+  res.json({ codes });
 }));
 
 router.post('/me/logout-all', wrap('me/logout-all', async (req, res) => {

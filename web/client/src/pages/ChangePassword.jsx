@@ -37,7 +37,7 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
   // Yozayotganda: yangi parol yetarlimi, ikkinchisi mos keldimi — tugmani bosmasdan ko'rinadi
   const nextErr = err('new_password') || (st.next === 'same' ? 'Eski paroldan farq qilsin' : null);
   const nextHint = st.next === 'short' ? `Yana ${st.missing} ta belgi kerak (kamida 8 ta)`
-    : st.next === 'ok' ? <Ok>Yetarli</Ok> : "Kamida 8 ta belgi. Boshqa joyda ishlatmagan parolingiz bo'lsin.";
+    : st.next === 'ok' ? <Ok>Yetarli</Ok> : "Kamida 10 ta belgi, oson topiladigan emas (12345…, melores…, ismingiz). Boshqa joyda ishlatmagan parolingiz bo'lsin.";
   const againErr = st.again === 'mismatch' ? 'Mos kelmayapti — qaytadan yozing' : null;
   const againHint = st.again === 'match' ? <Ok>Mos keldi</Ok> : null;
 

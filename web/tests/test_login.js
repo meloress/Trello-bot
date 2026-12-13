@@ -62,3 +62,32 @@ assert.ok(passwordProblem('aziz.karimov!', { login: 'aziz.karimov' }));         
 assert.strictEqual(passwordProblem('Kitob-Daraxt-47'), null);
 assert.strictEqual(passwordProblem('k7mq3xv9pa'), null);                                           // makePassword shakli
 console.log('test_login xavfsizlik: OK');
+
+// 2FA (2026-12-13, audit M-1): kod bir martalik, 5 daqiqa, 5 urinish; faqat to'liq huquqli shaxsiy login
+const { needs2fa, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES, makeBackupCodes, normBackup } = require('../src/auth');
+assert.strictEqual(needs2fa({ id: 5, rights: { full: true } }), true);
+assert.strictEqual(needs2fa({ id: 5, rights: { full: false } }), false);
+assert.strictEqual(needs2fa({ id: 0, rights: { full: true } }), false); // zaxira admin — M-4 bilan olib tashlanadi
+const n0 = 9_000_000;
+const ch = newChallenge(7, 3, n0);
+assert.ok(/^\d{6}$/.test(ch.code) && /^[0-9a-f]{32}$/.test(ch.id));
+const live = liveChallenge(ch.id, n0 + 1000);
+assert.ok(live && live.userId === 7 && live.tv === 3);
+assert.strictEqual(codeMatches(ch.id, live, ch.code), true);
+assert.strictEqual(codeMatches(ch.id, live, ch.code === '000000' ? '000001' : '000000'), false);
+assert.strictEqual(codeMatches('boshqa-id', live, ch.code), false);              // kod faqat o'z so'roviga
+assert.strictEqual(liveChallenge(ch.id, n0 + 5 * 60e3), null);                   // 5 daqiqadan keyin yo'q
+const ch2 = newChallenge(7, 3, n0);
+assert.strictEqual(liveChallenge(ch.id, n0), null);                              // yangi kod eskisini bekor qiladi
+const l2 = liveChallenge(ch2.id, n0);
+for (let i = 1; i < CODE_TRIES; i++) assert.strictEqual(failTry(ch2.id, l2), CODE_TRIES - i);
+assert.strictEqual(failTry(ch2.id, l2), 0);
+assert.strictEqual(liveChallenge(ch2.id, n0), null);                             // 5 xato — kod o'chdi
+const ch3 = newChallenge(8, 1, n0); liveChallenge(ch3.id, n0).tries = CODE_TRIES;
+assert.strictEqual(liveChallenge(ch3.id, n0), null);                             // urinish tugagan kod o'chirilmagan bo'lsa ham o'tmaydi
+const codes = makeBackupCodes();
+assert.strictEqual(codes.length, 10);
+assert.strictEqual(new Set(codes).size, 10);
+assert.ok(codes.every((c) => /^[a-hj-km-np-z2-9]{5}-[a-hj-km-np-z2-9]{5}$/.test(c)));  // o/0, l/1, i yo'q
+assert.strictEqual(normBackup(' ABCDE-fghjk '), 'abcdefghjk');
+console.log('test_login 2FA: OK');

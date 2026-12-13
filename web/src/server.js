@@ -2,7 +2,7 @@ require('dotenv').config({ path: '../.env' });
 
 const path = require('path');
 const express = require('express');
-const { login, logout, requireAuth, guard, sessionInfo } = require('./auth');
+const { login, verifyLogin, logout, requireAuth, guard, sessionInfo } = require('./auth');
 const employeesRouter = require('./routes/employees');
 const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
@@ -49,6 +49,7 @@ const smallJson = express.json();
 app.use((req, res, next) => ([BIG_JSON_PATH, CSV_JSON_PATH].includes(req.path) ? next() : smallJson(req, res, next)));
 
 app.post('/api/login', login);
+app.post('/api/login/verify', verifyLogin); // 2FA: parol to'g'ri bo'lgach Telegram/zaxira kodi
 app.post('/api/logout', logout);
 app.get('/api/session', requireAuth, async (req, res) => res.json({ ok: true, user: await sessionInfo(req.user) }));
 // Bundan keyingi har /api yo'li: kirgan bo'lishi va ruxsati bo'lishi shart (access.js xaritasi; yo'q yo'l — rad)

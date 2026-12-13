@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle, Check, ClipboardCheck, Clock, Eye, EyeOff, KeyRound, ListTodo, Lock, LockOpen, User, Workflow,
+  AlertTriangle, Check, ClipboardCheck, Clock, Eye, EyeOff, KeyRound, ListTodo, Lock, LockOpen, ShieldCheck, User, Workflow,
 } from 'lucide-react';
 import { api, fmtWait } from '../lib';
 import { cx } from '../components/ui';
@@ -52,6 +52,62 @@ function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
 
 const inputCls = 'lg-input peer block w-full bg-transparent pb-2 pt-[22px] text-[16px] text-ink outline-none disabled:opacity-60';
 
+/** 2-qadam (2026-12-13): parol to'g'ri — Telegram'ga kelgan 6 xonali kod yoki zaxira kod. */
+function TwoFactor({ step, onDone, onBack }) {
+  const [code, setCode] = useState('');
+  const [backup, setBackup] = useState(!step.sent);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify({ challenge: step.challenge, code: code.trim() }) });
+      onDone(res.user);
+    } catch (err) {
+      if (err.data?.expired || err.status === 429) return onBack(err.message);
+      setError(err.message + (err.data?.attempts_left ? `. Yana ${err.data.attempts_left} ta urinish qoldi` : ''));
+      setCode('');
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="mt-6 space-y-3.5" noValidate>
+      <p className="flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13.5px] leading-relaxed text-soft" role="status">
+        <ShieldCheck size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
+        {backup
+          ? (step.sent ? 'Zaxira kodlardan birini yozing (masalan abcde-fghjk). Har biri bir marta ishlaydi.'
+            : "Kod Telegram'ga yuborilmadi. Zaxira kodlardan birini yozing (masalan abcde-fghjk).")
+          : "Telegram'ga @melorestrellobot 6 xonali kod yubordi. 5 daqiqa ichida shu yerga yozing."}
+      </p>
+      <Field id="code" label={backup ? 'Zaxira kod' : 'Telegram kodi'} icon={KeyRound} invalid={Boolean(error)} filled={Boolean(code)}>
+        <input id="code" placeholder=" " autoFocus autoComplete="one-time-code" inputMode={backup ? 'text' : 'numeric'}
+          autoCapitalize="none" spellCheck={false} maxLength={backup ? 20 : 6} value={code}
+          onChange={(e) => { setCode(backup ? e.target.value : e.target.value.replace(/\D/g, '')); setError(null); }}
+          aria-invalid={Boolean(error)} aria-describedby="code-msg" className={cx(inputCls, !backup && 'tracking-[0.4em] tabular-nums')} />
+      </Field>
+      <div id="code-msg" className="min-h-[20px] text-[13px]" aria-live="polite">
+        {error && <p className="lg-pop-in text-bad" role="alert">{error}</p>}
+      </div>
+      <button disabled={busy || (backup ? code.trim().length < 10 : code.length !== 6)}
+        className={cx('lg-submit relative w-full overflow-hidden rounded-xl py-3.5 text-[15.5px] font-semibold text-white', busy && 'lg-submit-busy')}>
+        <span className="relative">{busy ? 'Tekshirilmoqda…' : 'Tasdiqlash'}</span>
+      </button>
+      <div className="flex flex-wrap justify-between gap-2 text-[13px]">
+        <button type="button" onClick={() => onBack(null)} className="text-soft underline decoration-line underline-offset-4 hover:text-ink">Orqaga</button>
+        {step.sent && step.backup_left !== null && (
+          <button type="button" onClick={() => { setBackup(!backup); setCode(''); setError(null); }}
+            className="text-soft underline decoration-line underline-offset-4 hover:text-ink">
+            {backup ? 'Telegram kodi bilan' : "Telegram'ga kira olmayapman"}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 export default function Login({ onDone, expired }) {
   const input = useRef(null);
   const card = useRef(null);
@@ -67,6 +123,7 @@ export default function Login({ onDone, expired }) {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
+  const [step, setStep] = useState(null); // 2FA: { challenge, sent, backup_left }
 
   const locked = Math.max(0, Math.ceil((lockedUntil - now) / 1000));
   useEffect(() => {
@@ -95,20 +152,27 @@ export default function Login({ onDone, expired }) {
     try {
       const res = await api('/api/login', { method: 'POST', body: JSON.stringify({ login: login.trim(), password }) });
       try { localStorage.setItem('lastLogin', login.trim().toLowerCase()); } catch (e2) { /* bo'sh */ }
-      if (reduced()) return onDone(res.user);
-      setOk(true);
-      setTimeout(() => onDone(res.user), 750);
+      if (res.two_factor) { setStep(res); setPassword(''); setBusy(false); return; }
+      finish(res.user);
     } catch (err) {
-      if (err.status === 429) {
-        setLockedUntil(Date.now() + (err.data?.retry_after || 60) * 1000);
-        setNow(Date.now());
-      }
-      setError({ message: err.message, left: err.data?.attempts_left });
-      setShake((n) => n + 1);
-      setPassword('');
-      input.current?.focus();
-      setBusy(false);
+      fail(err);
     }
+  };
+  const finish = (user) => {
+    if (reduced()) return onDone(user);
+    setOk(true);
+    setTimeout(() => onDone(user), 750);
+  };
+  const fail = (err) => {
+    if (err.status === 429) {
+      setLockedUntil(Date.now() + (err.data?.retry_after || 60) * 1000);
+      setNow(Date.now());
+    }
+    setError({ message: err.message, left: err.data?.attempts_left });
+    setShake((n) => n + 1);
+    setPassword('');
+    input.current?.focus();
+    setBusy(false);
   };
   const invalid = Boolean(error) && !locked;
   const state = ok ? 'ok' : busy ? 'busy' : invalid || locked ? 'bad' : 'idle';
@@ -180,6 +244,10 @@ export default function Login({ onDone, expired }) {
               </p>
             )}
 
+            {step ? (
+              <TwoFactor step={step} onDone={(user) => { setStep(null); finish(user); }}
+                onBack={(message) => { setStep(null); if (message) setError({ message }); }} />
+            ) : (
             <form onSubmit={submit} className="mt-6 space-y-3.5" noValidate>
               <Field id="login" label="Login" icon={User} filled={Boolean(login)}>
                 <input
@@ -274,6 +342,7 @@ export default function Login({ onDone, expired }) {
                 <span className="relative">{ok ? 'Kirdingiz' : busy ? 'Tekshirilmoqda…' : locked ? 'Biroz kuting' : 'Kirish'}</span>
               </button>
             </form>
+            )}
 
             <div className="mt-4 text-center">
               <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
