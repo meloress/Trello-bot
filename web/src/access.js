@@ -37,6 +37,7 @@ const ALL_PAGES = PAGES.map((p) => p.id);
 const TEMPLATES = {
   viewer: { label: 'Kuzatuvchi', hint: "Hamma sahifani ko'radi, hech narsani o'zgartirmaydi", pages: ALL_PAGES, actions: [] },
   accountant: { label: 'Buxgalter', hint: 'Xodimlar bali, vazifa va checklist jarimalari', pages: ['employees', 'tasks', 'checklist'], actions: [] },
+  self: { label: 'Ishchi (faqat o\'zi)', hint: "Faqat «Mening sahifam»: o'z bali, ishlari, jarimalari. Loginni xodimga bog'lang", pages: [], actions: [] },
   head: { label: "Bo'lim boshlig'i", hint: "Hamma sahifa, xodim qo'shadi va o'zgartiradi, jarimani bekor qiladi",
     pages: ALL_PAGES, actions: ['employee.add', 'employee.edit', 'penalty.cancel'] },
 };
@@ -63,6 +64,8 @@ const ROUTES = [
   ['GET', /^\/api\/a\/packing(\/\d+|\/report)?$/, ['packing']],
   ['GET', /^\/api\/a\/claims(\/order\/[^/]+)?$/, ['claims']],
   ['GET', /^\/api\/a\/employees(\/\d+)?$/, ['employees']],
+  // Mening sahifam: kirgan har kim, lekin server faqat loginga bog'langan xodimni beradi (analytics.js /me)
+  ['GET', /^\/api\/a\/me(\/vazifa\/\d+|\/checklist)?$/, 'any'],
   ['GET', /^\/api\/a\/vazifa$/, ['tasks']],
   ['GET', /^\/api\/a\/vazifa\/\d+$/, ['tasks', 'employees']], // Xodim sahifasidagi vazifa oynasi
   ['GET', /^\/api\/a\/checklist$/, ['checklist']],

@@ -398,6 +398,46 @@ router.get(
   handler('employee', async (req, range) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return { error: "Noto'g'ri id" };
+    return employeeDetail(id, range);
+  })
+);
+
+/**
+ * Mening sahifam (2026-12-13, user: "har bir ishchi faqat o'zini profilini ko'radi"): xuddi Xodim sahifasi, lekin id
+ * so'rovdan emas — faqat loginga bog'langan xodim (req.user.employee_id). Ruxsat 'any' (access.js): boshqa xodimni
+ * ko'rishning yo'li yo'q. Vazifa tarixi — faqat o'zi ijrochi bo'lgan vazifa; checklist javoblari — faqat o'ziniki.
+ */
+router.get('/me', handler('me', async (req, range) => (req.user.employee_id
+  ? employeeDetail(req.user.employee_id, range)
+  : { error: "Loginingiz xodimga bog'lanmagan — adminga ayting" })));
+
+router.get('/me/vazifa/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || !req.user.employee_id) return res.status(404).json({ error: 'Topilmadi' });
+  try {
+    const own = await safe('SELECT 1 FROM vazifa_assignees WHERE task_id = $1 AND employee_id = $2', [id, req.user.employee_id]);
+    if (!own?.length) return res.status(404).json({ error: 'Topilmadi' });
+    res.json({ events: await vazifaEvents(id) });
+  } catch (err) {
+    console.error('analytics/me/vazifa xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
+
+router.get('/me/checklist', async (req, res) => {
+  if (!req.user.employee_id) return res.status(404).json({ error: 'Topilmadi' });
+  try {
+    const { from, to } = parseRange(req.query);
+    res.json({ answers: await checklistAnswers(req.user.employee_id, from, to) });
+  } catch (err) {
+    console.error('analytics/me/checklist xatosi:', err);
+    res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
+  }
+});
+
+/** Bitta xodimning hamma ma'lumoti (Xodim sahifasi va Mening sahifam). */
+async function employeeDetail(id, range) {
+  {
     const { rows } = await employeeRowsFull(range);
     const employee = rows.find((r) => r.id === id) || null;
     if (!employee) return { error: 'Xodim topilmadi' }; // mebel / bo'shagan xodimning ballari ko'rinmasin
@@ -429,6 +469,16 @@ router.get(
             FROM checklist_answers a
             WHERE a.employee_id = $3 AND a.day BETWEEN $1::date AND $2::date`, [...range, id]),
     ]);
+    const [profile, packing] = await Promise.all([
+      // brigadasi, brigadiri (o'zi brigadir bo'lsa — yo'q), keyingi oylik kuni
+      safe(`SELECT to_char(e.next_payment_date, 'YYYY-MM-DD') AS next_payment_date, b.name AS brigade, bb.full_name AS brigadier
+            FROM employees e LEFT JOIN brigades b ON b.id = e.brigade_id LEFT JOIN employees bb ON bb.id = b.brigadier_id AND bb.id <> e.id
+            WHERE e.id = $1`, [id]),
+      // upakovka puli: davrda yopilgan zakazlardagi ulushi (baho puli bunga kirmaydi — u oylik hisobotda)
+      safe(`SELECT r.order_id, o.order_number, o.kind, r.pieces, r.amount, r.time_zone, r.completed_at
+            FROM packing_records r JOIN packing_orders o ON o.id = r.order_id
+            WHERE r.employee_id = $3 AND r.completed_at >= ${SINCE} AND r.completed_at < ${UNTIL} ORDER BY r.completed_at DESC`, [...range, id]),
+    ]);
     // Vazifa bot: shu xodim ijrochi (rad etmagan) bo'lgan vazifalar — botning o'z ta'riflari bilan
     let vazifa = null;
     if (vTasks) {
@@ -450,9 +500,9 @@ router.get(
        WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
       [id]
     );
-    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank };
-  })
-);
+    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank, profile: profile?.[0] || null, packing };
+  }
+}
 
 /**
  * Bo'limlar: Trello bosqichlari (davr + oldingi davr), xodimlar (employeeRowsFull), hozir ochiq ishlar
@@ -564,18 +614,19 @@ async function vazifaData(range) {
 }
 
 // Bitta vazifa tarixi (vazifa_events — bot "har ptichkani kim, qachon qo'ygani" ni yozadi).
+const vazifaEvents = async (id) => (await safe(
+  `SELECT ev.id, ev.kind, ev.status, ev.data, ev.at, a.full_name AS actor, t.full_name AS target
+   FROM vazifa_events ev LEFT JOIN employees a ON a.id = ev.actor_id
+   LEFT JOIN employees t ON t.id = CASE WHEN ev.data->>'employee_id' ~ '^[0-9]+$' THEN (ev.data->>'employee_id')::int END
+   WHERE ev.task_id = $1 ORDER BY ev.at, ev.id`,
+  [id]
+)) || [];
+
 router.get('/vazifa/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
   try {
-    const events = await safe(
-      `SELECT ev.id, ev.kind, ev.status, ev.data, ev.at, a.full_name AS actor, t.full_name AS target
-       FROM vazifa_events ev LEFT JOIN employees a ON a.id = ev.actor_id
-       LEFT JOIN employees t ON t.id = CASE WHEN ev.data->>'employee_id' ~ '^[0-9]+$' THEN (ev.data->>'employee_id')::int END
-       WHERE ev.task_id = $1 ORDER BY ev.at, ev.id`,
-      [id]
-    );
-    res.json({ events: events || [] });
+    res.json({ events: await vazifaEvents(id) });
   } catch (err) {
     console.error('analytics/vazifa/:id xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
@@ -615,17 +666,18 @@ router.get(
 );
 
 // Bitta xodimning davrdagi javoblari (matni bilan) — employees.id bo'yicha.
+const checklistAnswers = async (id, from, to) => (await safe(
+  `SELECT to_char(day, 'YYYY-MM-DD') AS day, question_id, question_text, answer_text, answered_at
+   FROM checklist_answers WHERE employee_id = $1 AND day BETWEEN $2::date AND $3::date ORDER BY day DESC, answered_at`,
+  [id, from, to]
+)) || [];
+
 router.get('/checklist/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Noto'g'ri id" });
   try {
     const { from, to } = parseRange(req.query);
-    const answers = await safe(
-      `SELECT to_char(day, 'YYYY-MM-DD') AS day, question_id, question_text, answer_text, answered_at
-       FROM checklist_answers WHERE employee_id = $1 AND day BETWEEN $2::date AND $3::date ORDER BY day DESC, answered_at`,
-      [id, from, to]
-    );
-    res.json({ answers: answers || [] });
+    res.json({ answers: await checklistAnswers(id, from, to) });
   } catch (err) {
     console.error('analytics/checklist/:id xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });

@@ -32,7 +32,7 @@ const {
       assert(!needs.length || needs.some((p) => t.pages.includes(p)), `${k}: ${a}`);
     }
   }
-  assert.deepStrictEqual(Object.keys(TEMPLATES), ['viewer', 'accountant', 'head']);
+  assert.deepStrictEqual(Object.keys(TEMPLATES), ['viewer', 'accountant', 'self', 'head']);
   for (const x of [...PAGES, ...ACTIONS]) assert(x.hint, x.id);
   for (const a of ACTIONS) assert(a.needs.every((p) => PAGES.some((x) => x.id === p)), a.id);
 
@@ -44,6 +44,14 @@ const {
   assert.deepStrictEqual(rightFor('GET', '/api/a/packing/5'), ['packing']);
   assert.deepStrictEqual(rightFor('GET', '/api/a/claims/order/2600'), ['claims']);
   assert.strictEqual(rightFor('GET', '/api/a/badges'), 'any');
+  // Mening sahifam: id yo'q — server faqat loginning o'z xodimini beradi; boshqa /me/* yo'li ochilmaydi
+  assert.strictEqual(rightFor('GET', '/api/a/me'), 'any');
+  assert.strictEqual(rightFor('GET', '/api/a/me/vazifa/7'), 'any');
+  assert.strictEqual(rightFor('GET', '/api/a/me/checklist'), 'any');
+  assert.strictEqual(rightFor('GET', '/api/a/me/12'), null);
+  assert.strictEqual(rightFor('GET', '/api/a/me/vazifa'), null);
+  assert.strictEqual(rightFor('POST', '/api/a/me'), null);
+  assert.deepStrictEqual([TEMPLATES.self.pages, TEMPLATES.self.actions], [[], []]);
   assert.deepStrictEqual(rightFor('POST', '/api/employees'), ['employee.add']);
   assert.deepStrictEqual(rightFor('GET', '/api/employees/departments'), ['employee.add', 'employee.edit']);
   assert.deepStrictEqual(rightFor('GET', '/api/employees/trello-members'), ['employee.add', 'employee.edit']);

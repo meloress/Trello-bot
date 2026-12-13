@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, BellOff, Link2Off, MessageSquareText, Pencil, Phone, Plus, Trophy, UserCheck, UserX } from 'lucide-react';
+import {
+  AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
+  UserCheck, UserRound, UserX, Users, Wallet,
+} from 'lucide-react';
 import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
-import { Button, Card, ErrorBox, Loading, Metric, Status, cx } from '../components/ui';
+import { Button, Card, ErrorBox, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
 import { Avatar, EmployeeForm } from './Employees';
@@ -143,20 +146,133 @@ function Inactive({ id, onDone }) {
 
 export default function EmployeeDetail({ period, param }) {
   const { data, error, loading, reload } = useApi(`/api/a/employees/${param}?${qs(period)}`);
+  const back = (
+    <button onClick={() => go('employees')} className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-soft hover:text-ink">
+      <ArrowLeft size={15} aria-hidden /> Xodimlar
+    </button>
+  );
+  if (error) return <div className="space-y-4">{back}<ErrorBox error={error} onRetry={reload} /></div>;
+  if (!data) return <Loading />;
+  if (!data.employee) return can('employee.edit') ? <Inactive id={param} onDone={reload} /> : <ErrorBox error="Bu xodim ishdan bo'shatilgan yoki topilmadi" />;
+  return <div className="space-y-5">{back}<EmployeeView data={data} period={period} loading={loading} reload={reload} /></div>;
+}
+
+const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
+const initials = (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+/** Profil boshi: rangli muqova, katta avatar, ism, jami ball (sanaydi), reytingdagi o'rni va shaxsiy ma'lumotlar. */
+function ProfileHero({ data, self, actions }) {
+  const e = data.employee;
+  const p = data.profile || {};
+  const ball = useCountUp(fmtBall(e.total));
+  const facts = [
+    [Building2, "Bo'lim", e.department],
+    [Briefcase, 'Lavozim', roleName(e, true)],
+    [Users, 'Brigada', p.brigade],
+    [UserRound, 'Brigadiri', p.brigadier],
+    [Phone, 'Telefon', e.phone_number && <a href={`tel:${e.phone_number}`} className="hover:text-brand">{e.phone_number}</a>],
+    [CalendarDays, 'Tizimda', e.joined_at && `${fmtDt(e.joined_at, { time: false })} dan beri`],
+    [Wallet, 'Keyingi oylik kuni', p.next_payment_date && fmtDt(p.next_payment_date, { time: false })],
+  ].filter(([, , v]) => v);
+  const rank = data.rank;
+  const diff = e.prev_total === null || e.prev_total === undefined ? null : Math.round((e.total - e.prev_total) * 100) / 100;
+  return (
+    <section className="pf-hero rounded-card border border-line bg-panel shadow-card">
+      <div className="pf-cover">
+        <div className="relative flex items-start justify-between gap-3 px-5 pt-4 sm:px-6">
+          <span className="pf-tag">{self ? 'Mening sahifam' : 'Xodim kartasi'}</span>
+          {actions}
+        </div>
+      </div>
+      <div className="px-5 pb-5 sm:px-6">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+          <span className="pf-av font-display" aria-hidden>{initials(e.full_name)}</span>
+          <div className="min-w-[12rem] flex-1 pt-3">
+            <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
+            <p className="mt-1 text-[14px] text-soft">{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}</p>
+          </div>
+          <div className="flex w-full gap-3 sm:w-auto">
+            <div className="pf-tile min-w-0 flex-1 sm:flex-none">
+              <span className="text-[12px] font-medium text-faint">Jami ball · davrda</span>
+              <span className={cx('num font-display text-[28px] font-bold leading-none', e.total ? ballTone(e.total) : 'ui-grad')}>{ball}</span>
+              <span className="text-[12px] text-soft">
+                {e.penalties} jarima{diff !== null && diff !== 0 ? <> · oldingidan <span className={ballTone(diff)}>{fmtBall(diff)}</span></> : ''}
+              </span>
+            </div>
+            {rank && (
+              <div className="pf-tile min-w-0 flex-1 sm:flex-none">
+                <span className="text-[12px] font-medium text-faint">Reytingda</span>
+                <span className="flex items-center gap-2.5">
+                  <span className={cx('pf-medal num font-display', rank.place <= 3 ? MEDAL[rank.place] : 'is-plain')}>{rank.place}</span>
+                  <span className="text-[13px] leading-tight text-soft"><b className="font-semibold text-ink">{rank.place}-o'rin</b><br />{rank.of} kishi ichida</span>
+                </span>
+                <span className="text-[12px] text-soft">ishchi va brigadirlar, ball bo'yicha</span>
+              </div>
+            )}
+          </div>
+        </div>
+        <dl className="pf-facts mt-5 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-line pt-4 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+          {facts.map(([Icon, label, value]) => (
+            <div key={label} className="flex min-w-0 items-center gap-3">
+              <span className="pf-ico" aria-hidden><Icon size={16} /></span>
+              <div className="min-w-0">
+                <dt className="text-[12px] text-faint">{label}</dt>
+                <dd className="truncate text-[14px] font-medium text-ink">{value}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <span className={cx('pf-chip', e.has_telegram ? 'is-good' : 'is-warn')}>
+            {e.has_telegram ? <Send size={13} aria-hidden /> : <BellOff size={13} aria-hidden />}
+            {e.has_telegram ? 'Telegram bot ulangan' : 'Telegram ulanmagan — bot xabarlari yetib bormaydi'}
+          </span>
+          <span className={cx('pf-chip', e.has_trello ? 'is-good' : 'is-warn')}>
+            {e.has_trello ? <Link2 size={13} aria-hidden /> : <Link2Off size={13} aria-hidden />}
+            {e.has_trello ? "Trello bog'langan" : "Trello bog'lanmagan — Trello'dagi ishi hisoblanmaydi"}
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const som = (v) => `${fmtNum(Math.round(v || 0))} so'm`;
+const ZONE = { bonus: ['good', 'Tez — bonus bilan'], standard: [null, "O'z vaqtida"], penalty: ['bad', 'Kech — kamaytirilgan'] };
+
+/** Upakovka puli: davrda yopilgan zakazlardagi ulushi (baho puli oylik hisobotda). */
+function PackingMoney({ rows, file }) {
+  const sum = rows.reduce((t, r) => t + (r.amount || 0), 0);
+  return (
+    <Card title="Upakovka puli" pad={false}
+      hint={`Davrda qadoqlagan ${rows.length} ta zakazdagi ulushi · jami ${som(sum)}. Brigadir bahosi uchun pul oylik hisobotda`}>
+      <DataTable
+        search={false}
+        rows={rows.map((r) => ({ ...r, id: r.order_id }))}
+        exportName={file}
+        columns={[
+          { key: 'order_number', label: 'Zakaz', render: (r) => `${r.order_number} · ${r.kind === 'fasad' ? 'fasad' : 'korpus'}`, csv: (r) => `${r.order_number} ${r.kind}` },
+          { key: 'pieces', label: 'Detal', align: 'right' },
+          { key: 'time_zone', label: 'Vaqt', render: (r) => <Status tone={ZONE[r.time_zone]?.[0]}>{ZONE[r.time_zone]?.[1] || r.time_zone}</Status>, csv: (r) => ZONE[r.time_zone]?.[1] || r.time_zone },
+          { key: 'completed_at', label: 'Tugadi', render: (r) => fmtDt(r.completed_at), sort: (r) => r.completed_at },
+          { key: 'amount', label: 'Summa', align: 'right', render: (r) => <span className="font-medium">{som(r.amount)}</span>, csv: (r) => r.amount },
+        ]}
+      />
+    </Card>
+  );
+}
+
+/**
+ * Xodimning hamma ma'lumoti bitta sahifada. self — «Mening sahifam»: faqat o'qish (tahrirlash, ball qo'shish, login bloki yo'q),
+ * vazifa tarixi va checklist javoblari /api/a/me/* dan (server faqat loginning o'z xodimini beradi).
+ */
+export function EmployeeView({ data, period, loading, reload, self = false }) {
   const [answers, setAnswers] = useState(null);
   const [task, setTask] = useState(null);
   const [editing, setEditing] = useState(false);
   const [ball, setBall] = useState(null); // { log? } — qo'lda ball oynasi (faqat admin/rahbar)
-  const back = (
-    <a href="#/employees" className="mb-4 inline-flex items-center gap-1.5 text-[13.5px] text-soft hover:text-ink">
-      <ArrowLeft size={15} aria-hidden /> Xodimlar
-    </a>
-  );
-  if (error) return <>{back}<ErrorBox error={error} onRetry={reload} /></>;
-  if (!data) return <Loading />;
   const e = data.employee;
-  if (!e) return can('employee.edit') ? <Inactive id={param} onDone={reload} /> : <ErrorBox error="Bu xodim ishdan bo'shatilgan yoki topilmadi" />;
-
+  const manage = !self;
   const daily = new Map();
   for (const l of data.logs) {
     const day = new Date(new Date(l.created_at).getTime() + 5 * 3600e3).toISOString().slice(0, 10);
@@ -173,46 +289,14 @@ export default function EmployeeDetail({ period, param }) {
 
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
-      <button onClick={() => go('employees')} className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-soft hover:text-ink">
-        <ArrowLeft size={15} aria-hidden /> Xodimlar
-      </button>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Avatar name={e.full_name} size={56} />
-          <div className="min-w-0">
-            <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-soft">
-              <span>{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}</span>
-              {e.phone_number && <a href={`tel:${e.phone_number}`} className="inline-flex items-center gap-1 hover:text-ink"><Phone size={13} aria-hidden />{e.phone_number}</a>}
-              {!e.has_trello && <Status tone="warn"><Link2Off size={13} aria-hidden /> Trello bog'lanmagan</Status>}
-              {!e.has_telegram && <Status tone="warn"><BellOff size={13} aria-hidden /> Telegram ulanmagan</Status>}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-        {data.rank && (
-          <div className="flex items-center gap-3 rounded-card border border-line bg-panel px-4 py-2.5">
-            <Trophy size={18} className={data.rank.place <= 3 ? 'text-good' : data.rank.place > data.rank.of - 3 ? 'text-bad' : 'text-soft'} aria-hidden />
-            <span>
-              <span className="num font-display text-[20px] font-semibold text-ink">{data.rank.place}</span>
-              <span className="text-[13px] text-soft"> / {data.rank.of}</span>
-              <span className="block text-[12px] text-faint">ishchi va brigadirlar ichida ball bo'yicha</span>
-            </span>
-          </div>
-        )}
-        {can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>}
-        </div>
-      </header>
+      <ProfileHero data={data} self={self}
+        actions={manage && can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>} />
       {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}
 
       <Attention data={data} />
-      {can('users.manage') && <PanelAccess employee={e} />}
+      {manage && can('users.manage') && <PanelAccess employee={e} />}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Metric label="Jami ball" value={fmtBall(e.total)}
-          sub={`${e.penalties} ta jarima · ${data.logs.filter((l) => l.score > 0).length} ta bonus`}
-          tone={e.total < 0 ? 'bad' : e.total > 0 ? 'good' : null}
-          delta={{ cur: e.total, prev: e.prev_total ?? 0, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
           sub={os ? `${os.done} bosqich tugatdi · ${os.late} tasi kech${os.avg_late_days ? ` (o'rtacha +${fmtNum(os.avg_late_days)} kun)` : ''}` : "bot tahlili hali yig'ilmagan"}
           tone={os && os.on_time_pct !== null && os.on_time_pct < 60 ? 'bad' : null} />
@@ -286,6 +370,8 @@ export default function EmployeeDetail({ period, param }) {
         </div>
       )}
 
+      {data.packing?.length > 0 && <PackingMoney rows={data.packing} file={`upakovka_${name}_${period.from}_${period.to}`} />}
+
       {data.open.length > 0 && (
         <Card title="Trello'da hozir ochiq ishlari" hint="Kartaga a'zo qilingan, hali yopilmagan — ball shu muddatdan hisoblanadi" pad={false}>
           <DataTable
@@ -305,7 +391,7 @@ export default function EmployeeDetail({ period, param }) {
 
       {ball && <BallDialog employee={e} log={ball.log} onClose={() => setBall(null)} onSaved={reload} />}
       <Card title="Ball tarixi" hint="Har bir jarima va bonus — sababi bilan" pad={false}
-        actions={can('full') && <Button onClick={() => setBall({})}><Plus size={14} aria-hidden /> Ball qo'shish</Button>}>
+        actions={manage && can('full') && <Button onClick={() => setBall({})}><Plus size={14} aria-hidden /> Ball qo'shish</Button>}>
         <DataTable
           rows={data.logs}
           exportName={`ball_${name}_${period.from}_${period.to}`}
@@ -315,7 +401,7 @@ export default function EmployeeDetail({ period, param }) {
             { key: 'source', label: 'Manba', render: (r) => SOURCES.find((s) => s.key === r.source)?.label, csv: (r) => SOURCES.find((s) => s.key === r.source)?.label },
             { key: 'reason', label: 'Sabab', wrap: true },
             { key: 'score', label: 'Ball', align: 'right', render: (r) => <span className={cx('font-medium', ballTone(r.score))}>{fmtBall(r.score)}</span> },
-            ...(can('full') ? [{
+            ...(manage && can('full') ? [{
               key: 'edit', label: '', csv: false,
               // Vazifa/Checklist ballari o'z botiga bog'langan — ular o'sha sahifadagi «Jarimani bekor qilish» bilan
               render: (r) => (['vazifa', 'checklist'].includes(r.source) ? null : (
@@ -349,8 +435,8 @@ export default function EmployeeDetail({ period, param }) {
         />
       </Card>}
 
-      <AnswersDialog person={answers} period={period} onClose={() => setAnswers(null)} onChanged={reload} />
-      <TaskDialog task={task} onClose={() => setTask(null)} onChanged={reload} />
+      <AnswersDialog person={answers} period={period} self={self} onClose={() => setAnswers(null)} onChanged={reload} />
+      <TaskDialog task={task} self={self} onClose={() => setTask(null)} onChanged={reload} />
     </div>
   );
 }

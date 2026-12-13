@@ -508,3 +508,61 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 @keyframes lg-line { from { transform: translateY(105%); } to { transform: none; } }
 .lg-stagger > * { animation: lg-rise 520ms cubic-bezier(.2, .8, .2, 1) both; }
 .lg-stagger > :nth-child(1) { animation-delay: 380ms; } .lg-stagger > :nth-child(2) { animation-delay: 470ms; } .lg-stagger > :nth-child(3) { animation-delay: 560ms; }
+
+/* Xodim profili boshi (pages/EmployeeDetail.jsx ProfileHero) — Xodim sahifasi va «Mening sahifam».
+   Muqova ranglari mavzudan qat'i nazar to'q (ustidagi oq yozuv ikkala mavzuda o'qiladi). */
+.pf-hero { position: relative; overflow: hidden; isolation: isolate; }
+.pf-cover {
+  position: relative; height: 118px; overflow: hidden;
+  background:
+    radial-gradient(55% 140% at 10% 0%, rgb(64 220 196 / 0.55), transparent 62%),
+    radial-gradient(45% 130% at 92% 0%, rgb(244 140 60 / 0.38), transparent 62%),
+    linear-gradient(118deg, rgb(7 46 43), rgb(13 104 94) 52%, rgb(9 70 64));
+}
+/* nuqtali to'r + sekin suzuvchi yorug' dog' */
+.pf-cover::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgb(255 255 255 / 0.22) 1px, transparent 1.5px); background-size: 16px 16px;
+  -webkit-mask: linear-gradient(100deg, transparent 15%, #000 55%, transparent 95%); mask: linear-gradient(100deg, transparent 15%, #000 55%, transparent 95%);
+}
+.pf-cover::after {
+  content: ''; position: absolute; top: -60%; left: 30%; width: 260px; height: 260px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(120 240 220 / 0.30), transparent); animation: pf-drift 14s ease-in-out infinite alternate;
+}
+@keyframes pf-drift { to { transform: translateX(220px) translateY(30px); } }
+.pf-tag {
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: #fff;
+  background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); backdrop-filter: blur(6px);
+}
+.pf-av {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 104px; height: 104px; margin-top: -56px; flex: none;
+  border-radius: 50%; border: 4px solid rgb(var(--panel)); font-size: 34px; font-weight: 700; color: #fff; letter-spacing: -0.02em;
+  background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55));
+  box-shadow: 0 16px 34px -14px rgb(14 116 104 / 0.75);
+  animation: ui-pop 520ms 120ms var(--ease-spring) backwards;
+}
+.pf-av::after { /* yupqa yorug' halqa */
+  content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 1px rgb(var(--brand) / 0.35);
+}
+.pf-tile {
+  display: flex; flex-direction: column; gap: 6px; border-radius: 16px; padding: 11px 16px 12px;
+  border: 1px solid rgb(var(--line)); background: linear-gradient(180deg, rgb(var(--sunken) / 0.55), rgb(var(--panel)));
+  animation: ui-rise 420ms 200ms var(--ease-out) backwards;
+}
+.pf-tile + .pf-tile { animation-delay: 280ms; }
+.pf-medal {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; font-size: 16px; font-weight: 700;
+  color: #fff; text-shadow: 0 1px 1px rgb(var(--medal-lo, 0 0 0) / 0.8);
+  background: linear-gradient(145deg, rgb(var(--medal-hi)), rgb(var(--medal)) 55%, rgb(var(--medal-lo)));
+  box-shadow: 0 6px 14px -6px rgb(var(--medal-lo) / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+.pf-medal.ui-medal-1 { color: rgb(110 72 0); text-shadow: 0 1px 0 rgb(255 255 255 / 0.5); }
+.pf-medal.is-plain { color: rgb(var(--ink)); text-shadow: none; background: rgb(var(--ink) / 0.07); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
+.pf-ico { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; color: rgb(var(--brand)); background: rgb(var(--brand) / 0.10); }
+:where(.pf-facts > *) { animation: ui-rise 380ms var(--ease-out) backwards; }
+.pf-facts > :nth-child(2) { animation-delay: 40ms; } .pf-facts > :nth-child(3) { animation-delay: 80ms; } .pf-facts > :nth-child(4) { animation-delay: 120ms; }
+.pf-facts > :nth-child(5) { animation-delay: 160ms; } .pf-facts > :nth-child(6) { animation-delay: 200ms; } .pf-facts > :nth-child(7) { animation-delay: 240ms; }
+.pf-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; font-weight: 500; }
+.pf-chip.is-good { color: rgb(var(--good)); background: rgb(var(--good) / 0.10); }
+.pf-chip.is-warn { color: rgb(var(--warn)); background: rgb(var(--warn) / 0.12); }

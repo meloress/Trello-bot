@@ -177,7 +177,7 @@ function RightsPicker({ catalog, value, onChange }) {
     <div className="space-y-5">
       <div>
         <p className="mb-2 text-[13px] font-medium text-soft">Tez tanlash</p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {Object.entries(catalog.templates).map(([k, t]) => (
             <Template key={k} t={t} onClick={() => template(t)}
               active={same(value.pages, t.pages.filter(has)) && same(value.actions, t.actions.filter(has))} />
@@ -362,14 +362,15 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
   const saved = () => { onSaved(); setTick((t) => t + 1); };
 
   const origin = window.location.origin;
-  const empty = (v) => !full && !v.pages.length && !v.actions.includes('users.manage');
+  // xodimga bog'langan login sahifasiz ham ochiladi — «Mening sahifam»ni ko'radi (ishchi uchun)
+  const empty = (v) => !full && !v.pages.length && !v.actions.includes('users.manage') && !(v.employee_id || user?.employee_id);
   // Serverga bormasdan ko'rinadigan xatolar — maydon yonida chiqadi
   const check = () => {
     if (!f.employee_id && f.full_name.trim().length < 2) return { message: 'Ismni yozing', field: 'full_name' };
     const login = f.login.trim().toLowerCase();
     if (!LOGIN_RE.test(login) || login === 'admin') return { message: "Login 3–32 ta lotin harfi yoki raqam bo'lsin (. _ - ham mumkin), \"admin\" bo'lmasin", field: 'login' };
     if (f.password.length < 8) return { message: "Parol kamida 8 ta belgi bo'lsin", field: 'password' };
-    if (empty(f)) return { message: 'Kamida bitta sahifa belgilang' };
+    if (empty(f)) return { message: "Kamida bitta sahifa belgilang yoki loginni xodimga bog'lang (u faqat o'z sahifasini ko'radi)" };
     return null;
   };
   const create = (e) => {

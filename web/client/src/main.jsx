@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
-  BookOpen, Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
+  BookOpen, Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
-import { MONTHS, PRESETS, api, can, presetRange, setMe, tashkentToday, useRoute } from './lib';
+import { MONTHS, PRESETS, api, can, currentUser, presetRange, setMe, tashkentToday, useRoute } from './lib';
 import { Segmented, cx, installTilt } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
@@ -19,6 +19,7 @@ import Claims from './pages/Claims';
 import Packing from './pages/Packing';
 import Catalog from './pages/Catalog';
 import Profile from './pages/Profile';
+import MyPage from './pages/MyPage';
 import UsersPage from './pages/Users';
 import Audit from './pages/Audit';
 import Settings from './pages/Settings';
@@ -27,6 +28,8 @@ import { Avatar } from './pages/Employees';
 
 // Guruhlar: zakaz oqimi va odamlar. `badge` — /api/a/badges kaliti va uning ma'nosi (menyuda son + izoh).
 const GROUPS = [
+  // Loginga bog'langan xodimning o'z sahifasi (ishchi logini faqat shuni ko'radi); bosh sahifa bo'lmaydi, agar boshqasi ochiq bo'lsa
+  { label: 'Shaxsiy', items: [{ id: 'me', label: 'Mening sahifam', icon: UserRound, page: MyPage, self: true }] },
   {
     label: 'Ishlab chiqarish',
     items: [
@@ -66,7 +69,7 @@ const NAV = GROUPS.flatMap((g) => g.items);
 // scoped: sotuvchi kirganda sukut bo'yicha faqat o'z zakazlari (server: src/seller.js), tepada «Hammasi»ga o'tadi
 const SCOPES = [{ id: 'mine', label: 'Mening zakazlarim' }, { id: 'all', label: 'Hammasi' }];
 const PROFILE = { id: 'profile', label: 'Profil', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
-const allowed = (n) => n === PROFILE || can(n.right || n.id); // server ham tekshiradi — bu faqat menyu
+const allowed = (n) => n === PROFILE || (n.self ? Boolean(currentUser()?.employee_id) : can(n.right || n.id)); // server ham tekshiradi — bu faqat menyu
 
 /** Yopiq sahifa: qaysi sahifa, kimdan so'rash (users.manage borlar), hozir nimalar ochiq. */
 function NoAccess({ page, open }) {
@@ -234,7 +237,7 @@ function App() {
   }, [menu]);
 
   const visible = user ? NAV.filter(allowed) : [];
-  const home = visible[0] || PROFILE; // birinchi ruxsatli sahifa; hech biri bo'lmasa — Profil
+  const home = visible.find((n) => !n.self) || visible[0] || PROFILE; // birinchi ruxsatli sahifa; faqat o'zi bo'lsa — Mening sahifam; hech biri — Profil
   const [pageId = home.id, param] = route;
   const item = pageId === 'profile' ? PROFILE : NAV.find((n) => n.id === pageId) || home;
   const permitted = user && allowed(item);

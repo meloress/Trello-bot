@@ -111,15 +111,15 @@ function Readiness({ notStarted }) {
 }
 
 /** Bitta xodimning javoblari kunlar bo'yicha (matni bilan). */
-export function AnswersDialog({ person, period, onClose, onChanged }) {
+export function AnswersDialog({ person, period, onClose, onChanged, self = false }) {
   const ref = useRef(null);
   const [answers, setAnswers] = useState(null);
   useEffect(() => {
     if (!person) return;
     ref.current?.showModal();
     setAnswers(null);
-    api(`/api/a/checklist/${person.id}?${qs(period)}`).then((d) => setAnswers(d.answers)).catch(() => setAnswers([]));
-  }, [person, period]);
+    api(`/api/a/${self ? 'me/checklist' : `checklist/${person.id}`}?${qs(period)}`).then((d) => setAnswers(d.answers)).catch(() => setAnswers([]));
+  }, [person, period, self]);
   if (!person) return null;
   const byDay = new Map();
   for (const a of answers || []) byDay.set(a.day, [...(byDay.get(a.day) || []), a]);
@@ -133,7 +133,7 @@ export function AnswersDialog({ person, period, onClose, onChanged }) {
             <h2 className="text-[16px] font-semibold">{person.name}</h2>
             <p className="text-[13px] text-soft">
               {person.pct !== undefined ? `javob ${fmtPct(person.pct)} · ${person.full_days} / ${person.days} kun to'liq` : 'javoblari'}
-              {person.employee_id ? <> · <button className="underline hover:text-ink" onClick={() => { ref.current.close(); go(`employees/${person.employee_id}`); }}>xodim sahifasi</button></> : ''}
+              {person.employee_id && !self ? <> · <button className="underline hover:text-ink" onClick={() => { ref.current.close(); go(`employees/${person.employee_id}`); }}>xodim sahifasi</button></> : ''}
             </p>
           </div>
         </div>

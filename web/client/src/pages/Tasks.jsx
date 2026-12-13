@@ -145,15 +145,15 @@ function Flow({ daily, range }) {
 }
 
 /** Bitta vazifa: ijrochilar, jarima va to'liq tarix (kim, qachon, nima qildi). */
-export function TaskDialog({ task, onClose, onChanged }) {
+export function TaskDialog({ task, onClose, onChanged, self = false }) {
   const ref = useRef(null);
   const [events, setEvents] = useState(null);
   useEffect(() => {
     if (!task) return;
     ref.current?.showModal();
     setEvents(null);
-    api(`/api/a/vazifa/${task.id}`).then((d) => setEvents(d.events)).catch(() => setEvents([]));
-  }, [task]);
+    api(`/api/a/${self ? 'me/' : ''}vazifa/${task.id}`).then((d) => setEvents(d.events)).catch(() => setEvents([]));
+  }, [task, self]);
   if (!task) return null;
   const detail = (e) => {
     const d = e.data || {};
