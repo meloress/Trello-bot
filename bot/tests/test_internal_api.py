@@ -303,7 +303,7 @@ async def _run() -> None:
             for lid in (61, None, "61", True, -1):
                 await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "sudo", "login_id": lid})
             assert markups == ["wsec:ask:61", None, None, None, None], markups
-            assert "loginlarni boshqarish" in sent[-1][2]
+            assert "admin/rahbar roli" in sent[-1][2]
 
             # Egasiga xabar (parol almashdi): faqat kalit bilan, faqat Telegram'i bor xodimga
             sent.clear()

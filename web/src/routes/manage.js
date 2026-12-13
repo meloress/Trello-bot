@@ -16,7 +16,8 @@ const { validate, conflicts, editFields, changeLog, DEPARTMENTS_SQL } = require(
 
 const audit = require('../audit');
 const { titleError, TITLES_SQL, setTitle } = require('../titles');
-const { employeeDenied } = require('../access');
+const { employeeDenied, roleNeedsSudo, FULL_ROLES } = require('../access');
+const { sudoValid, SUDO_NEEDED } = require('../auth');
 const { sourceOf, editable, checkScore, checkNote, manualReason, editedReason } = require('../ball');
 
 const router = express.Router();
@@ -98,6 +99,7 @@ router.post('/employees/:id', async (req, res) => {
     const denied = employeeDenied(req.user, cur, checked.value.role);
     if (denied) return res.status(403).json({ error: denied });
     const fields = editFields(cur, checked.value);
+    if (roleNeedsSudo(cur.role, fields.role ?? cur.role) && !sudoValid(req)) return res.status(403).json(SUDO_NEEDED);
     const titles = (await pool.query(TITLES_SQL)).rows;
     const titleId = checked.value.titleId;
     const badTitle = titleError(titleId, checked.value.role, titles);
@@ -142,6 +144,7 @@ router.post('/employees/:id/active', async (req, res) => {
   const cur = (await pool.query('SELECT id, role FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0];
   const denied = cur ? employeeDenied(req.user, cur, null) : null;
   if (denied) return res.status(403).json({ error: denied });
+  if (cur && FULL_ROLES.includes(cur.role) && !sudoValid(req)) return res.status(403).json(SUDO_NEEDED); // admin/rahbarni bo'shatish/qaytarish
   const r = await bot('POST', `/employees/${id(req)}/active`, { active: req.body.active });
   if (r.status < 300) {
     const name = (await pool.query('SELECT full_name FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0]?.full_name;

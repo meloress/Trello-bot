@@ -30,8 +30,9 @@ function SudoDialog({ onDone }) {
           <ShieldCheck size={18} className="text-brand" aria-hidden /> Siz ekanligingizni tasdiqlang
         </h2>
         <p className="text-[13.5px] text-soft">
-          Login ochish, huquq berish va parol tiklash uchun Telegram'ga kelgan kod kerak — kompyuteringiz ochiq qolsa, begona
-          odam o'ziga login ochib ketmasin. Keyingi 15 daqiqa qayta so'ralmaydi.
+          Loginlar va huquqlar bilan ishlash (login ochish, huquq berish, parol tiklash, admin/rahbar rolini berish yoki olish)
+          uchun Telegram'ga kelgan kod kerak — kompyuteringiz ochiq qolsa, begona odam bularni qila olmasin. Keyingi 15 daqiqa
+          qayta so'ralmaydi.
         </p>
         <CodeField c={c} error={codeErr} />
         {error && !codeErr && <p className="text-[13px] text-bad" role="alert">{error.message}</p>}

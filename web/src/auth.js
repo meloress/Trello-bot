@@ -357,10 +357,14 @@ async function stepUp(req, res, purpose) {
  * ponytail: xotirada — qayta ishga tushganda yana kod so'raladi. */
 const SUDO_MS = 15 * 60e3;
 const sudo = new Map(); // userId -> { tv, exp }
-function requireSudo(req, res, next) {
+function sudoValid(req) {
   const s = sudo.get(req.user.id);
-  if (s && s.tv === req.tv && s.exp > Date.now()) return next();
-  res.status(403).json({ error: 'Bu amalni Telegram kodi bilan tasdiqlang', sudo: true });
+  return Boolean(s && s.tv === req.tv && s.exp > Date.now());
+}
+const SUDO_NEEDED = { error: 'Bu amalni Telegram kodi bilan tasdiqlang', sudo: true };
+function requireSudo(req, res, next) {
+  if (sudoValid(req)) return next();
+  res.status(403).json(SUDO_NEEDED);
 }
 /** POST /api/me/sudo — stepUp('sudo'); o'tsa 15 daqiqa loginlar bilan ishlash ochiq (token_version'ga bog'liq). */
 async function startSudo(req, res) {
@@ -481,6 +485,6 @@ async function logout(req, res) {
 
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, requireSudo, startSudo, sudo, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
+  needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, requireSudo, startSudo, sudo, sudoValid, SUDO_NEEDED, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

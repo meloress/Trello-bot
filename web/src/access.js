@@ -155,6 +155,11 @@ function employeeDenied(user, current, newRole) {
   return null;
 }
 
+/** Admin/rahbar roli beriladi yoki olinadi -> Telegram kodi (auth.requireSudo) kerak: ochiq qolgan kompyuterda begona odam
+ * oddiy xodimni admin qilib (uning logini to'liq huquq oladi) yoki adminni tushirib ketmasin (2026-12-13, user). */
+const roleNeedsSudo = (oldRole, newRole) => (oldRole ?? null) !== (newRole ?? null)
+  && (FULL_ROLES.includes(oldRole) || FULL_ROLES.includes(newRole));
+
 /** Login nomi: kichik harf, a-z 0-9 . _ -, 3–32 belgi; "admin" band (eski umumiy kirish — yangi odam shu nom bilan ko'rinmasin). */
 function normLogin(s) {
   const v = String(s ?? '').trim().toLowerCase();
@@ -202,6 +207,6 @@ async function verifyPassword(pw, stored) {
 }
 
 module.exports = {
-  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, normLogin, hashPassword, verifyPassword,
+  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, roleNeedsSudo, FULL_ROLES, normLogin, hashPassword, verifyPassword,
   passwordProblem, MIN_PASSWORD,
 };

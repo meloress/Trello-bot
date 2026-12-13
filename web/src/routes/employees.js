@@ -16,7 +16,8 @@ const { getMemberId, boardMembers, TrelloLookupError } = require('../trello');
 
 const audit = require('../audit');
 const { checkTitle, titleError, TITLES_SQL, setTitle } = require('../titles');
-const { employeeDenied } = require('../access');
+const { employeeDenied, roleNeedsSudo } = require('../access');
+const { sudoValid, SUDO_NEEDED } = require('../auth');
 
 const router = express.Router();
 
@@ -165,6 +166,7 @@ router.post('/', async (req, res) => {
   const v = checked.value;
   const denied = employeeDenied(req.user, null, v.role);
   if (denied) return res.status(403).json({ error: denied });
+  if (roleNeedsSudo(null, v.role) && !sudoValid(req)) return res.status(403).json(SUDO_NEEDED); // yangi admin/rahbar
   let titles;
   try {
     titles = v.titleId === null ? [] : (await pool.query(TITLES_SQL)).rows;

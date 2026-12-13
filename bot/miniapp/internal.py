@@ -343,7 +343,7 @@ async def security_code(request: web.Request) -> web.Response:
 
 
 _CODE_ACTIONS = {"login": "", "password": "parolni almashtirish", "backup_codes": "zaxira kod yaratish",
-                 "sudo": "loginlarni boshqarish (login ochish, huquq berish, parol tiklash)"}
+                 "sudo": "loginlar va huquqlarni boshqarish (login ochish, huquq berish, parol tiklash, admin/rahbar roli)"}
 
 
 def _login_id(value) -> int | None:

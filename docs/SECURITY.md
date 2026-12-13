@@ -41,7 +41,8 @@ repoda saqlanmaydi.
   - hozirgi parol 15 daqiqada 5 marta xato yozilsa — blok; xatolar jurnalda (`password.fail`, `stepup.fail`);
   - parol almashganda, zaxira kodlar yaratilganda va admin parolni tiklaganda egasining Telegram'iga xabar boradi;
   - brauzer yoki parol saqlovchi qo'ygan parolni «ko'z» tugmasi ko'rsatmaydi (maydon tozalanmaguncha).
-- **Loginlarni boshqarish** (login ochish, huquq berish, parol tiklash, yoqish/o'chirish) Telegram kodi bilan
+- **Loginlarni boshqarish** (login ochish, huquq berish, parol tiklash, yoqish/o'chirish) va **admin/rahbar roli**
+  (xodimni admin/rahbar qilish, tushirish, admin/rahbarni bo'shatish yoki qaytarish, yangi admin/rahbar) Telegram kodi bilan
   tasdiqlanadi — ochiq qolgan admin kompyuterida begona odam o'ziga login ochib keta olmasin. Kod yozilgach
   15 daqiqa qayta so'ralmaydi; «Chiqish» bu muddatni ham tugatadi.
 - **Bir kompyuterda Telegram Desktop ochiq bo'lsa**, kod o'sha kompyuterga ham keladi. Buni kod bilan yopib bo'lmaydi:
