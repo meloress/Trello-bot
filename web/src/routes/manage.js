@@ -237,14 +237,18 @@ router.put('/ball/:id', async (req, res) => {
 
 // Upakovka zakazini kimga topshirish (2026-12-12) — faqat admin/rahbar (access.js: 'full'). Bot yozadi va xabar beradi
 // (packing_service.assign): topshirilgan zakazni Mini App'da faqat shu odamlar ko'radi, bo'sh ro'yxat = bo'limning hammasi.
+// Upakovkaga biriktiriladiganlar ro'yxatida bo'lim nomi: mebel bo'limlari "Fasad seh · Shpon" bo'lib ko'rinadi
+const PACKING_DEPT_NAME = "CASE WHEN d.module = 'mebel' THEN 'Fasad seh · ' || d.name ELSE d.name END";
+
 router.get('/packing/people', async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT e.id, e.full_name AS name, e.role, d.name AS department, e.telegram_id IS NOT NULL AS has_telegram,
+      // Fasad seh (mebel: Shpon/Shkurka/Kraska) ishchilari ham (2026-12-13, foydalanuvchi) — upakovka bo'limlaridan keyin
+      `SELECT e.id, e.full_name AS name, e.role, ${PACKING_DEPT_NAME} AS department, e.telegram_id IS NOT NULL AS has_telegram,
               d.trello_start_list IS NOT NULL AS packing
        FROM employees e LEFT JOIN departments d ON d.id = e.department_id
-       WHERE e.is_active AND e.role IN ('worker', 'brigadier') AND d.module IS DISTINCT FROM 'mebel'
-       ORDER BY (d.trello_start_list IS NOT NULL) DESC, d.name NULLS LAST, e.full_name`
+       WHERE e.is_active AND e.role IN ('worker', 'brigadier')
+       ORDER BY coalesce(d.trello_start_list IS NOT NULL, false) DESC, coalesce(d.module = 'mebel', false) DESC, d.name NULLS LAST, e.full_name`
     );
     res.json(rows);
   } catch (err) {
@@ -301,3 +305,4 @@ module.exports = router;
 module.exports.callBot = callBot;
 module.exports.botUrl = botUrl;
 module.exports.BOTS = BOTS;
+module.exports.PACKING_DEPT_NAME = PACKING_DEPT_NAME;

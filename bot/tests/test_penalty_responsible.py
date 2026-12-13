@@ -54,11 +54,11 @@ def _emp(id_, role, brigade_id=None, name=None):
     )
 
 
-async def _run(employees, employee_ids, score=-2, ratio=0.4, penalize_all=True):
+async def _run(employees, employee_ids, score=-2, ratio=0.4, penalize_all=True, share_department_id=None):
     """`_write_scores_for_employees`ni soxta repository'lar bilan chaqiradi."""
     import services.penalty_service as ps
 
-    brigade = SimpleNamespace(id=7, brigadier_id=90, name="Kraska — Brigadir")
+    brigade = SimpleNamespace(id=7, brigadier_id=90, name="Kraska — Brigadir", department_id=3)
     kpi_repo = _FakeKpiRepo()
     fake_emp_repo = _FakeEmployeeRepo(employees)
     fake_brig_repo = _FakeBrigadeRepo([brigade])
@@ -71,7 +71,7 @@ async def _run(employees, employee_ids, score=-2, ratio=0.4, penalize_all=True):
         logs = await ps._write_scores_for_employees(
             None, employee_ids=employee_ids, score=score,
             reason="test", task_id=1, task_title="Test vazifa", brigade_share_ratio=ratio,
-            penalize_all=penalize_all,
+            penalize_all=penalize_all, share_department_id=share_department_id,
         )
     finally:
         ps.EmployeeRepository, ps.BrigadeRepository, ps.KpiLogRepository = orig
@@ -122,7 +122,13 @@ async def main():
     got = await _run(everyone + [brigadier_b], [90, 93], penalize_all=False)
     assert got == [(90, -2)], got
 
-    print("test_penalty_responsible: 9/9 OK")
+    # 10. Nazorat Trello (2026-12-13): boshqa bo'lim ishi (upakovka) -> ishchiga ball, brigadiriga ulush YO'Q;
+    #     o'z bo'limi (3) yoki mebel (None) -> ulush odatdagidek
+    assert await _run(everyone, [91], share_department_id=82) == [(91, -2)]
+    assert await _run(everyone, [91], share_department_id=3) == [(91, -2), (90, -1)]
+    assert await _run(everyone, [91], share_department_id=None) == [(91, -2), (90, -1)]
+
+    print("test_penalty_responsible: 10/10 OK")
 
 
 if __name__ == "__main__":

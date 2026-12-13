@@ -10,7 +10,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { callBot } = require('./manage');
+const { callBot, PACKING_DEPT_NAME } = require('./manage');
 const { settingsChanges } = require('../packing');
 
 const router = express.Router();
@@ -27,10 +27,10 @@ async function load() {
   const [settings, depts, people] = await Promise.all([
     pool.query('SELECT * FROM packing_settings').then((r) => r.rows),
     pool.query(DEPTS_SQL).then((r) => r.rows),
-    pool.query(`SELECT e.id, e.full_name AS name, e.role, d.name AS department, e.telegram_id IS NOT NULL AS has_telegram
+    pool.query(`SELECT e.id, e.full_name AS name, e.role, ${PACKING_DEPT_NAME} AS department, e.telegram_id IS NOT NULL AS has_telegram
                 FROM employees e LEFT JOIN departments d ON d.id = e.department_id
-                WHERE e.is_active AND e.role IN ('worker', 'brigadier') AND (d.module IS NULL OR d.module <> 'mebel')
-                ORDER BY d.name NULLS LAST, e.full_name`).then((r) => r.rows),
+                WHERE e.is_active AND e.role IN ('worker', 'brigadier')
+                ORDER BY coalesce(d.module = 'mebel', false) DESC, d.name NULLS LAST, e.full_name`).then((r) => r.rows),
   ]);
   return Object.fromEntries(KINDS.map((kind) => {
     const s = settings.find((x) => x.kind === kind) || null;

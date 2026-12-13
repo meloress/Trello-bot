@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, FileWarning, ListChecks, PackageCheck, ScanLine, Settings2, UserRound, X } from 'lucide-react';
+import { Clock, FileWarning, ListChecks, ScanLine, Settings2, UserRound, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, tashkentToday, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
+import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, tashkentToday, useApi } from '../lib';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { fillDays } from '../components/charts';
 import { Avatar } from './Employees';
@@ -44,7 +44,7 @@ function Setup({ dept, extra = 0 }) {
 
 /** Kunlar bo'yicha: nechta detal belgilandi va nechta zakaz yakunlandi. */
 function Flow({ daily, range }) {
-  if (!daily.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda detal belgilanmagan.</p>;
+  if (!daily.length) return <Empty>Bu davrda detal belgilanmagan.</Empty>;
   const data = fillDays(daily, range.from, range.to, { pieces: 0, packed: 0 });
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -194,7 +194,8 @@ function Report({ kind }) {
 
 /**
  * Kim qadoqlaydi (2026-12-12): admin/rahbar zakazni tanlangan odam(lar)ga topshiradi — Mini App'da faqat ular ko'radi
- * va botdan xabar oladi. Hech kim tanlanmasa — bo'limning hammasi (avvalgidek).
+ * va botdan xabar oladi. Hech kim tanlanmasa — bo'limning hammasi (avvalgidek). Ro'yxatda Fasad seh (Shpon/Shkurka/Kraska)
+ * ishchilari ham bor; hali hech kimga topshirilmagan zakaz ochilganda ro'yxat darhol chiqadi (2026-12-13, foydalanuvchi).
  */
 function Assign({ order, onSaved }) {
   const [people, setPeople] = useState(null);
@@ -223,6 +224,7 @@ function Assign({ order, onSaved }) {
     }
   };
   const has = (order.assignees || []).length > 0;
+  useEffect(() => { if (!has && can('packing.manage')) open(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (people === null) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
@@ -378,7 +380,8 @@ export default function Packing({ period, kind = 'fasad' }) {
           sub={t.packed ? `${fmtPct(t.on_time_pct)} o'z vaqtida · o'rtacha ${fmtHours(t.avg_hours)}da` : "bu davrda yakunlangan zakaz yo'q"}
           tone={t.on_time_pct !== null && t.on_time_pct < 70 ? 'bad' : null} />
         <Metric label="Belgilangan detallar" value={fmtNum(t.pieces)}
-          sub={t.pieces ? `${t.manual} tasi qo'lda (${fmtPct(t.manual_pct)}) — QR'siz, ro'yxatdan bosib` : 'davrda belgilanmagan'} />
+          sub={t.pieces ? `${t.manual} tasi qo'lda (${fmtPct(t.manual_pct)}) — QR'siz, ro'yxatdan bosib` : 'davrda belgilanmagan'}
+          spark={{ values: t.pieces && runningSum(fillDays(data.daily, data.range.from, data.range.to, { pieces: 0, packed: 0 }), (d) => d.pieces), label: 'Davr boshidan har kuni: belgilangan detallar' }} />
       </div>
 
       <Card title={`Navbat (${data.open.length})`} hint="Muddatdan o'tgani tepada. Bosing — qaysi detal hali belgilanmagani va kim belgilagani" pad={false}>
@@ -400,10 +403,7 @@ export default function Packing({ period, kind = 'fasad' }) {
             ))}
           </ul>
         ) : (
-          <div className="flex flex-col items-center gap-2 px-5 py-10 text-center text-[13.5px] text-faint">
-            <PackageCheck size={22} aria-hidden />
-            Navbatda zakaz yo'q. Karta Trello'da upakovka listiga o'tganda shu yerda paydo bo'ladi.
-          </div>
+          <Empty>Navbatda zakaz yo'q. Karta Trello'da upakovka listiga o'tganda shu yerda paydo bo'ladi.</Empty>
         )}
       </Card>
 

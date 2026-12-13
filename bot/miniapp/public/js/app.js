@@ -43,6 +43,9 @@ function tabDefsForRole(role, module) {
     ? [{ key: "packing", icon: icon("qr"),
          label: pkKinds.length > 1 ? "tab_packing" : pkKinds[0] === "fasad" ? "tab_packing_fasad" : "tab_packing_korpus",
          screen: () => (pkKinds.length > 1 ? screenPackingHome() : screenPacking(pkKinds[0])) }] : [];
+  // Moduli yo'q xodim (Fasad seh / mebel ishchisi), lekin upakovka topshirilgan (2026-12-13): faqat Upakovka + Profil —
+  // boshqa tablar uning muzlatilgan mebel vazifalarini ko'rsatib qo'yardi.
+  if (nav.packingOnly) return [...packingTab, { key: "profile", icon: icon("user"), label: "tab_profile", screen: screenProfile }];
   if (role === "worker") {
     return [
       ...packingTab,
@@ -3386,6 +3389,14 @@ async function _bootstrap() {
   const modules = state.employee.available_modules || [MODULE.MEBEL];
   // Xodimning yagona moduli vaqtincha o'chirilgan (hozir "Fasad seh",
   // server `MEBEL_ENABLED`) — kiradigan joy yo'q.
+  nav.packingOnly = false;
+  if (modules.length === 0 && state.employee.packing) {
+    // Fasad seh (mebel) ishchisiga upakovka topshirilgan: Nazorat Trello zakazi — shu modul bilan, faqat upakovka tabi
+    nav.module = MODULE.NAZORAT_TRELLO;
+    nav.packingOnly = true;
+    routeHome();
+    return;
+  }
   if (modules.length === 0) {
     // Fasad seh / bo'limsiz xodim: Trello qismi yopiq, lekin vazifa/checklist bo'limlari ishlaydi —
     // ular uchun bu oddiy bosh sahifa, qizil "ishlamayapti" yozuvi emas (2026-12-11).

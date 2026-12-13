@@ -122,9 +122,20 @@ async def _penalize_all_for_task(session, task) -> bool:
     return (await settings_service.get_settings()).penalize_all_assignees
 
 
+async def _share_department_for_task(session, task) -> int | None:
+    """Brigadir ulushi faqat SHU bo'lim brigadasiga yoziladimi (Nazorat Trello, 2026-12-13): upakovkaga
+    boshqa bo'lim (mebel ham) ishchisi biriktiriladi — uning brigadiri bu ishga aloqasiz. Mebel — eskicha (None)."""
+    department_id = getattr(task, "current_department_id", None)
+    if department_id is None:
+        return None
+    department = await DepartmentRepository(session).get_by_id(department_id)
+    return None if department is None or department.module == MEBEL else department_id
+
+
 async def _write_scores_for_employees(
     session, *, employee_ids: list[int], score: float, reason: str, task_id: int, task_title: str,
     brigade_share_ratio: float, penalize_all: bool = True, fractional: bool = False,
+    share_department_id: int | None = None,
 ) -> list[KpiLog]:
     """Minus (kechikish) va plus (muddatdan oldin) yo'llarining ikkalasi ham
     shu umumiy yadrodan foydalanadi: berilgan employee_id ro'yxatidagi
@@ -189,6 +200,7 @@ async def _write_scores_for_employees(
             task_id=task_id,
             task_title=task_title,
             fractional=fractional,
+            only_department_id=share_department_id,
         )
         if brigadier_log is not None:
             created_logs.append(brigadier_log)
@@ -240,6 +252,7 @@ async def apply_penalty_for_employees(
             brigade_share_ratio=app_settings.brigade_share_ratio,
             penalize_all=await _penalize_all_for_task(session, task),  # SPEC.md §7
             fractional=hourly,
+            share_department_id=await _share_department_for_task(session, task),
         )
         await session.commit()
         result_employee_ids = [log.employee_id for log in created_logs]
@@ -275,6 +288,7 @@ async def apply_plus_ball_for_employees(
             brigade_share_ratio=app_settings.brigade_share_ratio,
             fractional=fractional,
             penalize_all=await _penalize_all_for_task(session, task),  # SPEC.md §7
+            share_department_id=await _share_department_for_task(session, task),
         )
         await session.commit()
         result_employee_ids = [log.employee_id for log in created_logs]
@@ -456,6 +470,7 @@ async def _apply_brigade_share_for_worker(
     task_id: int,
     task_title: str,
     fractional: bool = False,
+    only_department_id: int | None = None,
 ) -> KpiLog | None:
     """8.4-band: `worker` ball olganda (bonus/jarima), uning brigadiriga ulush
     yozadi. Brigadasi yo'q, brigadaning brigadiri tayinlanmagan, yoki ulush
@@ -468,6 +483,8 @@ async def _apply_brigade_share_for_worker(
 
     brigade: Brigade | None = await brigade_repo.get_by_id(worker.brigade_id)
     if brigade is None or brigade.brigadier_id is None or brigade.brigadier_id == worker.id:
+        return None
+    if only_department_id is not None and brigade.department_id != only_department_id:
         return None
 
     brigadier = await employee_repo.get_by_id(brigade.brigadier_id)

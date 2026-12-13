@@ -43,7 +43,6 @@ from db.models.task import Task
 from db.models.task_assignment import TaskAssignment
 from services import notification_service, packing_money as pm, trello_hold_service as holds
 from utils.enums import Role, TaskStatus
-from utils.modules import MEBEL
 
 logger = logging.getLogger(__name__)
 
@@ -596,7 +595,8 @@ async def set_mode(order_id: int, mode: str) -> str:
 
 async def assign(bot, order_id: int, employee_ids: list[int]) -> tuple[str, list[int]]:
     """Web panel: zakazni kimga topshirish (bo'sh ro'yxat = bo'limning hammasiga qaytadi). Faqat faol ishchi/brigadir,
-    muzlatilgan mebel xodimi emas; bo'limdan tashqaridagi odam ham bo'ladi. Yangi qo'shilganlarga xabar.
+    istalgan bo'limdan — Fasad seh (mebel: Shpon/Shkurka/Kraska) ishchilari ham (2026-12-13, foydalanuvchi): ular
+    Nazorat Trello zakazini qadoqlaydi, mebel oqimiga tegilmaydi. Yangi qo'shilganlarga xabar.
     Qaytaradi: (ok | not_found | packed | bad_employee, yangi qo'shilganlar)."""
     ids = list(dict.fromkeys(employee_ids))
     async with async_session() as session:
@@ -606,10 +606,10 @@ async def assign(bot, order_id: int, employee_ids: list[int]) -> tuple[str, list
         if order.packed_at is not None:
             return "packed", []
         if ids:
-            rows = (await session.execute(
-                select(Employee.id, Department.module).outerjoin(Department, Department.id == Employee.department_id)
-                .where(Employee.id.in_(ids), Employee.is_active, Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).all()
-            if {i for i, module in rows if module != MEBEL} != set(ids):
+            found = (await session.execute(
+                select(Employee.id).where(Employee.id.in_(ids), Employee.is_active,
+                                          Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).scalars().all()
+            if set(found) != set(ids):
                 return "bad_employee", []
         added = [i for i in ids if i not in order.assignee_ids]
         order.assignee_ids = ids
