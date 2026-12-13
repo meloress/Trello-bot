@@ -38,3 +38,27 @@ assert.strictEqual(sessionUser(null, 2), null);
 assert.strictEqual(sessionUser({ ...row, employee_id: null, employee_role: null, employee_active: null }, 2).rights.full, false);
 assert.strictEqual(sessionUser({ ...row, employee_role: 'supervisor' }, 2).rights.full, true); // rahbar
 console.log('test_login sessiya: OK');
+
+// Akkaunt bo'yicha blok (2026-12-13, audit M-3): IP'dan qat'i nazar bitta loginga 10 xato -> blok
+const { acctKey, MAX_ACCOUNT_FAILS, parseCookies } = require('../src/auth');
+const t1 = 5_000_000;
+for (let i = 1; i < MAX_ACCOUNT_FAILS; i++) recordFail(acctKey('rahbar'), t1 + i, MAX_ACCOUNT_FAILS);
+assert.strictEqual(lockLeft(acctKey('rahbar'), t1 + 100, MAX_ACCOUNT_FAILS), 0);      // 9 ta — hali yo'q
+assert.strictEqual(recordFail(acctKey('rahbar'), t1 + 100, MAX_ACCOUNT_FAILS), 0);   // 10-xato
+assert.ok(lockLeft(acctKey('rahbar'), t1 + 200, MAX_ACCOUNT_FAILS) > 0);             // login bloklandi
+assert.strictEqual(lockLeft(acctKey('boshqa'), t1 + 200, MAX_ACCOUNT_FAILS), 0);     // boshqa login emas
+assert.ok(MAX_ACCOUNT_FAILS > MAX_FAILS);                                            // IP bloki oldinroq ishlaydi
+
+// Buzilgan cookie so'rovni osiltirmaydi (audit L-2)
+assert.deepStrictEqual(parseCookies({ headers: { cookie: 'session=%E0%A4%A; x=1' } }), { x: '1' });
+assert.deepStrictEqual(parseCookies({ headers: { cookie: 'session=a%20b' } }), { session: 'a b' });
+
+// Parol talabi (audit L-1)
+const { passwordProblem } = require('../src/access');
+for (const bad of ['short', '123456789', '1234567890', 'aaaaaaaaaaaa', 'qwertyuiop', 'Melores2026', 'password123',
+  'abcdefghijk', '0987654321', 'parolparol']) assert.ok(passwordProblem(bad), bad);
+assert.ok(passwordProblem('karimov.aziz77', { login: 'aziz.karimov', full_name: 'Karimov Aziz' })); // ism bor
+assert.ok(passwordProblem('aziz.karimov!', { login: 'aziz.karimov' }));                            // login bor
+assert.strictEqual(passwordProblem('Kitob-Daraxt-47'), null);
+assert.strictEqual(passwordProblem('k7mq3xv9pa'), null);                                           // makePassword shakli
+console.log('test_login xavfsizlik: OK');

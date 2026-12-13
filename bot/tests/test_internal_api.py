@@ -126,7 +126,20 @@ async def _run() -> None:
     internal.settings.web_session_secret = SECRET
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
-    runner = web.AppRunner(internal.create_internal_app())
+    sent: list = []
+
+    async def fake_admins():
+        return [111, 222]
+
+    async def fake_send(bot, chat_id, text, *, report_block=True):
+        sent.append((bot, chat_id, text, report_block))
+        return chat_id == 111
+
+    internal._admin_chat_ids = fake_admins
+    internal.notification_service._send = fake_send
+    app = internal.create_internal_app()
+    app["bot"] = "BOT"
+    runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, host="127.0.0.1", port=0)
     await site.start()
@@ -238,6 +251,13 @@ async def _run() -> None:
             assert await status("POST", "/supply/orders/3/seller", good, {"seller_id": None}) == 200
             assert [c[0] for c in calls] == ["import", "roles", "roles", "seller"], calls
             calls.clear()
+
+            # Xavfsizlik ogohlantirishi (2026-12-13, audit M-5): faqat kalit bilan, adminlarga oddiy matn
+            assert await status("POST", "/security/alert", {}, {"text": "x"}) == 403
+            assert await status("POST", "/security/alert", good, {"text": "  "}) == 400
+            assert sent == []
+            assert await status("POST", "/security/alert", good, {"text": "Ko'p xato kirish"}) == 200
+            assert sent == [("BOT", 111, "Ko'p xato kirish", False), ("BOT", 222, "Ko'p xato kirish", False)]
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq

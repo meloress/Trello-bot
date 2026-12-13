@@ -161,6 +161,32 @@ function normLogin(s) {
   return /^[a-z0-9._-]{3,32}$/.test(v) && v !== 'admin' ? v : null;
 }
 
+// Parol talabi (2026-12-13, audit L-1): kamida 10 belgi, mashhur parol/naqsh emas, login yoki ism emas.
+const MIN_PASSWORD = 10;
+const COMMON = new Set(`123456789 1234567890 0123456789 9876543210 12345678910 1111111111 0000000000 qwertyuiop
+qwerty1234 qwerty12345 1q2w3e4r5t 1qaz2wsx3edc password password1 password12 password123 passw0rd123 parol12345
+parolparol iloveyou12 abcdefghij abc1234567 asdfghjkl1 zxcvbnm123 admin12345 administrator adminadmin
+melores123 melores2026 melores2025 melores1234 meloresmebel toshkent123 tashkent123 uzbekistan uzbekistan1
+salom12345 assalomu123 1234qwer qwer1234asdf`.split(/\s+/));
+
+/** -> xato matni yoki null. ctx: { login, full_name } — parolda bo'lmasin. */
+function passwordProblem(pw, ctx = {}) {
+  const p = String(pw ?? '');
+  if (p.length < MIN_PASSWORD) return `Parol kamida ${MIN_PASSWORD} ta belgi bo'lsin`;
+  if (p.length > 200) return 'Parol juda uzun';
+  const low = p.toLowerCase();
+  const digitsSeq = '01234567890123456789';
+  const lettersSeq = 'abcdefghijklmnopqrstuvwxyz';
+  const kbd = 'qwertyuiopasdfghjklzxcvbnm';
+  if (COMMON.has(low) || /^(.)\1+$/.test(p) || [digitsSeq, [...digitsSeq].reverse().join(''), lettersSeq, kbd].some((s) => s.includes(low))
+    || /^(melores|parol|password|qwerty|admin)/.test(low)) {
+    return "Bu parolni topish oson — boshqasini o'ylang (so'z + raqam + belgi aralash)";
+  }
+  const words = [ctx.login, ...String(ctx.full_name || '').split(/\s+/)].map((w) => String(w || '').toLowerCase()).filter((w) => w.length >= 4);
+  if (words.some((w) => low.includes(w))) return "Parolda login yoki ismingiz bo'lmasin";
+  return null;
+}
+
 async function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
   const hash = await scrypt(String(pw), salt, 64);
@@ -175,4 +201,7 @@ async function verifyPassword(pw, stored) {
   return crypto.timingSafeEqual(got, expected);
 }
 
-module.exports = { PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, normLogin, hashPassword, verifyPassword };
+module.exports = {
+  PAGES, ACTIONS, TEMPLATES, rightsOf, can, rightFor, canManage, employeeDenied, normLogin, hashPassword, verifyPassword,
+  passwordProblem, MIN_PASSWORD,
+};

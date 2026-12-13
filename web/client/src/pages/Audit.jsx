@@ -6,6 +6,7 @@ import { Button, Card, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } fro
 // web_audit_log.action -> oddiy so'z bilan (server: auth.js, routes/users.js, employees.js, manage.js)
 export const ACTION = {
   login: 'Panelga kirdi',
+  'login.fail': "Noto'g'ri parol bilan kirmoqchi bo'ldi",
   'password.change': 'Parolini almashtirdi',
   'logout.all': 'Hamma qurilmadan chiqdi',
   'user.create': 'Login ochdi',
@@ -33,7 +34,7 @@ export const ACTION = {
   'checklist.question': 'Checklist savolini yozdi',
 };
 const KINDS = [
-  { id: 'changes', label: "O'zgarishlar", test: (a) => a !== 'login' },
+  { id: 'changes', label: "O'zgarishlar", test: (a) => !a.startsWith('login') },
   { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
   { id: 'penalty', label: 'Ball va jarimalar', test: (a) => a === 'penalty.cancel' || a.startsWith('ball.') },
   { id: 'vazifa', label: 'Vazifalar', test: (a) => a.startsWith('vazifa.') },
@@ -42,6 +43,7 @@ const KINDS = [
   { id: 'catalog', label: 'Katalog', test: (a) => a.startsWith('catalog.') },
   { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
+  { id: 'fail', label: 'Xato kirishlar', test: (a) => a === 'login.fail' },
 ];
 const personKey = (r) => (r.user_id ? `u${r.user_id}` : `l${r.login}`);
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);

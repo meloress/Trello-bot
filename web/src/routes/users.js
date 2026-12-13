@@ -6,13 +6,12 @@ const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
 const { setSession, publicUser, USER_SQL, COOKIE_NAME } = require('../auth');
-const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword } = require('../access');
+const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { parseRange } = require('./analytics');
 
 const router = express.Router();
-const MIN_PASSWORD = 8;
 const known = (list, all) => [...new Set((Array.isArray(list) ? list : []).filter((x) => all.some((k) => k.id === x)))];
-const badPassword = (pw) => (String(pw || '').length < MIN_PASSWORD ? `Parol kamida ${MIN_PASSWORD} ta belgi bo'lsin` : null);
+const badPassword = (pw, who) => passwordProblem(pw, who);
 const wrap = (name, fn) => async (req, res) => {
   try {
     await fn(req, res);
@@ -30,7 +29,7 @@ async function ownHistory(userId) {
   const [where, args] = userId ? ['a.user_id = $1', [userId]] : ["a.user_id IS NULL AND a.login = 'admin'", []];
   const [did, logins] = await Promise.all([
     pool.query(`SELECT a.id, a.at, a.action, a.target, a.details FROM web_audit_log a
-                WHERE ${where} AND a.action <> 'login' ORDER BY a.at DESC LIMIT 30`, args),
+                WHERE ${where} AND a.action NOT IN ('login', 'login.fail') ORDER BY a.at DESC LIMIT 30`, args),
     pool.query(`SELECT a.id, a.at, a.action, a.details FROM web_audit_log a
                 WHERE ${where} AND a.action = 'login' ORDER BY a.at DESC LIMIT 10`, args),
   ]);
@@ -57,7 +56,7 @@ router.get('/me/admins', wrap('me/admins', async (req, res) => {
 router.post('/me/password', wrap('me/password', async (req, res) => {
   if (!req.user.id) return res.status(400).json({ error: "Zaxira admin parolini Railway'dagi WEB_ADMIN_PASSWORD orqali almashtiring" });
   const { old_password: oldPw, new_password: newPw } = req.body || {};
-  const bad = badPassword(newPw);
+  const bad = badPassword(newPw, req.user);
   if (bad) return res.status(400).json({ error: bad, field: 'new_password' });
   const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
   if (!(await verifyPassword(oldPw, row?.password_hash))) return res.status(400).json({ error: "Hozirgi parol noto'g'ri", field: 'old_password' });
@@ -114,7 +113,7 @@ router.post('/users', wrap('users/create', async (req, res) => {
   const b = req.body || {};
   const login = normLogin(b.login);
   if (!login) return res.status(400).json({ error: "Login 3–32 ta lotin harfi/raqam bo'lsin (. _ - ham mumkin), \"admin\" emas", field: 'login' });
-  const bad = badPassword(b.password);
+  const bad = badPassword(b.password, { login: b.login, full_name: b.full_name });
   if (bad) return res.status(400).json({ error: bad, field: 'password' });
 
   let employee = null;
@@ -193,7 +192,7 @@ router.post('/users/:id/password', wrap('users/password', async (req, res) => {
   if (!t) return res.status(404).json({ error: 'Login topilmadi' });
   const denied = canManage(req.user.rights, req.user.id, t, null);
   if (denied) return res.status(403).json({ error: denied });
-  const bad = badPassword(req.body?.password);
+  const bad = badPassword(req.body?.password, t);
   if (bad) return res.status(400).json({ error: bad, field: 'password' });
   await pool.query(
     `UPDATE web_users SET password_hash = $2, must_change_password = true, token_version = token_version + 1, updated_at = now() WHERE id = $1`,

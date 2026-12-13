@@ -123,9 +123,9 @@ assert.strictEqual(fmtWait(14 * 60 + 5), '14 daqiqa 05 soniya');
 
 // Yangi parol: yozayotganda holat, tugma faqat hammasi to'g'ri bo'lsa
 const P = (old, next, again) => newPasswordState({ old, next, again });
-assert.deepStrictEqual(P('', '', ''), { next: '', missing: 8, again: '', ready: false });
+assert.deepStrictEqual(P('', '', ''), { next: '', missing: 10, again: '', ready: false });
 assert.strictEqual(P('a', 'abc', '').next, 'short');
-assert.strictEqual(P('a', 'abc', '').missing, 5);
+assert.strictEqual(P('a', 'abc', '').missing, 7);
 assert.strictEqual(P('eski-parol', 'eski-parol', 'eski-parol').next, 'same');
 assert.strictEqual(P('eski-parol', 'eski-parol', 'eski-parol').ready, false);
 assert.strictEqual(P('a', 'yangi-parol', 'yangi').again, 'typing'); // hali yozyapti — xato demaymiz

@@ -239,7 +239,7 @@ export function dayLabel(iso, now = Date.now()) {
 /** Login bloki tugashigacha: "14 daqiqa 05 soniya" / "45 soniya". */
 export const fmtWait = (s) => (s >= 60 ? `${Math.floor(s / 60)} daqiqa ${String(s % 60).padStart(2, '0')} soniya` : `${s} soniya`);
 
-const MIN_PASSWORD = 8; // server ham shuni tekshiradi (routes/users.js)
+const MIN_PASSWORD = 10; // server ham shuni (va mashhur parollarni) tekshiradi (access.js passwordProblem)
 /**
  * Yangi parol formasi yozilayotganda: next '' | 'short' | 'same' | 'ok', again '' | 'typing' | 'mismatch' | 'match'.
  * 'typing' — ikkinchisi hali birinchisining boshi, xato demaymiz. ready — tugma ochiladi.
@@ -345,7 +345,8 @@ export function auditLines({ action, details }, ctx) {
   ].filter(Boolean);
 
   switch (action) {
-    case 'login': {
+    case 'login':
+    case 'login.fail': {
       const dev = deviceName(d.ua);
       const parts = [dev, d.ip && `IP ${String(d.ip).replace(/^::ffff:/, '')}`].filter(Boolean); // IPv4 IPv6 ichida keladi
       return parts.length ? [parts.join(' · ')] : [];

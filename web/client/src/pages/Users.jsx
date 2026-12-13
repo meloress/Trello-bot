@@ -369,7 +369,7 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
     if (!f.employee_id && f.full_name.trim().length < 2) return { message: 'Ismni yozing', field: 'full_name' };
     const login = f.login.trim().toLowerCase();
     if (!LOGIN_RE.test(login) || login === 'admin') return { message: "Login 3–32 ta lotin harfi yoki raqam bo'lsin (. _ - ham mumkin), \"admin\" bo'lmasin", field: 'login' };
-    if (f.password.length < 8) return { message: "Parol kamida 8 ta belgi bo'lsin", field: 'password' };
+    if (f.password.length < 10) return { message: "Parol kamida 10 ta belgi bo'lsin", field: 'password' };
     if (empty(f)) return { message: "Kamida bitta sahifa belgilang yoki loginni xodimga bog'lang (u faqat o'z sahifasini ko'radi)" };
     return null;
   };
@@ -499,7 +499,7 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
                   </Field>
                 </div>
                 <Button type="button" onClick={() => { setReset(null); setError(null); }} disabled={busy}>Bekor</Button>
-                <Button type="button" variant="primary" onClick={resetPassword} disabled={busy || reset.length < 8}>{busy ? 'Saqlanmoqda…' : 'Parolni tiklash'}</Button>
+                <Button type="button" variant="primary" onClick={resetPassword} disabled={busy || reset.length < 10}>{busy ? 'Saqlanmoqda…' : 'Parolni tiklash'}</Button>
               </div>
             ) : confirmOff ? (
               <div className="flex flex-wrap items-center gap-2">

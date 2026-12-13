@@ -66,7 +66,9 @@ function parseCookies(req) {
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
-    cookies[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    try {
+      cookies[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    } catch { /* buzilgan %-kod: e'tiborsiz (aks holda async xato so'rovni osiltirib qo'yardi — audit L-2) */ }
   }
   return cookies;
 }
@@ -103,25 +105,37 @@ function setSession(req, res, userId, tv) {
   });
 }
 
-// Parolni terib topishga qarshi: bir IP'dan 15 daqiqada 5 ta noto'g'ri urinish -> qolgan vaqtga blok.
+// Parolni terib topishga qarshi: bir IP'dan 15 daqiqada 5 ta noto'g'ri urinish -> qolgan vaqtga blok, va bitta
+// loginga (qaysi IP'dan bo'lmasin) 15 daqiqada 10 ta -> o'sha login bloklanadi (2026-12-13, audit M-3: ko'p IP'dan hujum).
+// Narxi: kimdir ataylab adminni 15 daqiqaga qulflab qo'yishi mumkin — shuning uchun chegara IP'nikidan baland.
+// IP — Railway yozadigan X-Real-IP (2026-12-13 prod'da sinaldi: mijoz yuborgani ustidan yoziladi).
 // ponytail: xotirada (server qayta ishga tushsa nollanadi, bitta instans) — ko'p instansga o'tilsa Postgres'ga.
 const MAX_FAILS = 5;
+const MAX_ACCOUNT_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
-const fails = new Map(); // ip -> { count, first }
+const fails = new Map(); // ip yoki "acct:<login>" -> { count, first }
+const acctKey = (name) => `acct:${name}`;
 
-function lockLeft(ip, now = Date.now()) {
-  const f = fails.get(ip);
+function lockLeft(key, now = Date.now(), max = MAX_FAILS) {
+  const f = fails.get(key);
   if (!f || now - f.first >= WINDOW_MS) return 0;
-  return f.count >= MAX_FAILS ? Math.ceil((f.first + WINDOW_MS - now) / 1000) : 0;
+  return f.count >= max ? Math.ceil((f.first + WINDOW_MS - now) / 1000) : 0;
 }
-function recordFail(ip, now = Date.now()) {
-  const f = fails.get(ip);
+function recordFail(key, now = Date.now(), max = MAX_FAILS) {
+  const f = fails.get(key);
   const next = !f || now - f.first >= WINDOW_MS ? { count: 1, first: now } : { count: f.count + 1, first: f.first };
-  fails.set(ip, next);
+  fails.set(key, next);
   if (fails.size > 10000) { // xotira to'lib ketmasin — faqat muddati o'tganlar (clear() hamma blokni ochib yuborardi)
     for (const [k, f] of fails) if (now - f.first >= WINDOW_MS) fails.delete(k);
   }
-  return MAX_FAILS - next.count;
+  return max - next.count;
+}
+
+/** Ko'p xato kirish -> faol adminlarga Telegram (bot orqali; bot tokeni web'da yo'q). Xato bo'lsa faqat log. */
+async function alertAdmins(text) {
+  const { callBot } = require('./routes/manage'); // kech import: yuklanish tartibi toza qolsin
+  const r = await callBot('trello', 'POST', '/security/alert', { text });
+  if (r.status >= 300) console.error('xavfsizlik ogohlantirishi ketmadi:', r.status, r.data.error);
 }
 // Railway proksisi haqiqiy manzilni X-Real-IP'ga yozadi; X-Forwarded-For'ning birinchisini mijoz o'zi yozishi mumkin.
 const clientIp = (req) => req.headers['x-real-ip']
@@ -135,11 +149,11 @@ const TOO_MANY = "Juda ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ri
 
 async function login(req, res) {
   const ip = clientIp(req);
-  const locked = lockLeft(ip);
-  if (locked) return res.status(429).json({ error: TOO_MANY, retry_after: locked });
-
-  const name = String(req.body?.login || '').trim().toLowerCase();
+  const name = String(req.body?.login || '').trim().toLowerCase().slice(0, 64);
   const password = String(req.body?.password || '');
+  const acctLock = () => (name ? lockLeft(acctKey(name), Date.now(), MAX_ACCOUNT_FAILS) : 0);
+  const locked = Math.max(lockLeft(ip), acctLock());
+  if (locked) return res.status(429).json({ error: TOO_MANY, retry_after: locked });
   let user = null;
   let tv = 0;
   try {
@@ -165,11 +179,20 @@ async function login(req, res) {
   }
 
   if (!user) {
-    const left = recordFail(ip);
-    if (left <= 0) return res.status(429).json({ error: TOO_MANY, retry_after: lockLeft(ip) });
+    const ipLeft = recordFail(ip);
+    const acctLeft = name ? recordFail(acctKey(name), Date.now(), MAX_ACCOUNT_FAILS) : MAX_ACCOUNT_FAILS;
+    await audit.log({ id: null, login: name || '-' }, 'login.fail', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) });
+    if (ipLeft === 0 || acctLeft === 0) { // blok aynan shu urinishda boshlandi — bir marta xabar (audit M-5)
+      const why = acctLeft === 0 ? `«${name}» loginiga 15 daqiqada ${MAX_ACCOUNT_FAILS} ta` : `bitta IP'dan 15 daqiqada ${MAX_FAILS} ta`;
+      alertAdmins(`⚠️ Web panel: ${why} noto'g'ri parol.\nLogin: ${name || '-'}\nIP: ${ip}\n15 daqiqaga bloklandi. Bu siz bo'lmasangiz — parolni almashtiring.`)
+        .catch((err) => console.error('ogohlantirish xatosi:', err.message));
+    }
+    const left = Math.min(ipLeft, acctLeft);
+    if (left <= 0) return res.status(429).json({ error: TOO_MANY, retry_after: Math.max(lockLeft(ip), acctLock()) });
     return res.status(401).json({ error: WRONG, attempts_left: left });
   }
   fails.delete(ip);
+  fails.delete(acctKey(name));
   if (user.id) await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
   await audit.log(user, 'login', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) }); // qurilma — client lib.deviceName
   setSession(req, res, user.id, tv);
@@ -187,12 +210,19 @@ async function sessionInfo(u) {
   return { ...publicUser(u), seller: mine ? mine.names : [] };
 }
 
-function logout(req, res) {
+/** Chiqish: shu loginning sessiyalari serverda ham tugaydi (token_version+1) — nusxalangan cookie ishlamay qoladi
+ * (2026-12-13, audit M-2). Narxi: boshqa qurilmalardan ham chiqadi. Zaxira admin (id 0) — faqat parol almashsa. */
+async function logout(req, res) {
+  const t = parseToken(parseCookies(req)[COOKIE_NAME]);
+  if (t && t.userId) {
+    await pool.query('UPDATE web_users SET token_version = token_version + 1, updated_at = now() WHERE id = $1 AND token_version = $2',
+      [t.userId, t.tv]).catch((err) => console.error('logout xatosi:', err.message));
+  }
   res.clearCookie(COOKIE_NAME);
   res.json({ ok: true });
 }
 
 module.exports = {
   requireAuth, guard, login, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  lockLeft, recordFail, MAX_FAILS, WINDOW_MS,
+  lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

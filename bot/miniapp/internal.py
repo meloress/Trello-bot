@@ -30,7 +30,7 @@ from core.database import async_session
 from db.repositories import DepartmentRepository, EmployeeRepository, PenaltyRuleRepository
 from miniapp.api import admin
 from miniapp.util import err
-from services import employee_service, packing_service, supply_service
+from services import employee_service, notification_service, packing_service, supply_service
 from utils.enums import Role
 from utils.modules import MEBEL, NAZORAT_TRELLO
 
@@ -293,6 +293,26 @@ async def set_supply_seller(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def security_alert(request: web.Request) -> web.Response:
+    """Web panel xavfsizlik ogohlantirishi (2026-12-13, audit M-5): ko'p xato kirish -> faol ADMIN'larga Telegram.
+    Matn oddiy (parse_mode yo'q) — login nomidagi belgilar xabarni buzolmaydi."""
+    text = str((await request.json()).get("text") or "").strip()[:1500]
+    if not text:
+        return err("text")
+    bot = request.config_dict.get("bot")
+    if bot is None:
+        return err("bot yo'q", 503)
+    sent = 0
+    for chat_id in await _admin_chat_ids():
+        sent += await notification_service._send(bot, chat_id, text, report_block=False)
+    return web.json_response({"ok": True, "sent": sent})
+
+
+async def _admin_chat_ids() -> list[int]:
+    async with async_session() as session:
+        return [e.telegram_id for e in await EmployeeRepository(session).list_by_role(Role.ADMIN) if e.telegram_id]
+
+
 def create_internal_app() -> web.Application:
     app = web.Application(middlewares=[internal_auth_middleware])
     app.router.add_get("/employees/{employee_id:\\d+}", admin.employee_detail)
@@ -315,4 +335,5 @@ def create_internal_app() -> web.Application:
     app.router.add_post("/supply/catalog/{item_id:\\d+}", save_catalog)
     app.router.add_post("/supply/roles/{employee_id:\\d+}", set_supply_roles)
     app.router.add_post("/supply/orders/{order_id:\\d+}/seller", set_supply_seller)
+    app.router.add_post("/security/alert", security_alert)
     return app
