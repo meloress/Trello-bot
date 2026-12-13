@@ -206,6 +206,7 @@ const IDLE_MS = 15 * 60e3;
 const ACTIVE_KEY = 'lastActive';
 const lastActive = () => { try { return Number(localStorage.getItem(ACTIVE_KEY)) || 0; } catch (e) { return 0; } };
 const markActive = () => { try { localStorage.setItem(ACTIVE_KEY, String(Date.now())); } catch (e) { /* bo'sh */ } };
+const IDLE_LOGOUT = { method: 'POST', body: JSON.stringify({ idle: true }) }; // ishonchli qurilma saqlanadi — keyin kod so'ralmaydi
 const idleTooLong = () => { const t = lastActive(); return Boolean(t) && Date.now() - t > IDLE_MS; };
 
 function useIdleLogout(active, onIdle) {
@@ -241,7 +242,7 @@ function App() {
   useEffect(() => {
     api('/api/session').then((r) => {
       if (!idleTooLong()) { markActive(); return setAuthed(true, r.user); }
-      return api('/api/logout', { method: 'POST' }).catch(() => {}).then(() => setAuthed('idle', null)); // uzoq turgan sahifa/brauzer
+      return api('/api/logout', IDLE_LOGOUT).catch(() => {}).then(() => setAuthed('idle', null)); // uzoq turgan sahifa/brauzer
     }).catch(() => setAuthed(false));
     const off = () => setAuthedState((a) => (a === true ? 'expired' : false)); // ishlab turganda 401 = sessiya tugadi
     window.addEventListener('unauthorized', off);
@@ -249,7 +250,7 @@ function App() {
   }, []);
   useEffect(() => setMenu(false), [route.join('/')]);
   const onIdle = useCallback(() => {
-    api('/api/logout', { method: 'POST' }).catch(() => {});
+    api('/api/logout', IDLE_LOGOUT).catch(() => {});
     setAuthed('idle', null);
   }, []);
   useIdleLogout(authed === true, onIdle);

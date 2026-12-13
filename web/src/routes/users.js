@@ -5,7 +5,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail } = require('../auth');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, setTrust } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { parseRange } = require('./analytics');
 
@@ -81,6 +81,7 @@ router.post('/me/password', wrap('me/password', async (req, res) => {
   );
   await audit.log(req.user, 'password.change', '');
   setSession(req, res, req.user.id, u.token_version); // shu qurilmada qoladi, boshqalaridan chiqadi
+  if (needs2fa(req.user)) setTrust(req, res, req.user.id, u.token_version); // shu brauzerga ishonch qoladi, boshqalariga yo'q
   if (!req.user.must_change_password) notifyOwner(req.user.employee_id, `«${req.user.login}» loginining paroli almashtirildi. Boshqa qurilmalardagi kirishlar yopildi`, req);
   res.json({ ok: true });
 }));

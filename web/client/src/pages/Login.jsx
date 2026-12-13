@@ -82,6 +82,10 @@ function TwoFactor({ step, onDone, onBack }) {
             : "Kod Telegram'ga yuborilmadi. Zaxira kodlardan birini yozing (masalan abcde-fghjk).")
           : "Telegram'ga @melorestrellobot 6 xonali kod yubordi. 5 daqiqa ichida shu yerga yozing."}
       </p>
+      <p className="text-[12.5px] text-faint">
+        Bu brauzer eslab qolinadi: «Chiqish» bosmaguningizcha keyingi kirishlarda kod so'ralmaydi. Begona kompyuterda kirgan
+        bo'lsangiz, ishingiz tugagach «Chiqish»ni bosing.
+      </p>
       <Field id="code" label={backup ? 'Zaxira kod' : 'Telegram kodi'} icon={KeyRound} invalid={Boolean(error)} filled={Boolean(code)}>
         <input id="code" placeholder=" " autoFocus autoComplete="one-time-code" inputMode={backup ? 'text' : 'numeric'}
           autoCapitalize="none" spellCheck={false} maxLength={backup ? 20 : 6} value={code}

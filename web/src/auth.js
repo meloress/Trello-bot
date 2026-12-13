@@ -101,6 +101,27 @@ function setSession(req, res, userId, tv) {
   });
 }
 
+/* Ishonchli qurilma (2026-12-13, user: "doimiy eslab qolsin, chiqish bosilsa shundan keyin so'ralsin"): Telegram kodi bilan
+ * kirgan brauzerga alohida cookie. Keyingi kirishda shu brauzerdan parol yetadi, kod so'ralmaydi. Cookie token_version'ga
+ * bog'langan: «Chiqish», parol almashtirish, «hamma qurilmalardan chiqish» va admin parolni tiklashi uni bekor qiladi.
+ * 15 daqiqa harakatsizlikdan chiqish (idle) token_version'ni oshirmaydi — ishonch saqlanadi. Muddati 400 kun (brauzer
+ * chegarasi), har kirishda yangilanadi — amalda doimiy. Parol almashtirish/zaxira kodlarda Telegram kodi baribir so'raladi. */
+const TRUST_COOKIE = 'melores_trust';
+const TRUST_TTL_MS = 400 * 24 * 3600e3;
+const trustSig = (userId, tv) => sign(`trust.${userId}.${tv}`);
+function setTrust(req, res, userId, tv) {
+  res.cookie(TRUST_COOKIE, `${userId}.${tv}.${trustSig(userId, tv)}`, {
+    httpOnly: true, sameSite: 'strict', secure: req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: TRUST_TTL_MS,
+  });
+}
+function trusted(req, userId, tv) {
+  const [u, t, sig] = String(parseCookies(req)[TRUST_COOKIE] || '').split('.');
+  if (Number(u) !== userId || Number(t) !== tv || !sig) return false;
+  const want = Buffer.from(trustSig(userId, tv));
+  const got = Buffer.from(sig);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
 // Parolni terib topishga qarshi: bir IP'dan 15 daqiqada 5 ta noto'g'ri urinish -> qolgan vaqtga blok, va bitta
 // loginga (qaysi IP'dan bo'lmasin) 15 daqiqada 10 ta -> o'sha login bloklanadi (2026-12-13, audit M-3: ko'p IP'dan hujum).
 // Narxi: kimdir ataylab adminni 15 daqiqaga qulflab qo'yishi mumkin — shuning uchun chegara IP'nikidan baland.
@@ -272,6 +293,7 @@ async function verifyLogin(req, res) {
       .catch((err) => console.error('ogohlantirish xatosi:', err.message));
   }
   setSession(req, res, user.id, c.tv);
+  setTrust(req, res, user.id, c.tv); // shu brauzer endi ishonchli — «Chiqish»gacha kod so'ralmaydi
   res.json({ ok: true, user: await sessionInfo(user) });
 }
 
@@ -382,7 +404,7 @@ async function login(req, res) {
         await pool.query('UPDATE web_users SET must_change_password = true, updated_at = now() WHERE id = $1', [user.id]);
         user.must_change_password = true;
       }
-      if (needs2fa(user)) return await startTwoFactor(req, res, user, tv, row, ip);
+      if (needs2fa(user) && !trusted(req, user.id, tv)) return await startTwoFactor(req, res, user, tv, row, ip);
     }
   } catch (err) {
     console.error('login xatosi:', err);
@@ -405,7 +427,9 @@ async function login(req, res) {
   fails.delete(ip);
   fails.delete(acctKey(name));
   if (user.id) await pool.query('UPDATE web_users SET last_login_at = now() WHERE id = $1', [user.id]).catch(() => {});
-  await audit.log(user, 'login', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) }); // qurilma — client lib.deviceName
+  const via = needs2fa(user) ? { via: 'trusted' } : {}; // 2FA'li, lekin kodsiz — shu brauzer ilgari kod bilan kirgan
+  await audit.log(user, 'login', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300), ...via }); // qurilma — client lib.deviceName
+  if (needs2fa(user)) setTrust(req, res, user.id, tv); // muddatini yangilaydi
   setSession(req, res, user.id, tv);
   res.json({ ok: true, user: await sessionInfo(user) });
 }
@@ -423,8 +447,15 @@ async function sessionInfo(u) {
 
 /** Chiqish: shu loginning sessiyalari serverda ham tugaydi (token_version+1) — nusxalangan cookie ishlamay qoladi
  * (2026-12-13, audit M-2). Narxi: boshqa qurilmalardan ham chiqadi. */
+/** POST /api/logout. { idle: true } — harakatsizlikdan avtomatik chiqish: faqat shu brauzerning cookie'si o'chadi,
+ * ishonchli qurilma saqlanadi. Aks holda («Chiqish» tugmasi) token_version oshadi — hamma sessiya va ishonch bekor. */
 async function logout(req, res) {
   const t = parseToken(parseCookies(req)[COOKIE_NAME]);
+  if (req.body?.idle === true) {
+    res.clearCookie(COOKIE_NAME);
+    return res.json({ ok: true });
+  }
+  res.clearCookie(TRUST_COOKIE);
   if (t && t.userId) {
     await pool.query('UPDATE web_users SET token_version = token_version + 1, updated_at = now() WHERE id = $1 AND token_version = $2',
       [t.userId, t.tv]).catch((err) => console.error('logout xatosi:', err.message));
@@ -435,6 +466,6 @@ async function logout(req, res) {
 
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  needs2fa, mustRenew, stepUp, stepUpNeeded, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
+  needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

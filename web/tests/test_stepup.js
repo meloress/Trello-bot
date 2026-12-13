@@ -6,11 +6,21 @@ const path = require('path');
 const stub = (rel, exports) => { require.cache[path.resolve(__dirname, '../src', rel)] = { id: rel, loaded: true, exports }; };
 const audits = [];
 const botCalls = [];
-stub('config/db.js', { query: async () => { throw new Error('test: baza ishlatilmasin'); }, on() {} });
+let dbRow = null; // login() testi uchun: faqat o'qish so'rovlari soxta javob oladi
+stub('config/db.js', {
+  query: async (sql) => {
+    if (dbRow && /lower\(w\.login\)|WHERE w\.id = \$1/.test(sql)) return { rows: [dbRow] };
+    if (dbRow && /web_backup_codes/.test(sql)) return { rows: [{ n: 0 }] };
+    if (dbRow && /^UPDATE web_users SET last_login_at/.test(sql)) return { rows: [] };
+    throw new Error('test: baza ishlatilmasin');
+  },
+  on() {},
+});
 stub('audit.js', { log: async (u, action, t, d) => { audits.push([action, d.purpose]); } });
 stub('routes/manage.js', { callBot: async (bot, method, p, body) => { botCalls.push([p, body]); return { status: 200, data: {} }; } });
 
-const { stepUp, stepUpNeeded, verifyLogin } = require('../src/auth');
+const { stepUp, stepUpNeeded, verifyLogin, setTrust, trusted, TRUST_COOKIE, logout, login } = require('../src/auth');
+const { hashPassword } = require('../src/access');
 
 const res = () => {
   const r = { code: 200, body: null };
@@ -75,6 +85,47 @@ const plain = { id: 5, login: 'ali', employee_id: 12, rights: { full: false }, h
   for (let i = 0; i < 5; i += 1) await stepUp(req(plain, { challenge: ch2, code: bad2 }), (r = res()), 'password');
   assert.strictEqual(r.body.expired, true);
   assert.strictEqual(await stepUp(req(plain, { challenge: ch2, code: good2 }), res(), 'password'), false);
+
+  // Ishonchli qurilma: kod bilan kirgan brauzer — keyingi safar kodsiz; token_version oshsa («Chiqish») — yana kod
+  const jar = {};
+  const cres = { cookie: (k, v) => { jar[k] = v; }, clearCookie: (k) => { jar[`cleared:${k}`] = true; }, json() {} };
+  setTrust({ headers: {} }, cres, 5, 3);
+  const withCookie = (v) => ({ headers: { cookie: `${TRUST_COOKIE}=${encodeURIComponent(v)}` } });
+  assert.strictEqual(trusted(withCookie(jar[TRUST_COOKIE]), 5, 3), true);
+  assert.strictEqual(trusted(withCookie(jar[TRUST_COOKIE]), 5, 4), false); // chiqish / parol almashgan
+  assert.strictEqual(trusted(withCookie(jar[TRUST_COOKIE]), 6, 3), false); // boshqa login
+  assert.strictEqual(trusted(withCookie(jar[TRUST_COOKIE].replace(/.$/, (ch) => (ch === 'a' ? 'b' : 'a'))), 5, 3), false); // soxta
+  assert.strictEqual(trusted(withCookie('5.3.'), 5, 3), false);
+  assert.strictEqual(trusted({ headers: {} }, 5, 3), false);
+  // Harakatsizlikdan chiqish ishonchni o'chirmaydi, «Chiqish» o'chiradi
+  await logout({ body: { idle: true }, headers: {} }, cres);
+  assert.strictEqual(jar[`cleared:${TRUST_COOKIE}`], undefined);
+  await logout({ body: {}, headers: {} }, cres);
+  assert.strictEqual(jar[`cleared:${TRUST_COOKIE}`], true);
+
+  // login(): admin shu brauzerdan ilgari kod bilan kirgan bo'lsa — kodsiz kiradi, aks holda kod so'raladi
+  dbRow = { id: 5, login: 'boss', full_name: 'Boss Bossov', employee_id: 12, is_active: true, token_version: 3, pages: [], actions: [],
+    must_change_password: false, password_hash: await hashPassword('Kuchli-Parol-2026!'), employee_role: 'admin',
+    employee_name: 'Boss', employee_active: true, has_telegram: true };
+  const loginReq = (cookie) => ({ body: { login: 'boss', password: 'Kuchli-Parol-2026!' }, headers: { 'x-real-ip': '7.7.7.7', ...(cookie ? { cookie } : {}) }, socket: {} });
+  const lres = () => { const r = res(); r.cookies = {}; r.cookie = (k, v) => { r.cookies[k] = v; }; return r; };
+  r = lres();
+  await login(loginReq(), r);
+  assert.strictEqual(r.body.two_factor, true, 'ishonchsiz brauzer — kod');
+  r = lres();
+  await login(loginReq(`${TRUST_COOKIE}=${encodeURIComponent(jar[TRUST_COOKIE])}`), r);
+  assert.strictEqual(r.body.ok, true, 'ishonchli brauzer — kodsiz');
+  assert.ok(r.cookies.session && r.cookies[TRUST_COOKIE]);
+  dbRow.token_version = 4; // «Chiqish» bosilgan
+  r = lres();
+  await login(loginReq(`${TRUST_COOKIE}=${encodeURIComponent(jar[TRUST_COOKIE])}`), r);
+  assert.strictEqual(r.body.two_factor, true, 'chiqishdan keyin — yana kod');
+  // ...kodni yozsa — shu brauzer yangi token_version bilan yana ishonchli bo'ladi
+  const code4 = botCalls[botCalls.length - 1][1].code;
+  const vres = lres();
+  await verifyLogin({ body: { challenge: r.body.challenge, code: code4 }, headers: { 'x-real-ip': '7.7.7.7' }, socket: {} }, vres);
+  assert.strictEqual(vres.body.ok, true);
+  assert.strictEqual(trusted(withCookie(vres.cookies[TRUST_COOKIE]), 5, 4), true);
 
   console.log('test_stepup: OK');
 })().catch((err) => { console.error(err); process.exit(1); });

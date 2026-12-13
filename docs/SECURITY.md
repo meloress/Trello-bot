@@ -16,6 +16,10 @@ repoda saqlanmaydi.
   - kod 5 daqiqa amal qiladi, bir marta ishlatiladi, 5 ta urinish beriladi;
   - 15 daqiqada ko'pi bilan 5 ta kod yuboriladi.
 
+  Kod bilan kirgan brauzer eslab qolinadi: keyingi kirishlarda shu brauzerdan parol yetadi. «Chiqish» (istalgan
+  qurilmada), parol almashtirish, «hamma qurilmalardan chiqish» yoki admin parolni tiklasa — hamma brauzerda yana kod
+  so'raladi. 15 daqiqalik avtomatik chiqish eslab qolishni o'chirmaydi.
+
   Telegram ishlamasa — Profil'da yaratiladigan 10 ta bir martalik zaxira kod. Bazada faqat xeshi saqlanadi,
   ishlatilganda adminlarga xabar ketadi. Telegram'i ham, zaxira kodi ham yo'q to'liq login kira olmaydi.
 - **Parol terib topishga qarshi blok.**
