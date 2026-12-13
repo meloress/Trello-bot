@@ -247,6 +247,9 @@ def _read_xlsx(data: bytes) -> list[list[str]]:
     """Birinchi varaq, stdlib bilan (xlsx = zip + XML) — yangi kutubxona kerak emas."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
+        # zip bomba: hajm sarlavhadan, o'qishdan OLDIN (sharedStrings ham — audit L-7)
+        if sum(z.getinfo(n).file_size for n in names if n == "xl/sharedStrings.xml" or n.startswith("xl/worksheets/")) > XLSX_MAX_UNPACKED:
+            raise UnsupportedFormat("Jadval juda katta")
         shared = []
         if "xl/sharedStrings.xml" in names:
             for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", _NS):
@@ -255,9 +258,6 @@ def _read_xlsx(data: bytes) -> list[list[str]]:
         if not sheets:
             raise UnsupportedFormat("xlsx ichida varaq topilmadi")
         sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in sheets else sheets[0]
-        # 10 MB xlsx ochilganda gigabaytlab bo'lishi mumkin (zip bomba) — butun bot xotirasi to'lmasin
-        if sum(z.getinfo(n).file_size for n in (sheet, "xl/sharedStrings.xml") if n in names) > XLSX_MAX_UNPACKED:
-            raise UnsupportedFormat("Jadval juda katta")
         rows = []
         for row in ET.fromstring(z.read(sheet)).iter(f"{{{_NS['m']}}}row"):
             values: dict[int, str] = {}

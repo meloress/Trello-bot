@@ -55,6 +55,10 @@ async def no_cache_middleware(request: web.Request, handler) -> web.StreamRespon
     except json.JSONDecodeError:  # buzuq JSON tana — 500 emas, 400 (2026-12-12 audit)
         response = web.json_response({"error": "JSON noto'g'ri"}, status=400)
     response.headers.setdefault("Cache-Control", "no-cache")
+    # audit L-3 (2026-12-13): brauzer turini taxmin qilmasin, havola orqali manzil sizmasin. frame-ancestors YO'Q —
+    # Telegram Web Mini App'ni iframe ichida ochadi.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
 
 

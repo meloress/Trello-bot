@@ -1092,6 +1092,12 @@ async def stop_stats(request: web.Request) -> web.Response:
     )
 
 
+def csv_cell(value) -> str:
+    """Excel formula bo'lib ishlamasin (= + - @ bilan boshlangan matn) — web'dagi lib.js csvCell bilan bir xil (audit L-6)."""
+    text = str(value or "")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 @routes.post("/stats/export")
 async def export_stats(request: web.Request) -> web.Response:
     """SPEC.md §11 "Excel'ga eksport" — CSV sifatida (Excel uni to'g'ridan-
@@ -1129,7 +1135,7 @@ async def export_stats(request: web.Request) -> web.Response:
     )
     for s in stats:
         writer.writerow([
-            s.full_name, ROLE_LABELS.get(s.role, s.role.value), s.completed_tasks,
+            csv_cell(s.full_name), ROLE_LABELS.get(s.role, s.role.value), s.completed_tasks,
             s.total_score, s.penalty_count, s.avg_completion_hours,
         ])
 

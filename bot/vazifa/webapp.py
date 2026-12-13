@@ -396,7 +396,11 @@ async def media_file(request):
         raise _err(413, "too_big")
     data = await bot.download_file(f.file_path)
     ctype = mimetypes.guess_type(f.file_path or "")[0] or _CT.get(m.file_type, "application/octet-stream")
-    return web.Response(body=data.read(), content_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+    headers = {"Cache-Control": "private, max-age=3600"}
+    if not ctype.startswith(("image/", "video/", "audio/")) or ctype == "image/svg+xml":
+        # hujjat (html/svg/js bo'lishi mumkin) Mini App domenida sahifa bo'lib ochilmasin — audit L-3
+        ctype, headers["Content-Disposition"] = "application/octet-stream", "attachment"
+    return web.Response(body=data.read(), content_type=ctype, headers=headers)
 
 
 # --- Bosh sahifa va statistika (TZ §10.3) ---------------------------------------------------------
