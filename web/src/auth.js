@@ -8,7 +8,7 @@
  */
 const crypto = require('crypto');
 const pool = require('./config/db');
-const { rightsOf, rightFor, can, verifyPassword, hashPassword } = require('./access');
+const { rightsOf, rightFor, can, verifyPassword, hashPassword, passwordProblem } = require('./access');
 const audit = require('./audit');
 const { myOrders } = require('./seller');
 
@@ -293,6 +293,10 @@ const clientIp = (req) => req.headers['x-real-ip']
 
 // Noma'lum loginda ham bir xil vaqt ketsin (login borligini vaqtdan bilib bo'lmasin)
 const DUMMY_HASH = hashPassword('dummy-password');
+
+/** Admin/rahbarning hozirgi paroli yangi talabga mos kelmasa — kirgach almashtirishga majbur (2026-12-13). */
+const mustRenew = (user, password) => Boolean(user.rights.full) && !user.must_change_password
+  && Boolean(passwordProblem(password, { login: user.login, full_name: user.full_name }));
 const WRONG = 'Login yoki parol noto\'g\'ri';
 const TOO_MANY = "Juda ko'p noto'g'ri urinish. Birozdan keyin qayta urinib ko'ring.";
 
@@ -320,6 +324,10 @@ async function login(req, res) {
         }
         user = sessionUser(row, row.token_version);
         tv = row.token_version;
+        if (mustRenew(user, password)) {
+          await pool.query('UPDATE web_users SET must_change_password = true, updated_at = now() WHERE id = $1', [user.id]);
+          user.must_change_password = true;
+        }
         if (needs2fa(user)) return await startTwoFactor(req, res, user, tv, row, ip);
       }
     }
@@ -374,6 +382,6 @@ async function logout(req, res) {
 
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  needs2fa, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
+  needs2fa, mustRenew, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

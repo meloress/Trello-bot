@@ -91,3 +91,14 @@ assert.strictEqual(new Set(codes).size, 10);
 assert.ok(codes.every((c) => /^[a-hj-km-np-z2-9]{5}-[a-hj-km-np-z2-9]{5}$/.test(c)));  // o/0, l/1, i yo'q
 assert.strictEqual(normBackup(' ABCDE-fghjk '), 'abcdefghjk');
 console.log('test_login 2FA: OK');
+
+// Admin/rahbar: kirishda paroli yangi talabga mos kelmasa — almashtirishga majbur (2026-12-13)
+{
+  const { mustRenew } = require('../src/auth');
+  const full = { login: 'mohira', full_name: 'Mohira S', must_change_password: false, rights: { full: true } };
+  assert.strictEqual(mustRenew(full, '12345678'), true, 'zaif parol — majbur');
+  assert.strictEqual(mustRenew(full, 'Tog-yoli-uzun-7wq'), false, 'kuchli parol — yo\'q');
+  assert.strictEqual(mustRenew({ ...full, rights: { full: false } }, '12345678'), false, 'oddiy login — tegilmaydi');
+  assert.strictEqual(mustRenew({ ...full, must_change_password: true }, '12345678'), false, 'allaqachon belgilangan');
+}
+console.log('mustRenew OK');
