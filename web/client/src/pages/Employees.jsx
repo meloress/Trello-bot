@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Info, Link2Off, Plus, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, qs, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx } from '../components/ui';
+import { ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, useApi } from '../lib';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
 import { TitleDialog } from './Titles';
@@ -104,10 +104,45 @@ const COLUMNS = [
   },
 ];
 
+const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
+/** Shohsupa: davrning eng yaxshi uchtasi (lib.js podium). O'rtada 1-o'rin, chapda 2, o'ngda 3. Bosilsa — xodim sahifasi. */
+function Podium({ rows }) {
+  const top = podium(rows);
+  if (!top.length) return null;
+  const slots = [[top[1], 2], [top[0], 1], [top[2], 3]].filter(([r]) => r);
+  return (
+    <Card title="Davrning eng yaxshilari" hint="Jarimasizlar orasidan: ball, keyin rejada tugatgan bosqichlari va checklist bo'yicha">
+      <ol className="mx-auto flex max-w-[560px] items-end justify-center gap-2 sm:gap-4">
+        {slots.map(([r, place]) => {
+          const plan = r.order_stages ? r.order_stages.done - r.order_stages.late : 0;
+          return (
+            <li key={r.id} className={cx('ui-podium flex min-w-0 flex-1 flex-col items-center', MEDAL[place])} style={{ '--d': `${(3 - place) * 140}ms` }}>
+              <button onClick={() => go(`employees/${r.id}`)} className="ui-podium-who group flex w-full min-w-0 flex-col items-center gap-1 rounded-xl px-1 pb-2 text-center">
+                <span className="ui-podium-av relative rounded-full">
+                  <Avatar name={r.full_name} size={place === 1 ? 64 : 52} />
+                </span>
+                <span className="mt-1 w-full truncate text-[13.5px] font-semibold text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>
+                <span className="w-full truncate text-[12px] text-soft">
+                  <span className={cx('num font-semibold', ballTone(r.total))}>{fmtBall(r.total)}</span>
+                  {plan ? ` · ${plan} bosqich rejada` : r.order_stages?.done ? ` · ${r.order_stages.done} bosqich tugatdi`
+                    : r.checklist_asked ? ` · checklist ${fmtPct(r.checklist_pct)}` : ''}
+                </span>
+              </button>
+              <span className="ui-podium-step num font-display" style={{ height: place === 1 ? 104 : place === 2 ? 78 : 58 }} aria-label={`${place}-o'rin`}>
+                {place}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
+  );
+}
+
 /** Ball reytingi: faqat balli bor xodimlar, eng ko'p yo'qotgan tepada. Rang + yozuv (ishora bilan). */
 function BallRanking({ rows }) {
   const data = rows.filter((r) => r.total).sort((a, b) => a.total - b.total).map((r) => ({ id: r.id, name: r.full_name, total: r.total }));
-  if (!data.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda ball yozilmagan.</p>;
+  if (!data.length) return <Empty>Bu davrda ball yozilmagan.</Empty>;
   return (
     <ResponsiveContainer width="100%" height={Math.max(140, data.length * 38 + 30)}>
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }}>
@@ -139,7 +174,7 @@ function StageLoad({ rows }) {
   const data = rows.filter((r) => r.order_stages && (r.order_stages.done || r.order_stages.now))
     .sort((a, b) => (b.order_stages.done + b.order_stages.now) - (a.order_stages.done + a.order_stages.now))
     .map((r) => ({ id: r.id, name: r.full_name, ontime: r.order_stages.done - r.order_stages.late, late: r.order_stages.late, now: r.order_stages.now }));
-  if (!data.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda bot tahlilida xodimga bog'langan bosqich yo'q.</p>;
+  if (!data.length) return <Empty>Bu davrda bot tahlilida xodimga bog'langan bosqich yo'q.</Empty>;
   const series = [
     { key: 'ontime', label: 'Rejada tugatgan', color: 'var(--st-good)' },
     { key: 'late', label: 'Kech tugatgan', color: 'var(--st-bad)' },
@@ -254,6 +289,8 @@ export default function Employees({ period }) {
           tone={total < 0 ? 'bad' : total > 0 ? 'good' : null}
           delta={{ cur: Math.round(total * 100) / 100, prev: prevAny ? Math.round(prevTotal * 100) / 100 : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
       </div>
+
+      <Podium rows={rows.filter((r) => FIELD.includes(r.role))} />
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Zakaz bosqichlari: kim qanday ishlayapti" hint="Davrda tugatgan bosqichlari rejaga nisbatan va hozir qo'lidagilari (bot tahlili)">

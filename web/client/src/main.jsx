@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import {
   BookOpen, Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
@@ -129,11 +130,23 @@ function ThemeToggle() {
       ? document.documentElement.dataset.theme === 'dark'
       : window.matchMedia('(prefers-color-scheme: dark)').matches
   );
-  const flip = () => {
+  // Yangi rang tugma turgan joydan doira bo'lib butun ekranga yoyiladi (View Transitions; yo'q brauzerda — darhol)
+  const flip = (e) => {
     const next = dark ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('theme', next); } catch (e) { /* bo'sh */ }
-    setDark(!dark);
+    const apply = () => {
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('theme', next); } catch (err) { /* bo'sh */ }
+      setDark(!dark);
+    };
+    const root = document.documentElement;
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    root.style.setProperty('--vt-x', `${x}px`);
+    root.style.setProperty('--vt-y', `${y}px`);
+    root.style.setProperty('--vt-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
+    root.classList.add('vt-theme');
+    document.startViewTransition(() => flushSync(apply)).finished.finally(() => root.classList.remove('vt-theme'));
   };
   return (
     <button onClick={flip} aria-label={dark ? 'Yorug\' rejim' : "Qorong'i rejim"} className="rounded-lg p-2 text-rail-soft hover:bg-white/5 hover:text-rail-ink">

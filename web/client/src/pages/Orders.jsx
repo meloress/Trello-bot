@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { STAGE_STATUS, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
+import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { OrderDialog, OrderState, Pipeline, STAGE } from '../components/Orders';
 
@@ -47,7 +47,7 @@ function Strip({ v }) {
 /** Har bosqichga haqiqatda o'rtacha necha kun ketdi va reja qancha edi — qaysi bosqich zakazni ushlab qolyapti. */
 function StageDurations({ pipeline }) {
   const data = pipeline.filter((p) => p.done && p.avg_days !== null).map((p) => ({ name: STAGE[p.key], real: p.avg_days, plan: p.avg_plan_days, done: p.done }));
-  if (!data.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda tugagan bosqich yo'q.</p>;
+  if (!data.length) return <Empty>Bu davrda tugagan bosqich yo'q.</Empty>;
   return (
     <>
       <ul className="mb-3 flex gap-4 text-[12.5px] text-soft">

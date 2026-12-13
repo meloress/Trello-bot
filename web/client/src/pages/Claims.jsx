@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Repeat, ShieldCheck, X } from 'lucide-react';
+import { Image, Repeat, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { VAZIFA_STATUS, api, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
+import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { STAGE } from '../components/Orders';
 import { Avatar } from './Employees';
@@ -67,7 +67,7 @@ function Ratings({ r }) {
 
 /** Bir o'lchovli taqsimot: turlar yoki aybdorlar (uzun yorliqli gorizontal ustunlar). */
 function Bars({ rows, color, empty, nameW = 170 }) {
-  if (!rows.length || !rows.some((r) => r.value)) return <p className="py-10 text-center text-[13.5px] text-faint">{empty}</p>;
+  if (!rows.length || !rows.some((r) => r.value)) return <Empty>{empty}</Empty>;
   return (
     <ResponsiveContainer width="100%" height={Math.max(120, rows.length * 40 + 30)}>
       <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 24, bottom: 0, left: 0 }}>
@@ -238,7 +238,7 @@ export default function Claims({ period }) {
               ))}
             </ul>
           ) : (
-            <p className="flex items-center gap-2 px-5 py-6 text-[13.5px] text-faint"><ShieldCheck size={16} aria-hidden />Bu davrda bitta zakazga takroriy da'vo yo'q.</p>
+            <Empty tone="good" compact>Bu davrda bitta zakazga takroriy da'vo yo'q.</Empty>
           )}
         </Card>
       </div>

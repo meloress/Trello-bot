@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Clock, Plus, X, XCircle } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { VAZIFA_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
+import { VAZIFA_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, useApi } from '../lib';
+import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
 import { fillDays } from '../components/charts';
@@ -81,7 +81,7 @@ function PeopleLoad({ rows }) {
   const data = rows.filter((p) => p.given || p.open).map((p) => ({
     name: p.name, ontime: p.on_time, late: p.late, open: p.open - p.overdue, overdue: p.overdue,
   })).sort((a, b) => (b.ontime + b.late + b.open + b.overdue) - (a.ontime + a.late + a.open + a.overdue));
-  if (!data.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda ijrochiga berilgan vazifa yo'q.</p>;
+  if (!data.length) return <Empty>Bu davrda ijrochiga berilgan vazifa yo'q.</Empty>;
   const series = [
     { key: 'ontime', label: "O'z vaqtida yopgan", color: 'var(--st-good)' },
     { key: 'late', label: 'Kech yopgan', color: 'var(--st-bad)' },
@@ -115,7 +115,7 @@ function PeopleLoad({ rows }) {
 /** Kunlar bo'yicha: nechta vazifa berildi va nechtasi yopildi. */
 function Flow({ daily, range }) {
   const data = fillDays(daily, range.from, range.to, { given: 0, closed: 0 });
-  if (!daily.length) return <p className="py-10 text-center text-[13.5px] text-faint">Bu davrda vazifa berilmagan va yopilmagan.</p>;
+  if (!daily.length) return <Empty>Bu davrda vazifa berilmagan va yopilmagan.</Empty>;
   const series = [
     { key: 'given', label: 'Berildi', color: 'var(--s-trello)' },
     { key: 'closed', label: 'Yopildi', color: 'var(--s-vazifa)' },
@@ -266,7 +266,8 @@ export default function Tasks({ period }) {
           onClick={() => setFilter('open')} />
         <Metric label="Davrda berildi" value={t.given}
           sub={`${t.done} yopildi · ${t.cancelled} bekor qilindi · ${t.given - t.done - t.cancelled} hali ochiq`}
-          delta={{ cur: t.given, prev: prevAny ? prev.given : null, better: 'up', fmt: fmtNum }} />
+          delta={{ cur: t.given, prev: prevAny ? prev.given : null, better: 'up', fmt: fmtNum }}
+          spark={{ values: t.given && runningSum(fillDays(data.daily, data.range.from, data.range.to, { given: 0, closed: 0 }), (d) => d.given), label: 'Davr boshidan har kuni: berilgan vazifalar' }} />
         <Metric label="O'z vaqtida yopildi" value={fmtPct(t.on_time_pct)}
           sub={t.done ? `${t.on_time} / ${t.done} vazifa · o'rtacha ${fmtHours(t.avg_close_h)}da yopiladi` : "davrda yopilgan vazifa yo'q"}
           tone={t.on_time_pct !== null && t.on_time_pct < 70 ? 'bad' : null}

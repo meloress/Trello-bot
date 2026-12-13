@@ -467,3 +467,41 @@ export function formatParts(p, x) {
   const sign = x < 0 && Number(r) !== 0 ? p.minus : x > 0 && p.plus ? '+' : '';
   return p.pre + sign + i + (f ? p.sep + f : '') + p.post;
 }
+
+/**
+ * Kichik grafik (Metric ichida): qiymatlar → SVG yo'li, viewBox 0..100 × 0..h. x — kunning davrdagi o'rni (bo'sh kun ham joy
+ * egallaydi), null qiymat chizilmaydi; 2 tadan kam nuqta → null. last.y — foizda (HTML nuqta uchun).
+ */
+export function sparkPath(values, h = 28) {
+  const pts = values.map((v, i) => [i, v]).filter(([, v]) => typeof v === 'number' && Number.isFinite(v));
+  if (pts.length < 2) return null;
+  const n = values.length - 1;
+  const ys = pts.map(([, v]) => v);
+  const lo = Math.min(...ys), hi = Math.max(...ys), pad = 2;
+  const r = (x) => Math.round(x * 10) / 10;
+  const xy = pts.map(([i, v]) => [r((i / n) * 100), r(hi === lo ? h / 2 : pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad))]);
+  const line = xy.map(([x, y], k) => `${k ? 'L' : 'M'}${x} ${y}`).join('');
+  const [lx, ly] = xy[xy.length - 1];
+  return { line, area: `${line}L${lx} ${h}L${xy[0][0]} ${h}Z`, last: { x: lx, y: r((ly / h) * 100) } };
+}
+
+/** Kunlar bo'yicha o'sib boruvchi yig'indi (2 xonagacha yaxlitlangan). */
+export const runningSum = (rows, f) => { let t = 0; return rows.map((r) => (t = Math.round((t + f(r)) * 100) / 100)); };
+
+/** O'sib boruvchi ulush %: yig'ilgan a / yig'ilgan b; b hali 0 bo'lsa — null. */
+export function runningPct(rows, a, b) {
+  let x = 0, y = 0;
+  return rows.map((r) => { x += a(r); y += b(r); return y ? Math.round((x / y) * 1000) / 10 : null; });
+}
+
+/**
+ * Shohsupa: davrning eng yaxshi uchtasi — jarimasizlar (ball ≥ 0) orasidan, faoliyati borlar. Tartib: ball (ko'pi), rejada
+ * tugatgan bosqich, checklist %, ism.
+ */
+export function podium(rows) {
+  const onPlan = (r) => (r.order_stages ? r.order_stages.done - r.order_stages.late : 0);
+  return rows
+    .filter((r) => r.total >= 0 && (r.total > 0 || r.order_stages?.done || r.checklist_asked))
+    .sort((a, b) => b.total - a.total || onPlan(b) - onPlan(a) || (b.checklist_pct ?? -1) - (a.checklist_pct ?? -1) || a.full_name.localeCompare(b.full_name))
+    .slice(0, 3);
+}

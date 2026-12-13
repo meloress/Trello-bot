@@ -115,22 +115,25 @@ export default function Login({ onDone, expired }) {
 
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.1fr_1fr]">
-      <aside className="hidden flex-col justify-between bg-rail p-12 text-rail-ink lg:flex">
+      <aside className="lg-aside hidden flex-col justify-between bg-rail p-12 text-rail-ink lg:flex">
+        <span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden />
         <div className="flex items-center gap-3">
-          <img src="/mark-white.png" alt="" className="h-9 w-auto" draggable={false} />
-          <div>
+          <img src="/mark-white.png" alt="" className="lg-logo-in h-9 w-auto" draggable={false} />
+          <div className="lg-pop-in">
             <p className="font-display text-[19px] font-semibold">Melores</p>
             <p className="text-[13px] text-rail-soft">Ishlab chiqarish nazorati</p>
           </div>
         </div>
         <div>
           <h2 className="font-display text-[40px] font-semibold leading-[1.1] tracking-tight">
-            Har bir zakaz,<br />har bir bosqich,<br />har bir xodim.
+            <span className="lg-line"><span>Har bir zakaz,</span></span>
+            <span className="lg-line"><span>har bir bosqich,</span></span>
+            <span className="lg-line"><span>har bir xodim.</span></span>
           </h2>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-rail-soft">
             Uchta bot yozgan ma'lumot bitta joyda — kim qayerda kechikyapti va nega.
           </p>
-          <ul className="mt-8 max-w-md space-y-3.5">
+          <ul className="lg-stagger mt-8 max-w-md space-y-3.5">
             {SOURCES.map(({ icon: Icon, name, text }) => (
               <li key={name} className="flex gap-3">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5">
@@ -154,7 +157,7 @@ export default function Login({ onDone, expired }) {
 
         <div className="relative z-10 w-full max-w-[400px]">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <img src="/mark-red.png" alt="" className="h-8 w-auto" draggable={false} />
+            <img src="/mark-red.png" alt="" className="lg-logo-in h-8 w-auto" draggable={false} />
             <div>
               <p className="font-display text-[17px] font-semibold leading-tight text-ink">Melores</p>
               <p className="text-[12.5px] text-soft">Ishlab chiqarish nazorati</p>

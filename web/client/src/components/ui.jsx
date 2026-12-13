@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox } from 'lucide-react';
-import { formatParts, numberParts } from '../lib';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { formatParts, numberParts, sparkPath } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -80,7 +80,7 @@ export function Card({ title, hint, actions, children, className, pad = true }) 
 }
 
 /** Ko'rsatkich: katta raqam + izoh. `tone` — good/bad (faqat ma'noli holat uchun). */
-export function Metric({ label, value, sub, tone, onClick, delta }) {
+export function Metric({ label, value, sub, tone, onClick, delta, spark }) {
   const shown = useCountUp(value);
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -102,7 +102,31 @@ export function Metric({ label, value, sub, tone, onClick, delta }) {
       </span>
       {sub && <span className="text-[12.5px] leading-snug text-faint">{sub}</span>}
       {delta && <Delta {...delta} />}
+      {spark && <Spark values={spark.values} tone={tone} label={spark.label} />}
     </Tag>
+  );
+}
+
+/** Davr ichidagi o'zgarish chizig'i (kartaning tagida). Rang karta ohangida; 2 tadan kam nuqta — chizilmaydi. */
+export function Spark({ values, tone, label }) {
+  const id = useRef(`sp${Math.random().toString(36).slice(2, 8)}`).current; // gradient id (hook — return'dan oldin)
+  const p = values ? sparkPath(values) : null;
+  if (!p) return null;
+  const color = tone === 'bad' ? 'var(--st-bad)' : tone === 'good' ? 'var(--st-good)' : 'rgb(var(--brand))';
+  return (
+    <span className="ui-wipe relative mt-1.5 block h-7 w-full" role="img" aria-label={label}>
+      <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={color} stopOpacity="0.22" />
+            <stop offset="1" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={p.area} fill={`url(#${id})`} />
+        <path d={p.line} fill="none" stroke={color} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="ui-spark-dot absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${p.last.x}%`, top: `${p.last.y}%`, background: color, color }} aria-hidden />
+    </span>
   );
 }
 
@@ -220,11 +244,34 @@ export function ErrorBox({ error, onRetry }) {
   );
 }
 
-export function Empty({ children }) {
+/**
+ * Bo'sh holat: kichik rasm + bir og'iz izoh. tone="good" — "hammasi joyida" (yashil belgi), aks holda bo'sh quti.
+ * compact — kartaning ichida (kamroq joy).
+ */
+export function Empty({ children, tone, compact }) {
+  const good = tone === 'good';
   return (
-    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-[14px] text-faint">
-      <Inbox size={22} aria-hidden />
-      {children}
+    <div className={cx('flex flex-col items-center gap-2.5 px-4 text-center text-[13.5px] leading-snug', compact ? 'py-6' : 'py-10', good ? 'text-soft' : 'text-faint')}>
+      <span className={cx('ui-empty', good && 'is-good')} aria-hidden>
+        {good ? (
+          <svg viewBox="0 0 64 64" width="52" height="52">
+            <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" strokeWidth="1.5" className="ui-empty-ring" />
+            <circle cx="32" cy="32" r="18" fill="currentColor" opacity=".13" />
+            <path d="M23.5 32.5l6 6L41 27" pathLength="1" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" className="ui-empty-check" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 64 64" width="52" height="52">
+            <g className="ui-empty-float">
+              <rect x="22" y="5" width="9" height="9" rx="2.5" fill="currentColor" opacity=".32" transform="rotate(-14 26.5 9.5)" />
+              <circle cx="40" cy="12" r="3.4" fill="currentColor" opacity=".22" />
+            </g>
+            <path d="M10 30l22-11 22 11-22 11z" fill="currentColor" opacity=".10" />
+            <path d="M10 30v15l22 12V41z" fill="currentColor" opacity=".20" />
+            <path d="M54 30v15L32 57V41z" fill="currentColor" opacity=".30" />
+          </svg>
+        )}
+      </span>
+      <span className="max-w-[360px]">{children}</span>
     </div>
   );
 }

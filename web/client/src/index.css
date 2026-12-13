@@ -299,3 +299,112 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 .lg-submit-busy:disabled { opacity: 1; background: repeating-linear-gradient(-45deg, #c70909 0 14px, #ab0707 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
 .lg-submit-ok:disabled { opacity: 1; background: linear-gradient(135deg, #12a33a, #067a22); }
 @keyframes lg-stripes { to { background-position: 40px 0; } }
+
+/* ---------- 3-bosqich: jonli sxema, kichik grafik, shohsupa, vaqt chizig'i, bo'sh holat, mavzu doirasi ---------- */
+
+/* Mavzu almashishi (main.jsx ThemeToggle): yangi rang tugmadan doira bo'lib yoyiladi; menyu nomlari vaqtincha o'chadi —
+   aks holda ular o'z guruhida eski usulda almashardi */
+html.vt-theme .app-rail, html.vt-theme .nav-pill { view-transition-name: none; }
+html.vt-theme::view-transition-old(root) { animation: none; }
+html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease-out) both; }
+@keyframes vt-circle { from { clip-path: circle(0 at var(--vt-x) var(--vt-y)); } to { clip-path: circle(var(--vt-r) at var(--vt-x) var(--vt-y)); } }
+
+/* Zakaz oqimi (components/Orders.jsx FlowTrack): bekatlar va orasida yuguruvchi nuqtalar */
+.ui-flow {
+  background: radial-gradient(circle, rgb(var(--brand)) 0 1.7px, transparent 2.3px) 0 50% / 12px 100% repeat-x, rgb(var(--brand) / 0.16);
+  animation: ui-flow 900ms linear infinite;
+}
+.ui-flow.is-idle { background: rgb(var(--line)); animation: none; }
+@keyframes ui-flow { to { background-position: 12px 50%, 0 0; } }
+.ui-station {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  font-size: 17px; font-weight: 600; color: rgb(var(--brand)); background: rgb(var(--panel));
+  border: 2px solid rgb(var(--brand)); box-shadow: 0 6px 16px -8px rgb(var(--brand) / 0.7), inset 0 -3px 0 rgb(var(--brand) / 0.10);
+  animation: ui-pop 420ms var(--ease-spring) backwards;
+}
+.ui-station.is-empty { color: rgb(var(--faint)); border-color: rgb(var(--line)); box-shadow: none; }
+.ui-station.is-late { color: rgb(var(--bad)); border-color: rgb(var(--bad)); box-shadow: 0 6px 16px -8px rgb(var(--bad) / 0.8); }
+.ui-station.is-late::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; animation: ui-breathe 2.2s ease-out infinite; }
+@keyframes ui-breathe { 0% { box-shadow: 0 0 0 0 rgb(var(--bad) / 0.45); } 70%, 100% { box-shadow: 0 0 0 10px rgb(var(--bad) / 0); } }
+
+/* Kichik grafik (ui.jsx Spark): chapdan chizilib chiqadi, oxirgi nuqta "uradi" */
+.ui-wipe { animation: ui-wipe 900ms 250ms var(--ease-out) backwards; }
+@keyframes ui-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.ui-spark-dot { box-shadow: 0 0 0 3px rgb(var(--panel)); }
+.ui-spark-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; animation: ui-dot 2.4s 1.2s ease-out infinite; color: inherit; }
+@keyframes ui-dot { 0% { box-shadow: 0 0 0 0 currentColor; opacity: .5; } 80%, 100% { box-shadow: 0 0 0 7px currentColor; opacity: 0; } }
+
+/* Shohsupa (pages/Employees.jsx Podium): zinalar pastdan o'sadi (3 → 2 → 1), keyin odam tushadi */
+.ui-medal-1 { --medal: 222 160 20; } .ui-medal-2 { --medal: 140 154 160; } .ui-medal-3 { --medal: 196 118 70; }
+.ui-podium-step {
+  position: relative; display: grid; place-items: start center; width: 100%; padding-top: 10px; border-radius: 14px 14px 4px 4px;
+  font-size: 26px; font-weight: 700; color: rgb(var(--medal)); transform-origin: 50% 100%;
+  background: linear-gradient(180deg, rgb(var(--medal) / 0.30), rgb(var(--medal) / 0.08));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(var(--medal) / 0.25), 0 14px 26px -18px rgb(var(--medal) / 0.9);
+  animation: ui-step 620ms var(--d, 0ms) var(--ease-3d) backwards;
+}
+/* zinaning ustki yuzasi — 3D */
+.ui-podium-step::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 12px; border-radius: 10px 10px 0 0;
+  background: rgb(var(--medal) / 0.38); transform: perspective(120px) rotateX(48deg); transform-origin: 50% 100%;
+}
+.ui-podium-who { animation: ui-drop 560ms calc(var(--d, 0ms) + 380ms) var(--ease-spring) backwards; }
+.ui-podium-who:hover { background: rgb(var(--ink) / 0.04); }
+.ui-podium-av { box-shadow: 0 0 0 3px rgb(var(--panel)), 0 0 0 5px rgb(var(--medal) / 0.7); }
+.ui-medal-1 .ui-podium-av::after {
+  content: ''; position: absolute; left: 50%; top: -15px; width: 22px; height: 14px; transform: translateX(-50%);
+  background: rgb(var(--medal)); clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%);
+  animation: ui-pop 420ms calc(var(--d, 0ms) + 800ms) var(--ease-spring) backwards;
+}
+@keyframes ui-step { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ui-drop { from { transform: translateY(-26px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Zakaz oynasidagi vaqt chizig'i (Orders.jsx OrderDialog) */
+.ui-tl { animation: ui-rise 380ms var(--ease-out) backwards; }
+.ui-tl-line { background: rgb(var(--line)); transform-origin: 50% 0; animation: ui-grow-y 500ms var(--ease-out) backwards; animation-delay: inherit; }
+.ui-tl.is-done .ui-tl-line { background: rgb(var(--good) / 0.55); }
+.ui-tl.is-late .ui-tl-line { background: rgb(var(--bad) / 0.5); }
+@keyframes ui-grow-y { from { transform: scaleY(0); } }
+.ui-tl-node {
+  position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid rgb(var(--line)); background: rgb(var(--panel)); color: #fff;
+}
+.ui-tl.is-done .ui-tl-node { background: rgb(var(--good)); border-color: rgb(var(--good)); }
+.ui-tl.is-late .ui-tl-node { background: rgb(var(--bad)); border-color: rgb(var(--bad)); }
+.ui-tl.is-cur .ui-tl-node { border-color: rgb(var(--brand)); }
+.ui-tl.is-skip .ui-tl-node { border-style: dashed; border-color: rgb(var(--faint)); }
+.ui-tl.is-cur .ui-tl-node::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--brand)); }
+.ui-tl.is-cur .ui-tl-node::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; animation: ui-cur 1.8s ease-out infinite; }
+@keyframes ui-cur { 0% { box-shadow: 0 0 0 0 rgb(var(--brand) / 0.5); } 75%, 100% { box-shadow: 0 0 0 9px rgb(var(--brand) / 0); } }
+
+/* Bo'sh holat (ui.jsx Empty): quti ustida narsalar suzadi; "hammasi joyida" — belgi chiziladi */
+.ui-empty { color: rgb(var(--brand)); display: block; }
+.ui-empty.is-good { color: rgb(var(--good)); }
+.ui-empty-float { animation: ui-float 3.2s ease-in-out infinite alternate; }
+@keyframes ui-float { from { transform: translateY(2px); } to { transform: translateY(-4px); } }
+.ui-empty-check { stroke-dasharray: 1; animation: ui-check 520ms 200ms var(--ease-out) backwards; }
+@keyframes ui-check { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ui-empty-ring { transform-origin: 32px 32px; animation: ui-ring 2.6s ease-out infinite; }
+@keyframes ui-ring { 0% { transform: scale(.75); opacity: .6; } 80%, 100% { transform: scale(1.12); opacity: 0; } }
+
+/* Kirish sahifasining chap tomoni (pages/Login.jsx): logo yig'iladi, qatorlar ketma-ket, fonda oltiburchaklar suzadi */
+.lg-aside { position: relative; overflow: hidden; isolation: isolate; }
+.lg-aside > * { position: relative; }
+.lg-aside .lg-fhex {
+  position: absolute; z-index: -1; pointer-events: none; aspect-ratio: 0.866; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, rgb(var(--mel) / 0.30), rgb(var(--mel) / 0.04));
+  animation: lg-fhex 16s ease-in-out infinite alternate;
+}
+.lg-fhex:nth-child(1) { width: 180px; right: -40px; top: 9%; }
+.lg-fhex:nth-child(2) { width: 90px; right: 22%; top: 34%; animation-duration: 12s; animation-delay: -4s; opacity: .7; }
+.lg-fhex:nth-child(3) { width: 260px; left: -90px; bottom: -70px; animation-duration: 21s; background: linear-gradient(160deg, rgb(var(--brand) / 0.28), rgb(var(--brand) / 0.03)); }
+.lg-fhex:nth-child(4) { width: 54px; right: 12%; bottom: 18%; animation-duration: 9s; animation-delay: -2s; }
+@keyframes lg-fhex { from { transform: translateY(0) rotate(0deg); } to { transform: translateY(-38px) rotate(24deg); } }
+.lg-logo-in { animation: lg-logo 900ms 100ms cubic-bezier(.34, 1.5, .64, 1) both; }
+@keyframes lg-logo { 0% { opacity: 0; transform: scale(.3) rotate(-160deg); filter: blur(6px); } 60% { opacity: 1; filter: none; } 100% { transform: none; } }
+.lg-line { display: block; overflow: hidden; padding-bottom: .08em; }
+.lg-line > span { display: block; animation: lg-line 700ms cubic-bezier(.2, .8, .2, 1) both; }
+.lg-line:nth-child(2) > span { animation-delay: 110ms; } .lg-line:nth-child(3) > span { animation-delay: 220ms; }
+@keyframes lg-line { from { transform: translateY(105%); } to { transform: none; } }
+.lg-stagger > * { animation: lg-rise 520ms cubic-bezier(.2, .8, .2, 1) both; }
+.lg-stagger > :nth-child(1) { animation-delay: 380ms; } .lg-stagger > :nth-child(2) { animation-delay: 470ms; } .lg-stagger > :nth-child(3) { animation-delay: 560ms; }

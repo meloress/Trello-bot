@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellOff, X } from 'lucide-react';
-import { ROLE, api, can, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, api, can, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, runningPct, useApi } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
@@ -198,7 +198,8 @@ export default function Checklist({ period }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
           tone={t.pct !== null && t.pct < 70 ? 'bad' : null}
-          delta={t.pct !== null ? { cur: t.pct, prev: prev.pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
+          delta={t.pct !== null ? { cur: t.pct, prev: prev.pct, better: 'up', unit: 'pp', fmt: fmtNum } : null}
+          spark={{ values: runningPct(fillDays(data.daily, data.range.from, data.range.to, { asked: 0, answered: 0 }), (d) => d.answered, (d) => d.asked), label: 'Davr boshidan har kuni: javob foizi' }} />
         <Metric label="To'liq javob berilgan kunlar" value={fmtPct(t.full_pct)}
           sub={`${t.full_days} / ${t.days} kun · ${t.zero_days} kun umuman javobsiz`}
           delta={t.full_pct !== null ? { cur: t.full_pct, prev: prev.full_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />

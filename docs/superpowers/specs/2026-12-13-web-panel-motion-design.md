@@ -32,3 +32,10 @@ Birinchi bosqich juda nozik chiqdi (10 px, ≤400 ms). Endi brauzerning o'z 3D t
 - Oynalar `ui-dialog` — varaqdek aylanib ochiladi (460 ms), fon xiralashishi 6 px.
 - Davomiylik chegarasi 400 → 650 ms ga ko'tarildi (sezilarli bo'lishi uchun). Qoidalar o'zgarmadi: `:where`, `backwards`, reduced-motion.
 - B varianti (three.js 3D sahna) qilinmadi — yuklanishni sekinlashtiradi.
+
+## 3-bosqich: ko'rinish (2026-12-13, foydalanuvchi: "hammasini qil")
+
+Yetti narsa, yangi paketsiz: zakaz oqimi jonli sxema (Umumiy holat), kartalar tagida davr chizig'i (Umumiy holat, Checklist,
+Vazifalar, Upakovka — faqat shu ko'rsatkichning kunlik qiymati bor joyda), Xodimlar'da eng yaxshi 3 talik shohsupa
+(jarimasizlar; ball → rejadagi bosqich → checklist), mavzu almashishi doira bo'lib, Login chap tomoni jonli, bo'sh holatlar
+rasmli, zakaz oynasi tik vaqt chizig'i. QA: headless Edge 1440/390, 8 tekshiruv PASS, faqat GET.

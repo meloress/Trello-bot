@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, PauseCircle } from 'lucide-react';
-import { ROLE, ballTone, fmtBall, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
-import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
+import { ROLE, ballTone, fmtBall, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, runningPct, runningSum, useApi } from '../lib';
+import { Bar as PctBar, Card, Empty, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import { BallChart, StagesChart, fillDays } from '../components/charts';
 import { OrderDialog, OrderList, OrdersHero, Pipeline } from '../components/Orders';
 
@@ -51,7 +51,7 @@ function WorkAttention({ rows }) {
   );
 }
 
-function PeopleList({ title, hint, rows, value, empty }) {
+function PeopleList({ title, hint, rows, value, empty, emptyTone }) {
   return (
     <Card title={title} hint={hint} pad={false}>
       {rows.length ? (
@@ -70,7 +70,7 @@ function PeopleList({ title, hint, rows, value, empty }) {
           ))}
         </ol>
       ) : (
-        <p className="px-5 py-6 text-[13.5px] text-faint">{empty}</p>
+        <Empty tone={emptyTone} compact>{empty}</Empty>
       )}
     </Card>
   );
@@ -92,6 +92,8 @@ export default function Overview({ period }) {
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const { stages, open, ball, vazifa, checklist, claims, packing, prev, orders, people } = data;
+  const dBall = fillDays(data.daily_ball, data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 });
+  const dStages = fillDays(data.daily_stages, data.range.from, data.range.to, { on_time: 0, late: 0, unscored: 0 });
   const focused = focus && orders ? orders.list.filter(FOCUS[focus].test) : null;
   const pickFocus = (k) => {
     setFocus(k);
@@ -129,6 +131,7 @@ export default function Overview({ period }) {
                   hint="Topshirish muddati o'tgan, keyin — bosqichi rejadan chiqqanlar"
                   rows={[...orders.overdue, ...orders.behind]}
                   empty="Kechikayotgan zakaz yo'q — hammasi reja bo'yicha."
+                  emptyTone="good"
                   onOpen={setOrder}
                 />
                 <OrderList
@@ -158,6 +161,7 @@ export default function Overview({ period }) {
           sub={`${stages.on_time} / ${stages.scored} muddatli bosqich · jami ${stages.stages}`}
           tone={stages.on_time_pct === null ? null : stages.on_time_pct >= 80 ? 'good' : stages.on_time_pct < 50 ? 'bad' : null}
           delta={{ cur: stages.on_time_pct, prev: prev.stages.on_time_pct, better: 'up', unit: 'pp', fmt: fmtNum }}
+          spark={{ values: runningPct(dStages, (d) => d.on_time, (d) => d.on_time + d.late), label: "Davr boshidan har kuni: o'z vaqtida ulushi" }}
           onClick={() => go('orders')}
         />
         <Metric
@@ -172,6 +176,7 @@ export default function Overview({ period }) {
           sub={`${ball.penalties} ta jarima · ${ball.penalized} xodimda`}
           tone={ball.total < 0 ? 'bad' : ball.total > 0 ? 'good' : null}
           delta={{ cur: ball.total, prev: prev.ball.penalties || prev.ball.total ? prev.ball.total : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }}
+          spark={{ values: ball.total ? runningSum(dBall, (d) => d.trello + d.checklist + d.vazifa + d.manual) : null, label: "Davr boshidan har kuni: jami ball" }}
           onClick={() => go('employees')}
         />
         <Metric
@@ -204,10 +209,10 @@ export default function Overview({ period }) {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Ball kunlar bo'yicha" hint="Jarima va bonuslar — qaysi botdan kelgani bilan">
-          <BallChart data={fillDays(data.daily_ball, data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 })} />
+          <BallChart data={dBall} />
         </Card>
         <Card title="Xodimlar yakunlagan bosqichlar" hint="Trello'da xodim almashgan har bir bosqich: muddatida yoki kech">
-          <StagesChart data={fillDays(data.daily_stages, data.range.from, data.range.to, { on_time: 0, late: 0, unscored: 0 })} />
+          <StagesChart data={dStages} />
         </Card>
       </div>
 
@@ -217,6 +222,7 @@ export default function Overview({ period }) {
           hint="Davrdagi jami ball (Trello, Checklist, Vazifa va qo'lda)"
           rows={data.worst}
           empty="Bu davrda jarima olgan xodim yo'q."
+          emptyTone="good"
           value={(e) => <span className={cx('num text-[14px] font-semibold', ballTone(e.total))}>{fmtBall(e.total)}</span>}
         />
         <PeopleList

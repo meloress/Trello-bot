@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Clock, PauseCircle, X } from 'lucide-react';
+import { Fragment, useEffect, useRef } from 'react';
+import { AlertTriangle, Check, ChevronRight, Clock, PauseCircle, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
-import { Card, Status, cx, useCountUp } from './ui';
+import { Card, Empty, Status, cx, useCountUp } from './ui';
 
 /* Zakazlar — botning ertalabki tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
@@ -80,6 +80,7 @@ function HeroFact({ label, value, sub, tone, onClick }) {
 export function Pipeline({ o }) {
   return (
     <Card title="Ishlab chiqarish oqimi" hint="Hozir har bosqichda nechta zakaz turibdi va davrda bosqichlar rejaga qanchalik amal qildi">
+      <FlowTrack pipeline={o.pipeline} />
       <ol className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {o.pipeline.map((p, i) => (
           <li key={p.key} className="relative">
@@ -133,6 +134,32 @@ export function Pipeline({ o }) {
   );
 }
 
+/**
+ * Jonli sxema: bosqichlar bekat, orasida zakaz oqimi (nuqtalar yuguradi — oldingi bekatda zakaz bo'lsa).
+ * Rejadan kech zakazi bor bekat qizil va "nafas oladi". Rang yolg'iz emas: son va "N kech" yozuvi bor.
+ */
+function FlowTrack({ pipeline }) {
+  return (
+    <div className="mb-5 flex items-start px-1 sm:px-3" role="img"
+      aria-label={pipeline.map((p) => `${STAGE[p.key]}: ${p.now} zakaz${p.now_late ? `, ${p.now_late} tasi kech` : ''}`).join('; ')}>
+      {pipeline.map((p, i) => (
+        <Fragment key={p.key}>
+          {i > 0 && <span className={cx('ui-flow mt-[21px] h-1 min-w-[14px] flex-1 rounded-full', !pipeline[i - 1].now && 'is-idle')} aria-hidden />}
+          <span className="flex w-11 shrink-0 flex-col items-center sm:w-14">
+            <span className={cx('ui-station num font-display', p.now_late ? 'is-late' : !p.now && 'is-empty')} style={{ animationDelay: `${i * 90}ms` }}>
+              {p.now}
+            </span>
+            <span className="mt-1.5 whitespace-nowrap text-[11.5px] font-medium text-soft sm:text-[12.5px]">{STAGE[p.key]}</span>
+            <span className={cx('whitespace-nowrap text-[11px] sm:text-[11.5px]', p.now_late ? 'font-medium text-bad' : 'text-faint')}>
+              {p.now_late ? `${p.now_late} kech` : p.now ? 'rejada' : 'bo\'sh'}
+            </span>
+          </span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 export function OrderState({ v }) {
   if (v.finished) return v.late_days > 0 ? <Status tone="bad">Topshirildi · {days(v.late_days)} kech</Status> : <Status tone="good">O'z vaqtida topshirildi</Status>;
   if (v.left !== null && v.left < 0) return <Status tone="bad">Topshirish {days(-v.left)} o'tdi</Status>;
@@ -143,7 +170,7 @@ export function OrderState({ v }) {
 }
 
 /** Zakazlar ro'yxati (bosilsa — bosqichlar bo'yicha reja va haqiqiy sanalar). */
-export function OrderList({ title, hint, rows, empty, onOpen }) {
+export function OrderList({ title, hint, rows, empty, emptyTone, onOpen }) {
   return (
     <Card title={title} hint={hint} pad={false}>
       {rows.length ? (
@@ -164,7 +191,7 @@ export function OrderList({ title, hint, rows, empty, onOpen }) {
           ))}
         </ul>
       ) : (
-        <p className="px-5 py-6 text-[13.5px] text-faint">{empty}</p>
+        <Empty tone={emptyTone} compact>{empty}</Empty>
       )}
     </Card>
   );
@@ -179,7 +206,7 @@ export function OrderDialog({ order, onClose }) {
   if (!order) return null;
   const span = (a, b) => (a ? `${fmtDt(a, { time: false })} – ${b ? fmtDt(b, { time: false }) : 'davom etmoqda'}` : '—');
   return (
-    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(760px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
+    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(640px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-[16px] font-semibold">{clean(order.title)}</h2>
@@ -191,28 +218,37 @@ export function OrderDialog({ order, onClose }) {
         </div>
         <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13.5px]">
-          <thead>
-            <tr className="bg-sunken/60 text-left text-soft">
-              {['Bosqich', 'Reja', 'Haqiqiy', 'Farq', 'Kim'].map((h) => <th key={h} className="whitespace-nowrap border-b border-line px-4 py-2.5 font-medium">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {order.stages.map((s) => (
-              <tr key={s.key} className={cx('border-b border-line last:border-0', s.key === order.current && 'bg-brand/[0.06]')}>
-                <td className="whitespace-nowrap px-4 py-2.5 font-medium">{STAGE[s.key]}{s.key === order.current ? <span className="ml-1.5 text-[12px] font-normal text-brand">hozir</span> : null}</td>
-                <td className="num whitespace-nowrap px-4 py-2.5 text-soft">{s.plan_e ? span(s.plan_s, s.plan_e) : '—'}</td>
-                <td className="num whitespace-nowrap px-4 py-2.5">{s.real_s || s.real_e ? span(s.real_s || s.real_e, s.real_e) : s.done ? "o'tkazib yuborilgan" : '—'}</td>
-                <td className="whitespace-nowrap px-4 py-2.5">
-                  {s.late_days === null ? '—' : s.late_days > 0 ? <Status tone="bad">+{days(s.late_days)}</Status> : <Status tone="good">o'z vaqtida</Status>}
-                </td>
-                <td className="min-w-[160px] px-4 py-2.5 text-soft">{s.who || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ol className="px-5 py-4">
+        {order.stages.map((s, i) => {
+          const cur = s.key === order.current;
+          const late = s.late_days > 0;
+          const real = s.real_s || s.real_e;
+          const kind = late ? 'late' : cur ? 'cur' : s.real_e ? 'done' : s.done && !real ? 'skip' : 'todo';
+          return (
+            <li key={s.key} className={cx('ui-tl relative grid grid-cols-[28px_1fr] gap-x-3 pb-5 last:pb-0', `is-${kind}`)} style={{ animationDelay: `${120 + i * 70}ms` }}>
+              {i < order.stages.length - 1 && <span className="ui-tl-line absolute bottom-0 left-[13px] top-[30px] w-0.5 rounded-full" aria-hidden />}
+              <span className="ui-tl-node mt-0.5" aria-hidden>
+                {kind === 'done' ? <Check size={14} strokeWidth={3} /> : kind === 'late' ? <AlertTriangle size={13} strokeWidth={2.6} /> : null}
+              </span>
+              <div className={cx('min-w-0 rounded-xl px-3.5 py-2.5', cur ? 'bg-brand/[0.07] ring-1 ring-brand/25' : 'bg-sunken/60')}>
+                <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="text-[14px] font-semibold text-ink">
+                    {STAGE[s.key]}{cur && <span className="ml-1.5 text-[12px] font-medium text-brand">hozir shu yerda</span>}
+                  </span>
+                  {s.late_days === null ? null : late ? <Status tone="bad">+{days(s.late_days)} kech</Status> : <Status tone="good">o'z vaqtida</Status>}
+                </p>
+                <dl className="mt-1.5 grid gap-x-4 gap-y-0.5 text-[12.5px] sm:grid-cols-[auto_1fr]">
+                  <dt className="text-faint">Reja</dt>
+                  <dd className="num text-soft">{s.plan_e ? span(s.plan_s, s.plan_e) : '—'}</dd>
+                  <dt className="text-faint">Haqiqiy</dt>
+                  <dd className="num text-ink">{real ? span(real, s.real_e) : s.done ? "o'tkazib yuborilgan" : 'hali boshlanmagan'}</dd>
+                  {s.who && <><dt className="text-faint">Kim</dt><dd className="text-soft">{s.who}</dd></>}
+                </dl>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       {order.where && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">{order.where}</p>}
       {order.stop_hours > 0 && <p className="px-5 pb-3 text-[13px] text-soft">Stopda jami: {fmtNum(order.stop_hours)} soat</p>}
     </dialog>
