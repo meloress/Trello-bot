@@ -22,14 +22,14 @@ const { sourceOf, editable, checkScore, checkNote, manualReason, editedReason } 
 const router = express.Router();
 
 // Har bot: manzil (BOT_INTERNAL_URL kabi qo'lda yoki Railway'ning RAILWAY_SERVICE_*_URL'i) va kalit siri.
-// Trello bot — WEB_SESSION_SECRET; Vazifa/Checklist botlarida u yo'q, ularda DATABASE_URL (hamma servisda bir xil).
+// Kalit siri hamma botda WEB_SESSION_SECRET (2026-12-13, audit H-1: avval Vazifa/Checklist DATABASE_URL'dan edi — baza paroli almashsa panel uzilardi).
 // `merged: true` — bo'lim Trello botga ko'chgan (bot/utils/sections.py, 2026-12-11): manzil = Trello bot +
-// `/vazifa` yoki `/checklist`, kalit o'sha DATABASE_URL'dan. Botdagi bayroq bilan BIR commit'da yoqiladi.
+// `/vazifa` yoki `/checklist`, kalit o'sha WEB_SESSION_SECRET'dan. Botdagi bayroq bilan BIR commit'da yoqiladi.
 const BOTS = {
   trello: { url: 'BOT_INTERNAL_URL', railway: 'RAILWAY_SERVICE_TRELLO_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Trello bot' },
-  vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'DATABASE_URL', name: 'Vazifa bot',
+  vazifa: { url: 'VAZIFA_INTERNAL_URL', railway: 'RAILWAY_SERVICE_VAZIFA_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Vazifa bot',
     merged: true, prefix: '/vazifa' },
-  checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'DATABASE_URL', name: 'Checklist bot',
+  checklist: { url: 'CHECKLIST_INTERNAL_URL', railway: 'RAILWAY_SERVICE_CHECKLIST_BOT_URL', secret: 'WEB_SESSION_SECRET', name: 'Checklist bot',
     merged: true, prefix: '/checklist' },
 };
 

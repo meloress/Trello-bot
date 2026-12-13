@@ -12,5 +12,5 @@ assert.strictEqual(botUrl(BOTS.checklist, env), 'https://t.app/checklist');
 assert.strictEqual(botUrl({ ...BOTS.vazifa, merged: true }, env), 'https://t.app/vazifa');
 assert.strictEqual(botUrl({ ...BOTS.checklist, merged: true }, { BOT_INTERNAL_URL: 'http://x/' }), 'http://x/checklist');
 assert.strictEqual(botUrl({ ...BOTS.checklist, merged: true }, {}), null);
-assert.strictEqual(BOTS.vazifa.secret, 'DATABASE_URL');                  // kalit birlashgandan keyin ham o'sha
+assert.strictEqual(BOTS.vazifa.secret, 'WEB_SESSION_SECRET');            // baza paroli almashsa ham kalit o'zgarmaydi (audit H-1)
 console.log('test_bot_url: OK');
