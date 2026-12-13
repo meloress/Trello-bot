@@ -30,6 +30,7 @@ from core.database import async_session
 from db.repositories import DepartmentRepository, EmployeeRepository, PenaltyRuleRepository
 from miniapp.api import admin
 from miniapp.util import err
+from handlers.common.web_security import not_me_keyboard
 from services import employee_service, notification_service, packing_service, supply_service
 from utils.enums import Role
 from utils.modules import MEBEL, NAZORAT_TRELLO
@@ -325,20 +326,29 @@ async def security_code(request: web.Request) -> web.Response:
     action = _CODE_ACTIONS.get(str(body.get("purpose") or "login"))
     if action is None:
         return err("purpose")
-    if action:  # parol almashtirish / zaxira kod — kirish kodi emas (2026-12-13)
+    login_id = _login_id(body.get("login_id"))
+    tail = " Pastdagi tugmani bosing — login darhol yopiladi." if login_id else ""
+    if action:  # parol almashtirish / zaxira kod / loginlar — kirish kodi emas (2026-12-13)
         text = (f"🔐 Web panel: {action} kodi: {code}\n\n"
                 "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
-                f"Siz hozir {action}ni so'ramagan bo'lsangiz — panelingiz kimdadir ochiq qolgan: kodni bermang va adminga ayting.")
+                f"Siz hozir {action}ni so'ramagan bo'lsangiz — panelingiz kimdadir ochiq qolgan, kodni bermang.{tail}")
     else:
         text = (f"🔐 Web panelga kirish kodi: {code}\n\n"
                 "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
-                "Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan: darhol almashtiring.")
-    if not await notification_service._send(bot, employee.telegram_id, text, report_block=False):
+                f"Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan.{tail}")
+    kb = not_me_keyboard(login_id) if login_id else None
+    if not await notification_service._send(bot, employee.telegram_id, text, reply_markup=kb, report_block=False):
         return err("not_sent", 502)
     return web.json_response({"ok": True})
 
 
-_CODE_ACTIONS = {"login": "", "password": "parolni almashtirish", "backup_codes": "zaxira kod yaratish"}
+_CODE_ACTIONS = {"login": "", "password": "parolni almashtirish", "backup_codes": "zaxira kod yaratish",
+                 "sudo": "loginlarni boshqarish (login ochish, huquq berish, parol tiklash)"}
+
+
+def _login_id(value) -> int | None:
+    """web_users.id — «Bu men emasman» tugmasi uchun; yo'q/noto'g'ri — tugmasiz."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 async def security_notify(request: web.Request) -> web.Response:
@@ -355,7 +365,9 @@ async def security_notify(request: web.Request) -> web.Response:
     bot = request.config_dict.get("bot")
     if bot is None:
         return err("bot yo'q", 503)
-    if not await notification_service._send(bot, employee.telegram_id, text, report_block=False):
+    login_id = _login_id(body.get("lock_login_id"))
+    kb = not_me_keyboard(login_id) if login_id else None
+    if not await notification_service._send(bot, employee.telegram_id, text, reply_markup=kb, report_block=False):
         return err("not_sent", 502)
     return web.json_response({"ok": True})
 

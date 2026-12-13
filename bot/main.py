@@ -12,6 +12,7 @@ from core.logger import setup_logging
 from core.scheduler import scheduler
 from handlers.common.client_link import router as common_client_link_router
 from handlers.common.order_merge import router as common_order_merge_router
+from handlers.common.web_security import router as common_web_security_router
 from handlers.common.kroy_group import router as common_kroy_group_router
 from handlers.common.packing_list import router as common_packing_list_router
 from handlers.common.packing_rating import router as common_packing_rating_router
@@ -105,6 +106,7 @@ def build_dispatcher() -> Dispatcher:
     # `_test_router_order.py` repro orqali tasdiqlangan).
     dp.include_router(common_client_link_router)
     dp.include_router(common_order_merge_router)  # faqat callback_query — xabar catch-all'iga tegmaydi
+    dp.include_router(common_web_security_router)  # faqat wsec: tugmalari («Bu men emasman»)
     # Upakovka Excel'i: kanal posti + admin/rahbarning shaxsiy fayli — catch-all'dan OLDIN
     # Kroy guruhi: zakaz raqamini yozadi va xabarni keyingi routerlarga o'tkazadi (SkipHandler) — upakovkadan OLDIN
     dp.include_router(common_kroy_group_router)

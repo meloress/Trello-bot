@@ -127,12 +127,14 @@ async def _run() -> None:
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
     sent: list = []
+    markups: list = []  # «Bu men emasman» tugmasi (2026-12-13)
 
     async def fake_admins():
         return [111, 222]
 
-    async def fake_send(bot, chat_id, text, *, report_block=True):
+    async def fake_send(bot, chat_id, text, *, reply_markup=None, report_block=True):
         sent.append((bot, chat_id, text, report_block))
+        markups.append(reply_markup.inline_keyboard[0][0].callback_data if reply_markup else None)
         return chat_id == 111
 
     internal._admin_chat_ids = fake_admins
@@ -296,6 +298,12 @@ async def _run() -> None:
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "x"}) == 400
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "password"}) == 502
             assert "parolni almashtirish kodi: 123456" in sent[0][2] and "kirish kodi" not in sent[0][2], sent
+            # login_id berilsa — «Bu men emasman» tugmasi shu loginga; berilmasa/noto'g'ri bo'lsa — tugmasiz
+            markups.clear()
+            for lid in (61, None, "61", True, -1):
+                await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "sudo", "login_id": lid})
+            assert markups == ["wsec:ask:61", None, None, None, None], markups
+            assert "loginlarni boshqarish" in sent[-1][2]
 
             # Egasiga xabar (parol almashdi): faqat kalit bilan, faqat Telegram'i bor xodimga
             sent.clear()
@@ -306,6 +314,10 @@ async def _run() -> None:
             assert sent == []
             assert await status("POST", "/security/notify", good, {"employee_id": 7, "text": "Parol almashdi"}) == 502
             assert [(c, t) for _, c, t, _ in sent] == [(777, "Parol almashdi")]
+            markups.clear()
+            await status("POST", "/security/notify", good, {"employee_id": 7, "text": "x", "lock_login_id": 61})
+            await status("POST", "/security/notify", good, {"employee_id": 7, "text": "x"})  # admin tiklagan — tugmasiz
+            assert markups == ["wsec:ask:61", None], markups
 
             internal.settings.web_session_secret = ""
             assert await status("GET", "/employees/5", {internal.KEY_HEADER: internal.internal_key("")}) == 403  # o'chiq
@@ -314,6 +326,15 @@ async def _run() -> None:
     print("test_internal_api: OK")
 
 
+def check_web_security_parse() -> None:
+    from handlers.common.web_security import parse
+    assert parse("wsec:ask:61") == ("ask", 61)
+    assert parse("wsec:lock:61") == ("lock", 61)
+    for bad in ("wsec:drop:61", "wsec:lock:x", "wsec:lock", "twin:1:2:3", "", "wsec:lock:61:9"):
+        assert parse(bad) is None, bad
+
+
 if __name__ == "__main__":
     check_department_fields()
+    check_web_security_parse()
     asyncio.run(_run())
