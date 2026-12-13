@@ -19,7 +19,7 @@ stub('config/db.js', {
 stub('audit.js', { log: async (u, action, t, d) => { audits.push([action, d.purpose]); } });
 stub('routes/manage.js', { callBot: async (bot, method, p, body) => { botCalls.push([p, body]); return { status: 200, data: {} }; } });
 
-const { stepUp, stepUpNeeded, verifyLogin, setTrust, trusted, TRUST_COOKIE, logout, login } = require('../src/auth');
+const { stepUp, stepUpNeeded, verifyLogin, setTrust, trusted, TRUST_COOKIE, logout, login, requireSudo, startSudo, sudo } = require('../src/auth');
 const { hashPassword } = require('../src/access');
 
 const res = () => {
@@ -32,20 +32,24 @@ const req = (user, body = {}) => ({ user, body, headers: { 'x-real-ip': '1.2.3.4
 const plain = { id: 5, login: 'ali', employee_id: 12, rights: { full: false }, has_telegram: true, must_change_password: false };
 
 (async () => {
-  // Kimga kerak: Telegram'i bor (yoki 2FA'li) — ha; birinchi kirishdagi majburiy almashtirish va Telegram'siz oddiy login — yo'q
+  // Kimga kerak: hammaga; faqat birinchi kirishdagi majburiy almashtirish — kodsiz (hozirgina admin bergan parol bilan kirdi)
   assert.strictEqual(stepUpNeeded(plain), true);
   assert.strictEqual(stepUpNeeded({ ...plain, must_change_password: true }), false);
-  assert.strictEqual(stepUpNeeded({ ...plain, has_telegram: false }), false);
-  assert.strictEqual(stepUpNeeded({ ...plain, has_telegram: false, rights: { full: true } }), true);
-  assert.strictEqual(await stepUp(req({ ...plain, has_telegram: false }), res(), 'password'), true);
+  assert.strictEqual(stepUpNeeded({ ...plain, has_telegram: false }), true);
+  // Telegram'siz login (sotuvchi va h.k.) — o'zi almashtira olmaydi: ochiq kompyuterda faqat brauzer qo'ygan parol bilan bo'lardi
+  let r = res();
+  assert.strictEqual(await stepUp(req({ ...plain, employee_id: null, has_telegram: false }), r, 'password'), false);
+  assert.strictEqual(r.code, 403);
+  assert.strictEqual(r.body.no_channel, true);
+  assert.strictEqual(botCalls.length, 0);
 
   // 1-qadam: kod yuboriladi, amal bajarilmaydi
-  let r = res();
+  r = res();
   assert.strictEqual(await stepUp(req(plain), r, 'password'), false);
   assert.strictEqual(r.body.two_factor, true);
   assert.strictEqual(r.body.sent, true);
   const [[p, sent]] = botCalls;
-  assert.deepStrictEqual([p, sent.employee_id, sent.purpose], ['/security/code', 12, 'password']);
+  assert.deepStrictEqual([p, sent.employee_id, sent.purpose, sent.login_id], ['/security/code', 12, 'password', 5]); // login_id — «Bu men emasman»
   assert.match(sent.code, /^\d{6}$/);
   const { challenge } = r.body;
   const wrong = sent.code === '000000' ? '111111' : '000000';
@@ -124,6 +128,40 @@ const plain = { id: 5, login: 'ali', employee_id: 12, rights: { full: false }, h
   await verifyLogin({ body: { challenge: r.body.challenge, code: code4 }, headers: { 'x-real-ip': '7.7.7.7' }, socket: {} }, vres);
   assert.strictEqual(vres.body.ok, true);
   assert.strictEqual(trusted(withCookie(vres.cookies[TRUST_COOKIE]), 5, 4), true);
+
+  // Loginlar bilan ishlash (sudo): kodsiz — 403 { sudo }; kod bilan — 15 daqiqa ochiq; token_version oshsa — yana yopiq
+  const sreq = (tv, body = {}) => ({ ...req(plain, body), tv });
+  let passed = false;
+  const next = () => { passed = true; };
+  r = res();
+  requireSudo(sreq(3), r, next);
+  assert.strictEqual(passed, false);
+  assert.deepStrictEqual([r.code, r.body.sudo], [403, true]);
+  botCalls.length = 0;
+  r = res();
+  await startSudo(sreq(3), r);
+  assert.strictEqual(r.body.two_factor, true);
+  assert.strictEqual(botCalls[0][1].purpose, 'sudo');
+  const sch = r.body.challenge;
+  r = res();
+  await startSudo(sreq(3, { challenge: sch, code: botCalls[0][1].code }), r);
+  assert.strictEqual(r.body.ok, true);
+  requireSudo(sreq(3), res(), next);
+  assert.strictEqual(passed, true, 'kod yozilgach — ochiq');
+  passed = false;
+  requireSudo(sreq(4), res(), next);
+  assert.strictEqual(passed, false, '«Chiqish»dan keyin — yana kod');
+  sudo.get(5).exp = Date.now() - 1;
+  requireSudo(sreq(3), res(), next);
+  assert.strictEqual(passed, false, '15 daqiqadan keyin — yana kod');
+  passed = false;
+  requireSudo({ ...sreq(3), user: { ...plain, id: 6 } }, res(), next);
+  assert.strictEqual(passed, false, 'boshqa login');
+  // Loginlarni o'zgartiradigan har yo'lda requireSudo turibdi
+  const users = require('../src/routes/users');
+  const posts = users.stack.filter((l) => l.route?.methods.post).map((l) => [l.route.path, l.route.stack.some((s) => s.handle === requireSudo)]);
+  for (const p of ['/users', '/users/:id', '/users/:id/password']) assert.deepStrictEqual(posts.find(([x]) => x === p), [p, true], p);
+  assert.deepStrictEqual(posts.find(([x]) => x === '/me/password'), ['/me/password', false]); // o'z paroli — har safar alohida kod
 
   console.log('test_stepup: OK');
 })().catch((err) => { console.error(err); process.exit(1); });

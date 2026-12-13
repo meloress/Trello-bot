@@ -5,7 +5,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, setTrust } = require('../auth');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, setTrust, requireSudo, startSudo } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { parseRange } = require('./analytics');
 
@@ -82,7 +82,7 @@ router.post('/me/password', wrap('me/password', async (req, res) => {
   await audit.log(req.user, 'password.change', '');
   setSession(req, res, req.user.id, u.token_version); // shu qurilmada qoladi, boshqalaridan chiqadi
   if (needs2fa(req.user)) setTrust(req, res, req.user.id, u.token_version); // shu brauzerga ishonch qoladi, boshqalariga yo'q
-  if (!req.user.must_change_password) notifyOwner(req.user.employee_id, `«${req.user.login}» loginining paroli almashtirildi. Boshqa qurilmalardagi kirishlar yopildi`, req);
+  if (!req.user.must_change_password) notifyOwner(req.user.employee_id, `«${req.user.login}» loginining paroli almashtirildi. Boshqa qurilmalardagi kirishlar yopildi`, req, req.user.id);
   res.json({ ok: true });
 }));
 
@@ -94,9 +94,11 @@ router.post('/me/backup-codes', wrap('me/backup-codes', async (req, res) => {
   if (!(await stepUp(req, res, 'backup_codes'))) return; // kodlar Telegram kodini chetlab o'tadi — shuning uchun ular ham kod bilan
   const codes = await replaceBackupCodes(req.user.id);
   await audit.log(req.user, 'backup_codes.create', '');
-  notifyOwner(req.user.employee_id, 'yangi zaxira kodlar yaratildi, eskilari endi ishlamaydi', req);
+  notifyOwner(req.user.employee_id, 'yangi zaxira kodlar yaratildi, eskilari endi ishlamaydi', req, req.user.id);
   res.json({ codes });
 }));
+
+router.post('/me/sudo', wrap('me/sudo', startSudo));
 
 router.post('/me/logout-all', wrap('me/logout-all', async (req, res) => {
   await pool.query('UPDATE web_users SET token_version = token_version + 1, updated_at = now() WHERE id = $1', [req.user.id]);
@@ -136,7 +138,7 @@ function duplicate(err) {
   return { error: 'Bu login band — boshqasini tanlang', field: 'login' };
 }
 
-router.post('/users', wrap('users/create', async (req, res) => {
+router.post('/users', requireSudo, wrap('users/create', async (req, res) => {
   const b = req.body || {};
   const login = normLogin(b.login);
   if (!login) return res.status(400).json({ error: "Login 3–32 ta lotin harfi/raqam bo'lsin (. _ - ham mumkin), \"admin\" emas", field: 'login' });
@@ -181,7 +183,7 @@ async function target(req) {
   return row ? { ...row, full: rightsOf(row).full } : null;
 }
 
-router.post('/users/:id', wrap('users/edit', async (req, res) => {
+router.post('/users/:id', requireSudo, wrap('users/edit', async (req, res) => {
   const t = await target(req);
   if (!t) return res.status(404).json({ error: 'Login topilmadi' });
   const b = req.body || {};
@@ -214,7 +216,7 @@ router.post('/users/:id', wrap('users/edit', async (req, res) => {
   res.json({ ok: true });
 }));
 
-router.post('/users/:id/password', wrap('users/password', async (req, res) => {
+router.post('/users/:id/password', requireSudo, wrap('users/password', async (req, res) => {
   const t = await target(req);
   if (!t) return res.status(404).json({ error: 'Login topilmadi' });
   const denied = canManage(req.user.rights, req.user.id, t, null);

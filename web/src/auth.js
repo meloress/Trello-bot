@@ -243,7 +243,7 @@ async function startTwoFactor(req, res, user, tv, row, ip) {
   let sent = false;
   if (row.has_telegram) {
     const { callBot } = require('./routes/manage');
-    const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code });
+    const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code, login_id: user.id });
     sent = r.status < 300;
     if (!sent) console.error('2FA kodi yuborilmadi:', r.status, r.data.error);
   }
@@ -304,8 +304,10 @@ async function verifyLogin(req, res) {
  * Parolni almashtirish va zaxira kod yaratish uchun hozirgi parol yetmaydi: ochiq qolgan kompyuterda brauzer uni o'zi
  * qo'yib beradi. Telegram'i ulangan (yoki 2FA'li) loginga xuddi kirishdagidek 6 xonali kod so'raladi; kod faqat shu amal
  * uchun (purpose) — kirish kodi o'rnida ishlamaydi va aksincha. Birinchi kirishdagi majburiy almashtirish — kodsiz (hozirgina
- * kod bilan kirdi). Telegram'i yo'q oddiy login — kodsiz (ponytail: unda himoya — parol + urinish chegarasi + jurnal). */
-const stepUpNeeded = (user) => !user.must_change_password && (needs2fa(user) || Boolean(user.has_telegram));
+ * kod bilan kirdi). Telegram'i yo'q, zaxira kodi ham yo'q login o'zi almashtira olmaydi — yangi parolni admin beradi
+ * (user: "ochiq qolgan kompyuterda begona odam yangi parol yozib ketaveradi" — ikkinchi kanalsiz hech narsa uni to'xtatmaydi). */
+const stepUpNeeded = (user) => !user.must_change_password;
+const NO_CHANNEL = "Tasdiqlash kodi Telegram'ga keladi, lekin loginingiz Telegram'ga ulanmagan. Yangi parolni admin beradi — unga ayting.";
 
 /** true — tasdiqlandi, davom eting; false — javob yuborildi (kod ketdi yoki xato). Xato kod — 400 (401 sessiyani yopardi). */
 async function stepUp(req, res, purpose) {
@@ -317,16 +319,13 @@ async function stepUp(req, res, purpose) {
     const wait = lockLeft(key, Date.now(), MAX_CODES);
     if (wait) { res.status(429).json({ error: "Juda ko'p kod so'raldi. Birozdan keyin qayta urinib ko'ring.", retry_after: wait }); return false; }
     const left = needs2fa(user) ? await backupLeft(user.id) : null;
-    if (!user.has_telegram && !left) {
-      res.status(403).json({ error: "Tasdiqlash kodi Telegram'ga yuboriladi, lekin Telegram'ingiz botga ulanmagan. Botda /start bosing." });
-      return false;
-    }
+    if (!user.has_telegram && !left) { res.status(403).json({ error: NO_CHANNEL, no_channel: true }); return false; }
     recordFail(key, Date.now(), MAX_CODES);
     const { id: cid, code } = newChallenge(user.id, null, Date.now(), purpose);
     let sent = false;
     if (user.has_telegram) {
       const { callBot } = require('./routes/manage');
-      const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code, purpose });
+      const r = await callBot('trello', 'POST', '/security/code', { employee_id: user.employee_id, code, purpose, login_id: user.id });
       sent = r.status < 300;
       if (!sent) console.error('tasdiqlash kodi yuborilmadi:', r.status, r.data.error);
     }
@@ -353,14 +352,33 @@ async function stepUp(req, res, purpose) {
   return true;
 }
 
+/* Loginlarni boshqarish (ochish, huquq, parol tiklash, yoqish/o'chirish) — ochiq qolgan admin kompyuterida begona odam
+ * o'ziga yangi to'liq login ochib ketmasin. GitHub'dagi "sudo" kabi: bir marta Telegram kodi, keyin 15 daqiqa so'ralmaydi.
+ * ponytail: xotirada — qayta ishga tushganda yana kod so'raladi. */
+const SUDO_MS = 15 * 60e3;
+const sudo = new Map(); // userId -> { tv, exp }
+function requireSudo(req, res, next) {
+  const s = sudo.get(req.user.id);
+  if (s && s.tv === req.tv && s.exp > Date.now()) return next();
+  res.status(403).json({ error: 'Bu amalni Telegram kodi bilan tasdiqlang', sudo: true });
+}
+/** POST /api/me/sudo — stepUp('sudo'); o'tsa 15 daqiqa loginlar bilan ishlash ochiq (token_version'ga bog'liq). */
+async function startSudo(req, res) {
+  if (!(await stepUp(req, res, 'sudo'))) return;
+  sudo.set(req.user.id, { tv: req.tv, exp: Date.now() + SUDO_MS });
+  res.json({ ok: true, ttl: SUDO_MS / 1000 });
+}
+
 /** Login egasining o'z Telegram'iga xabar (parol almashdi va h.k.). Xato bo'lsa faqat log — amalni to'xtatmaydi. */
 const tashkentNow = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-async function notifyOwner(employeeId, what, req) {
+/** lockLoginId — o'zi qilgan amal (parol, zaxira kodlar): xabarda «Bu men emasman» tugmasi, bosilsa login yopiladi. */
+async function notifyOwner(employeeId, what, req, lockLoginId = null) {
   if (!employeeId) return;
   const { callBot } = require('./routes/manage');
   const text = `🔐 Web panel: ${what}.\nVaqt: ${tashkentNow()} (Toshkent), IP: ${clientIp(req)}\n\n`
-    + "Buni siz qilmagan bo'lsangiz — darhol adminga ayting.";
-  const r = await callBot('trello', 'POST', '/security/notify', { employee_id: employeeId, text }).catch((err) => ({ status: 599, data: { error: err.message } }));
+    + (lockLoginId ? "Buni siz qilmagan bo'lsangiz — pastdagi tugmani bosing: login darhol yopiladi va adminga xabar ketadi."
+      : "Buni siz qilmagan bo'lsangiz — darhol adminga ayting.");
+  const r = await callBot('trello', 'POST', '/security/notify', { employee_id: employeeId, text, ...(lockLoginId ? { lock_login_id: lockLoginId } : {}) }).catch((err) => ({ status: 599, data: { error: err.message } }));
   if (r.status >= 300 && r.status !== 409) console.error('egasiga xabar ketmadi:', r.status, r.data.error);
 }
 
@@ -439,7 +457,7 @@ async function login(req, res) {
 
 const publicUser = (u) => ({
   id: u.id, login: u.login, full_name: u.full_name, employee_id: u.employee_id,
-  must_change_password: u.must_change_password, rights: u.rights,
+  must_change_password: u.must_change_password, rights: u.rights, has_telegram: Boolean(u.has_telegram),
 });
 
 /** publicUser + seller: kartalardagi o'z nomi(lar)i — bor bo'lsa panel tepasida «Mening zakazlarim / Hammasi». */
@@ -463,6 +481,6 @@ async function logout(req, res) {
 
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
-  needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
+  needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, requireSudo, startSudo, sudo, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
   lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

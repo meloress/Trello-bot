@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, Check, KeyRound } from 'lucide-react';
 import { api, getMe, newPasswordState } from '../lib';
-import { Button, PasswordInput, cx } from '../components/ui';
+import { Button, PasswordInput, autofilled, cx } from '../components/ui';
 import { Field } from './Employees';
 
 const input = (bad) => cx('w-full rounded-lg border bg-sunken px-3 py-2 text-[14px] text-ink focus:outline-none',
@@ -56,12 +56,18 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
   const [ok, setOk] = useState(false);
   const [caps, setCaps] = useState(false);
   const c = useConfirm('/api/me/password');
+  const oldRef = useRef(null);
+  const refuseFilled = () => { // brauzer qo'ygan hozirgi parol — o'chiriladi, egasi o'zi yozadi
+    setF((v) => ({ ...v, old: '' }));
+    setError({ field: 'old_password', message: "Brauzer saqlagan parol bu yerda qabul qilinmaydi — hozirgi parolni o'zingiz yozing" });
+  };
   const on = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setError(null); setOk(false); };
   const st = newPasswordState(f);
 
   const submit = async (e) => {
     e.preventDefault();
     if (!st.ready || !c.ready || busy) return;
+    if (!c.step && oldRef.current && autofilled(oldRef.current)) return refuseFilled(); // maydonga tegmasdan bosilgan bo'lsa
     setBusy(true);
     setError(null);
     try {
@@ -89,7 +95,8 @@ export function PasswordForm({ onDone, submitLabel = 'Parolni almashtirish' }) {
       {/* parol saqlovchi (brauzer) yangi parolni qaysi loginga yozishni bilsin */}
       <input type="text" name="username" autoComplete="username" value={getMe()?.login || ''} readOnly hidden />
       <Field label="Hozirgi parol" error={err('old_password')}>
-        <PasswordInput aria-label="Hozirgi parol" autoComplete="current-password" value={f.old} onChange={on('old')} onCaps={setCaps} disabled={Boolean(c.step)}
+        <PasswordInput ref={oldRef} aria-label="Hozirgi parol" autoComplete="off" value={f.old} onChange={on('old')} onCaps={setCaps} disabled={Boolean(c.step)}
+          onAutofill={c.step ? undefined : refuseFilled}
           wrapClassName="mt-1.5" className={input(err('old_password'))} aria-invalid={Boolean(err('old_password'))} />
       </Field>
       <Field label="Yangi parol" error={nextErr} hint={nextHint}>

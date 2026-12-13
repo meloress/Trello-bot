@@ -32,11 +32,21 @@ repoda saqlanmaydi.
   `web_users` qatori qayta o'qiladi. «Chiqish», parol almashtirish va «hamma qurilmalardan chiqish» eski cookie'larni
   darhol bekor qiladi. Avtomatik chiqish yo'q (user qarori) — umumiy kompyuterda ishlagach «Chiqish»ni bosish kerak.
 - **Parol almashtirish va zaxira kodlar** (ochiq qolgan kompyuter uchun):
-  - hozirgi paroldan tashqari Telegram'ga kelgan kod so'raladi (Telegram'i ulangan yoki admin/rahbar loginiga).
-    Kod faqat shu amal uchun, kirish kodi o'rnida ishlamaydi. Birinchi kirishdagi majburiy almashtirish kodsiz;
+  - hozirgi paroldan tashqari har doim Telegram'ga kelgan kod so'raladi. Kod faqat shu amal uchun, kirish kodi o'rnida
+    ishlamaydi. Telegram'i ulanmagan login parolini o'zi almashtira olmaydi — yangisini admin beradi. Birinchi
+    kirishdagi majburiy almashtirish kodsiz;
+  - hozirgi parolni qo'lda yozish kerak: brauzer yoki parol saqlovchi qo'ygan qiymat o'chiriladi va qabul qilinmaydi;
+  - Telegram'dagi kod xabarida va "parol almashtirildi" xabarida «Bu men emasman» tugmasi bor. Tasdiqlansa, login
+    yopiladi, hamma qurilmadan chiqariladi va adminlarga xabar ketadi. Qayta yoqishni admin qiladi;
   - hozirgi parol 15 daqiqada 5 marta xato yozilsa — blok; xatolar jurnalda (`password.fail`, `stepup.fail`);
   - parol almashganda, zaxira kodlar yaratilganda va admin parolni tiklaganda egasining Telegram'iga xabar boradi;
   - brauzer yoki parol saqlovchi qo'ygan parolni «ko'z» tugmasi ko'rsatmaydi (maydon tozalanmaguncha).
+- **Loginlarni boshqarish** (login ochish, huquq berish, parol tiklash, yoqish/o'chirish) Telegram kodi bilan
+  tasdiqlanadi — ochiq qolgan admin kompyuterida begona odam o'ziga login ochib keta olmasin. Kod yozilgach
+  15 daqiqa qayta so'ralmaydi; «Chiqish» bu muddatni ham tugatadi.
+- **Bir kompyuterda Telegram Desktop ochiq bo'lsa**, kod o'sha kompyuterga ham keladi. Buni kod bilan yopib bo'lmaydi:
+  Telegram Desktop'ga mahalliy parol (Sozlamalar → Maxfiylik → Mahalliy parol, avtomatik bloklash bilan) qo'yish va
+  kompyuterdan turganda Win+L bosish kerak.
 - **Huquqlar serverda tekshiriladi.** `access.js` jadvalida yo'q yo'l rad etiladi.
   Tugmani yashirish faqat qulaylik uchun.
 

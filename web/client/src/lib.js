@@ -5,17 +5,25 @@ import { flushSync } from 'react-dom';
 
 export class Unauthorized extends Error {}
 
+let sudoAsk = null; // main.jsx: SudoDialog askSudo
+export const onSudo = (fn) => { sudoAsk = fn; };
+
 export async function api(path, options = {}) {
+  const { retried, ...opts } = options;
   const res = await fetch(path, {
     credentials: 'same-origin',
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
-    ...options,
+    ...opts,
   });
   if (res.status === 401 && !path.startsWith('/api/login')) { // login va 2FA'da 401 = noto'g'ri parol/kod, sessiya tugashi emas
     window.dispatchEvent(new Event('unauthorized'));
     throw new Unauthorized('unauthorized');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 403 && data.sudo && sudoAsk && !retried) { // loginlar bilan ishlash: Telegram kodi, keyin qayta yuboriladi
+    if (await sudoAsk()) return api(path, { ...options, retried: true });
+    data.error = 'Tasdiqlanmadi — amal bajarilmadi';
+  }
   if (!res.ok) {
     const err = new Error(data.error || `Xatolik (${res.status})`);
     Object.assign(err, { field: data.field, status: res.status, data }); // forma xatoni shu maydon ostida ko'rsatadi

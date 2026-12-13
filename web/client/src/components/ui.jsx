@@ -308,7 +308,7 @@ export function Bar({ pct, tone = 'brand' }) {
  * qolgan kompyuterda begona odam saqlangan parolni ko'rib olmasin). Foydalanuvchi o'zi yozmagan qiymat — qulf, maydon
  * bo'shatilmaguncha (oxiriga bitta harf qo'shib ochib bo'lmaydi). Brauzer sahifa ochilganda qo'ygan qiymatda input hodisasi
  * bo'lmaydi — shuning uchun fokus/tugma/bosishda ham :autofill tekshiriladi. */
-const autofilled = (el) => ['autofill', '-webkit-autofill'].some((p) => { try { return el.matches(`:${p}`); } catch (e) { return false; } });
+export const autofilled = (el) => ['autofill', '-webkit-autofill'].some((p) => { try { return el.matches(`:${p}`); } catch (e) { return false; } });
 const TYPED = /^(insertText|insertFromPaste|insertFromDrop|insertCompositionText|delete)/; // undo/redo yo'q: o'chirib, Ctrl+Z bilan qaytarmasin
 export function useRevealGuard(value) {
   const ref = useRef(null);
@@ -329,9 +329,10 @@ const LOCKED_HINT = "Brauzer saqlagan parolni ko'rsatib bo'lmaydi";
  * uchun (o'ngda tugmaga joy qoldiriladi; tashqi oraliq — wrapClassName'da). Login, parolni almashtirish oynalarida bir xil.
  * Brauzer qo'ygan parolda ko'z tugmasi yo'q (useRevealGuard).
  */
-export const PasswordInput = forwardRef(function PasswordInput({ className, wrapClassName, onCaps, ...props }, ref) {
+export const PasswordInput = forwardRef(function PasswordInput({ className, wrapClassName, onCaps, onAutofill, ...props }, ref) {
   const [show, setShow] = useState(false);
   const g = useRevealGuard(props.value);
+  useEffect(() => { if (g.locked) onAutofill?.(); }, [g.locked]); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = (e) => { onCaps?.(Boolean(e.getModifierState?.('CapsLock'))); if (e.type === 'keydown') g.check(); };
   const setRef = (el) => { g.ref.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; };
   const visible = show && !g.locked;

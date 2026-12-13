@@ -12,6 +12,7 @@ export const ACTION = {
   'password.fail': "Parol almashtirishda hozirgi parolni noto'g'ri yozdi",
   'stepup.fail': "Tasdiqlash kodini noto'g'ri yozdi",
   'logout.all': 'Hamma qurilmadan chiqdi',
+  'security.lock': "Telegram'da «Bu men emasman» bosdi — login yopildi",
   'user.create': 'Login ochdi',
   'user.edit': "Login ruxsatlarini o'zgartirdi",
   'user.enable': 'Loginni yoqdi',
@@ -44,7 +45,7 @@ const KINDS = [
   { id: 'checklist', label: 'Checklist', test: (a) => a.startsWith('checklist.') },
   { id: 'settings', label: 'Sozlamalar', test: (a) => a.startsWith('settings.') || a === 'supply.roles' },
   { id: 'catalog', label: 'Katalog', test: (a) => a.startsWith('catalog.') },
-  { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' || a === 'backup_codes.create' },
+  { id: 'users', label: 'Loginlar', test: (a) => a.startsWith('user.') || a === 'password.change' || a === 'logout.all' || a === 'backup_codes.create' || a === 'security.lock' },
   { id: 'login', label: 'Kirishlar', test: (a) => a === 'login' },
   { id: 'fail', label: 'Xato kirishlar', test: (a) => a === 'login.fail' || a === 'password.fail' || a === 'stepup.fail' },
 ];

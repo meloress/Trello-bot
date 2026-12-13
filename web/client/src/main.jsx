@@ -5,7 +5,8 @@ import {
   BookOpen, Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
-import { MONTHS, PRESETS, api, can, currentUser, presetRange, setMe, tashkentToday, useRoute } from './lib';
+import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, setMe, tashkentToday, useRoute } from './lib';
+import { askSudo } from './components/SudoDialog';
 import { Segmented, cx, installTilt } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
@@ -198,6 +199,8 @@ function Badge({ n, text }) {
     </span>
   );
 }
+
+onSudo(askSudo);
 
 function App() {
   const [authed, setAuthedState] = useState(null); // null (tekshirilmoqda) | true | false | 'expired'

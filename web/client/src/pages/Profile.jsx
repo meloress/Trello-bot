@@ -141,7 +141,13 @@ export default function Profile({ onLoggedOut }) {
         <div className="space-y-5">
           {me.two_factor && <TwoFactorCard me={me} reload={reload} />}
           <Card title="Parolni almashtirish">
-            <PasswordForm />
+            {me.has_telegram || me.two_factor ? <PasswordForm /> : (
+              <p className="text-[13.5px] text-soft">
+                Parolni almashtirishda tasdiqlash kodi Telegram'ga keladi — loginingiz Telegram'ga ulanmagan. Shuning uchun
+                bu yerdan almashtirib bo'lmaydi (kompyuteringiz ochiq qolsa, begona odam ham almashtira olmaydi). Yangi
+                parolni admin beradi — unga ayting.
+              </p>
+            )}
           </Card>
           <Card title="Hamma qurilmalardan chiqish" hint="Telefon yo'qolsa yoki parolni kimdir bilib qolgan bo'lsa">
             {confirm ? (
