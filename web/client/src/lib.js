@@ -514,3 +514,20 @@ export function podium(rows) {
     .sort((a, b) => b.total - a.total || onPlan(b) - onPlan(a) || (b.checklist_pct ?? -1) - (a.checklist_pct ?? -1) || a.full_name.localeCompare(b.full_name))
     .slice(0, 3);
 }
+
+/**
+ * «Oy poygasi»: har kun oxiridagi yig'ma ball. people — [{ id }] (tartibi = teng ballda kim tepada), daily — [{ id, day, score }].
+ * Qaytaradi { days: ['YYYY-MM-DD'…], frames: har kun uchun [{ id, v }] — balandi tepada }.
+ */
+export function raceFrames(people, daily, from, to) {
+  const days = [];
+  for (let t = Date.parse(from); t <= Date.parse(to); t += 86400e3) days.push(new Date(t).toISOString().slice(0, 10));
+  const by = new Map((daily || []).map((d) => [`${d.id}|${d.day}`, d.score]));
+  const sum = new Map(people.map((p) => [p.id, 0]));
+  const frames = days.map((d) => people.map((p) => {
+    const v = sum.get(p.id) + (by.get(`${p.id}|${d}`) || 0);
+    sum.set(p.id, v);
+    return { id: p.id, v: Math.round(v * 100) / 100 };
+  }).sort((a, b) => b.v - a.v));
+  return { days, frames };
+}

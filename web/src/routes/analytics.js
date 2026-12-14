@@ -391,7 +391,18 @@ async function employeeRowsFull(range) {
   };
 }
 
-router.get('/employees', handler('employees', async (req, range) => employeeRowsFull(range)));
+// race — «Oy poygasi» (Xodimlar): har xodimning har kungi ball yig'indisi (Toshkent kuni); kim kimni quvib o'tganini klient chizadi
+router.get('/employees', handler('employees', async (req, range) => {
+  const [base, race] = await Promise.all([
+    employeeRowsFull(range),
+    pool.query(
+      `SELECT employee_id AS id, ((created_at AT TIME ZONE '${TZ}')::date)::text AS day, SUM(score)::float8 AS score FROM kpi_logs
+       WHERE created_at >= ${SINCE} AND created_at < ${UNTIL} GROUP BY 1, 2`,
+      range
+    ).then((x) => x.rows),
+  ]);
+  return { ...base, race };
+}));
 
 router.get(
   '/employees/:id',

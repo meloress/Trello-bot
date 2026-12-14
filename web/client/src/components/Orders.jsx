@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react';
-import { AlertTriangle, Check, ChevronRight, Clock, PauseCircle, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
 import { Card, Empty, Status, cx, useCountUp } from './ui';
 
@@ -197,6 +197,48 @@ export function OrderList({ title, hint, rows, empty, emptyTone, onOpen }) {
   );
 }
 
+const stageKind = (s, order) => (s.late_days > 0 ? 'late' : s.key === order.current ? 'cur' : s.real_e ? 'done' : s.done && !(s.real_s || s.real_e) ? 'skip' : 'todo');
+const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+/**
+ * Zakaz yo'li xaritasi: bekatlar Kontrol → … → Ustanovka, yo'l hozirgi bekatgacha chizilib boradi, mashina shu yerga yetib keladi.
+ * Har bekat ustida kim ishlagani (bosh harflar), ostida rejaga nisbatan: «+N kun» kech / «vaqtida» / «hozir».
+ */
+function RouteMap({ order }) {
+  const st = order.stages;
+  const at = order.current ? Math.max(0, st.findIndex((s) => s.key === order.current)) : st.length - 1;
+  const pos = (k) => (k / (st.length - 1)) * 100;
+  const lateAny = st.some((s) => s.late_days > 0);
+  return (
+    <div className="rm" role="img" aria-label={st.map((s) => `${STAGE[s.key]}: ${s.late_days > 0 ? `${s.late_days} kun kech` : stageKind(s, order) === 'cur' ? 'hozir shu yerda' : s.real_e ? "o'z vaqtida" : 'hali emas'}`).join('; ')}>
+      <div className="rm-road">
+        <span className={cx('rm-fill', lateAny && 'is-late')} style={{ '--to': `${pos(at)}%` }} />
+        <span className={cx('rm-car', !order.current && 'is-done')} style={{ '--to': `${pos(at)}%` }}>
+          {order.current ? <Truck size={14} strokeWidth={2.4} /> : <Flag size={13} strokeWidth={2.6} />}
+        </span>
+      </div>
+      <ol>
+        {st.map((s, k) => {
+          const kind = stageKind(s, order);
+          const who = (s.who || '').split(/\s*·\s*/).filter(Boolean).slice(0, 2);
+          return (
+            <li key={s.key} className={cx('rm-stop', `is-${kind}`)} style={{ left: `${pos(k)}%`, animationDelay: `${200 + k * 110}ms` }}>
+              <span className="rm-who">
+                {who.map((n) => <span key={n} title={n}>{initials(n)}</span>)}
+              </span>
+              <span className="rm-node">{kind === 'done' ? <Check size={11} strokeWidth={3.4} /> : kind === 'late' ? '!' : null}</span>
+              <span className="rm-name">{STAGE[s.key]}</span>
+              <span className="rm-note num">
+                {s.late_days > 0 ? `+${fmtNum(s.late_days)} kun` : kind === 'cur' ? 'hozir' : s.late_days !== null ? (s.late_days < 0 ? `${fmtNum(-s.late_days)} kun erta` : 'vaqtida') : kind === 'skip' ? "o'tdi" : ''}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 /** Bitta zakaz: bosqichlar bo'yicha reja va haqiqiy sanalar (ertalabki rasm bilan bir xil). */
 export function OrderDialog({ order, onClose }) {
   const ref = useRef(null);
@@ -218,12 +260,13 @@ export function OrderDialog({ order, onClose }) {
         </div>
         <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
+      <RouteMap order={order} />
       <ol className="px-5 py-4">
         {order.stages.map((s, i) => {
           const cur = s.key === order.current;
           const late = s.late_days > 0;
           const real = s.real_s || s.real_e;
-          const kind = late ? 'late' : cur ? 'cur' : s.real_e ? 'done' : s.done && !real ? 'skip' : 'todo';
+          const kind = stageKind(s, order);
           return (
             <li key={s.key} className={cx('ui-tl relative grid grid-cols-[28px_1fr] gap-x-3 pb-5 last:pb-0', `is-${kind}`)} style={{ animationDelay: `${120 + i * 70}ms` }}>
               {i < order.stages.length - 1 && <span className="ui-tl-line absolute bottom-0 left-[13px] top-[30px] w-0.5 rounded-full" aria-hidden />}

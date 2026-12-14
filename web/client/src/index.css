@@ -635,3 +635,66 @@ a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga bor
   .dt td[data-label]:not(:first-child)::before { content: attr(data-label); font-size: 11.5px; font-weight: 500; color: rgb(var(--faint)); }
   .dt td:not([data-label]):not(:first-child) { grid-column: 1 / -1; }
 }
+
+/* ---------- Zakaz yo'li xaritasi (components/Orders.jsx RouteMap) ---------- */
+.rm { position: relative; margin: 4px 42px 0; height: 104px; }
+.rm-road { position: absolute; left: 0; right: 0; top: 40px; height: 4px; border-radius: 4px;
+  background: repeating-linear-gradient(90deg, rgb(var(--line)) 0 8px, transparent 8px 13px); }
+.rm-fill { position: absolute; inset: 0 auto 0 0; width: var(--to); border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--brand) / 0.55), rgb(var(--brand)));
+  box-shadow: 0 0 12px rgb(var(--brand) / 0.45); animation: rm-fill 1100ms 250ms var(--ease-out) backwards; }
+.rm-fill.is-late { background: linear-gradient(90deg, rgb(var(--brand) / 0.55), rgb(var(--brand)) 55%, rgb(var(--bad))); }
+@keyframes rm-fill { from { width: 0; } }
+.rm-car { position: absolute; top: 50%; left: var(--to); z-index: 2; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; color: #fff; background: rgb(var(--brand)); transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--brand) / 0.9);
+  animation: rm-car 1100ms 250ms var(--ease-out) backwards, ui-cur 1.8s 1.5s ease-out infinite; }
+.rm-car.is-done { background: rgb(var(--good)); box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--good) / 0.9); animation: rm-car 1100ms 250ms var(--ease-out) backwards; }
+@keyframes rm-car { from { left: 0; } }
+.rm ol { position: absolute; inset: 0; }
+.rm-stop { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; width: 76px; transform: translateX(-50%);
+  animation: ui-rise 420ms var(--ease-out) backwards; }
+.rm-who { display: flex; height: 26px; align-items: flex-end; }
+.rm-who > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 9.5px; font-weight: 700;
+  color: rgb(var(--brand)); background: rgb(var(--brand) / 0.12); box-shadow: 0 0 0 2px rgb(var(--panel)); }
+.rm-who > span + span { margin-left: -6px; }
+.rm-node { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 5px; border-radius: 50%; font-size: 11px; font-weight: 800;
+  color: #fff; background: rgb(var(--panel)); border: 2px solid rgb(var(--line)); position: relative; z-index: 1; }
+.rm-stop.is-done .rm-node { background: rgb(var(--brand)); border-color: rgb(var(--brand)); }
+.rm-stop.is-late .rm-node { background: rgb(var(--bad)); border-color: rgb(var(--bad)); }
+.rm-stop.is-cur .rm-node { border-color: rgb(var(--brand)); }
+.rm-stop.is-skip .rm-node { border-style: dashed; }
+.rm-name { margin-top: 6px; font-size: 12px; font-weight: 600; color: rgb(var(--ink)); white-space: nowrap; }
+.rm-stop.is-todo .rm-name, .rm-stop.is-skip .rm-name { color: rgb(var(--faint)); }
+.rm-note { font-size: 11px; white-space: nowrap; color: rgb(var(--good)); }
+.rm-stop.is-late .rm-note { color: rgb(var(--bad)); font-weight: 600; }
+.rm-stop.is-cur .rm-note { color: rgb(var(--brand)); font-weight: 600; }
+.rm-stop.is-skip .rm-note, .rm-stop.is-todo .rm-note { color: rgb(var(--faint)); }
+@media (max-width: 639px) { .rm { margin: 4px 34px 0; } .rm-stop { width: 62px; } .rm-name { font-size: 11px; } .rm-note { font-size: 10.5px; } }
+
+/* ---------- Oy poygasi (pages/Employees.jsx Race) ---------- */
+.race { --race-name: 250px; --race-val: 64px; }
+.race-row { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: grid; align-items: center; gap: 0 10px; text-align: left;
+  grid-template-columns: 22px calc(var(--race-name) - 32px) 1fr var(--race-val); padding-right: 2px; border-radius: 10px;
+  transition: transform 520ms var(--ease-3d), background-color 200ms; }
+.race-row:hover { background: rgb(var(--brand) / 0.05); }
+.race-rank { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11.5px; font-weight: 700; color: rgb(var(--soft)); }
+.race-row[class*='ui-medal-'] .race-rank { color: #fff; background: linear-gradient(145deg, rgb(var(--medal-hi)), rgb(var(--medal)) 55%, rgb(var(--medal-lo))); }
+.race-row.ui-medal-1 .race-rank { color: rgb(110 72 0); }
+.race-row.is-lead { background: linear-gradient(90deg, rgb(var(--brand) / 0.08), transparent 70%); }
+.race-lane { position: relative; height: 14px; }
+.race-bar { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; transition: left 520ms var(--ease-out), width 520ms var(--ease-out); }
+.race-bar.is-bad { background: linear-gradient(270deg, rgb(var(--bad) / 0.55), rgb(var(--bad))); }
+.race-bar.is-good { background: linear-gradient(90deg, rgb(var(--good) / 0.55), rgb(var(--good))); }
+.race-bar.is-zero { background: rgb(var(--faint) / 0.6); width: 3px !important; transform: translateX(-50%); }
+.race-zero { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgb(var(--line)); margin-left: 0; }
+.race-day { font-family: 'Unbounded', sans-serif; font-size: 15px; font-weight: 600; color: rgb(var(--brand)); min-width: 96px; text-align: right; }
+.race-slider { accent-color: rgb(var(--brand)); }
+/* telefon: ism tepada, chiziq ostida (ism kesilmasin); --race-name = chiziq boshlanadigan joy (raqam 22 + oraliq 10) */
+@media (max-width: 639px) {
+  .race { --race-name: 32px; --race-val: 54px; }
+  .race-row { grid-template-columns: 22px 1fr var(--race-val); grid-template-areas: 'rank name val' 'rank lane val'; align-content: center; row-gap: 4px; }
+  .race-rank { grid-area: rank; } .race-row > :nth-child(2) { grid-area: name; } .race-lane { grid-area: lane; height: 9px; } .race-row > :last-child { grid-area: val; }
+  .race-row > :nth-child(2) > span:first-child { display: none; } /* avatar */
+  .race-zero { top: 4px; }
+}

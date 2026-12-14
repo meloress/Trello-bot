@@ -1,6 +1,6 @@
 // node tests/test_motion.mjs — raqam sanash (Metric): formatlangan qiymatdan son ajratish va formatni saqlab qayta yozish.
 import assert from 'assert';
-import { formatParts, numberParts } from '../client/src/lib.js';
+import { formatParts, numberParts, raceFrames } from '../client/src/lib.js';
 
 assert.strictEqual(numberParts('—'), null);
 assert.strictEqual(numberParts('3 / 10'), null); // ikki son — sanalmaydi
@@ -43,3 +43,16 @@ assert.deepStrictEqual(podium([P(1, 0, 4, 1), P(2, 2), P(3, -1, 9), P(4, 0, 4, 0
 assert.deepStrictEqual(podium([P(1, 0, 0, 0, 80), P(2, 0, 0, 0, 95)]).map((r) => r.id), [2, 1]);
 assert.deepStrictEqual(podium([P(1, -3, 5)]), []);
 console.log('test_motion (spark/podium): OK');
+
+// Oy poygasi: kun sayin yig'iladi, ro'yxatda yo'q odam e'tiborsiz, teng ballda kirish tartibi saqlanadi, kasr yaxlitlanadi
+{
+  const r = raceFrames([{ id: 1 }, { id: 2 }, { id: 3 }],
+    [{ id: 1, day: '2026-12-01', score: -1 }, { id: 2, day: '2026-12-02', score: -2.5 }, { id: 1, day: '2026-12-03', score: 0.1 },
+      { id: 1, day: '2026-12-03', score: 0.2 }, { id: 9, day: '2026-12-01', score: 5 }],
+    '2026-12-01', '2026-12-03');
+  assert.deepStrictEqual(r.days, ['2026-12-01', '2026-12-02', '2026-12-03']);
+  assert.deepStrictEqual(r.frames[0], [{ id: 2, v: 0 }, { id: 3, v: 0 }, { id: 1, v: -1 }]);
+  assert.deepStrictEqual(r.frames[1].map((f) => f.id), [3, 1, 2]);
+  assert.deepStrictEqual(r.frames[2].find((f) => f.id === 1), { id: 1, v: -0.8 });
+  assert.strictEqual(raceFrames([], [], '2026-12-05', '2026-12-05').frames.length, 1);
+}
