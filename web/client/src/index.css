@@ -65,7 +65,7 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 
 /* ---------- Harakat va chuqurlik (panel ichi; Login'ning lg-* klasslari alohida) ---------- */
 :root {
-  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); --ease-3d: cubic-bezier(.22, 1.25, .36, 1);
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); --ease-3d: cubic-bezier(.22, 1.25, .36, 1); --ease-glide: cubic-bezier(.65, 0, .25, 1);
   --shadow-card: 0 1px 2px rgb(16 24 28 / 0.04), 0 3px 10px -4px rgb(16 24 28 / 0.08);
   --shadow-lift: 0 2px 4px rgb(16 24 28 / 0.05), 0 16px 32px -12px rgb(16 24 28 / 0.20);
 }
@@ -209,7 +209,8 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 
 /* Avatar: bosh harf + parol yozilgan sari to'ladigan halqa */
 .lg-avatar { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
-.lg-avatar::after { content: ''; position: absolute; inset: 10px; border-radius: 50%; box-shadow: 0 0 0 0 rgb(var(--mel) / 0.35); animation: lg-breathe 3.2s ease-in-out infinite; }
+.lg-avatar::after { content: ''; position: absolute; inset: 10px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2px rgb(var(--mel) / 0.35);
+  --rip-s: 1.28; --rip-o: .7; animation: ui-ripple 3.2s ease-in-out infinite; }
 .lg-ring { position: absolute; inset: 0; transform: rotate(-90deg); }
 .lg-ring-track { fill: none; stroke: rgb(var(--line)); stroke-width: 3.5; }
 .lg-ring-fill { fill: none; stroke: rgb(var(--mel)); stroke-width: 3.5; stroke-linecap: round; transition: stroke-dashoffset 480ms cubic-bezier(.34, 1.4, .64, 1), stroke 300ms; }
@@ -225,7 +226,6 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 .lg-av-ok .lg-av-face { background: linear-gradient(140deg, rgb(var(--good)), #067a22); box-shadow: 0 10px 22px -10px rgb(var(--good) / 0.8); }
 .lg-av-ok::after { animation: lg-burst 700ms ease-out both; }
 @keyframes lg-spin-ring { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-@keyframes lg-breathe { 50% { box-shadow: 0 0 0 9px rgb(var(--mel) / 0); } 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--mel) / 0.22); } }
 @keyframes lg-burst { from { box-shadow: 0 0 0 0 rgb(var(--good) / 0.5); } to { box-shadow: 0 0 0 26px rgb(var(--good) / 0); } }
 
 /* Maydon: fokusda aylanuvchi rangli hoshiya + yorug'lik, belgisi qizaradi va sakraydi */
@@ -324,15 +324,17 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 }
 .ui-station.is-empty { color: rgb(var(--faint)); border-color: rgb(var(--line)); box-shadow: none; }
 .ui-station.is-late { color: rgb(var(--bad)); border-color: rgb(var(--bad)); box-shadow: 0 6px 16px -8px rgb(var(--bad) / 0.8); }
-.ui-station.is-late::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; animation: ui-breathe 2.2s ease-out infinite; }
-@keyframes ui-breathe { 0% { box-shadow: 0 0 0 0 rgb(var(--bad) / 0.45); } 70%, 100% { box-shadow: 0 0 0 10px rgb(var(--bad) / 0); } }
+/* to'lqin: halqa bir marta chiziladi, keyin faqat transform + opacity (har kadrda qayta bo'yalmaydi) */
+@keyframes ui-ripple { from { transform: scale(1); opacity: var(--rip-o, .6); } to { transform: scale(var(--rip-s, 1.6)); opacity: 0; } }
+.ui-station.is-late::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 3px rgb(var(--bad) / 0.5); --rip-s: 1.42; animation: ui-ripple 2.2s var(--ease-out) infinite; }
 
 /* Kichik grafik (ui.jsx Spark): chapdan chizilib chiqadi, oxirgi nuqta "uradi" */
 .ui-wipe { animation: ui-wipe 900ms 250ms var(--ease-out) backwards; }
 @keyframes ui-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .ui-spark-dot { box-shadow: 0 0 0 3px rgb(var(--panel)); }
-.ui-spark-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; animation: ui-dot 2.4s 1.2s ease-out infinite; color: inherit; }
-@keyframes ui-dot { 0% { box-shadow: 0 0 0 0 currentColor; opacity: .5; } 80%, 100% { box-shadow: 0 0 0 7px currentColor; opacity: 0; } }
+.ui-spark-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px currentColor;
+  --rip-s: 2.8; --rip-o: .55; animation: ui-ripple 2.4s 1.2s var(--ease-out) infinite backwards; }
 
 /* Shohsupa (pages/Employees.jsx Podium/Seat): sahna yorug'i, shisha kartalar, medal halqasi va tangasi, yaltiroq poydevor.
    Kirish: poydevorlar o'sadi (3 → 2 → 1), karta prujina bilan tushadi, toj va nurlar oxirida. */
@@ -370,7 +372,7 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
   background: linear-gradient(90deg, transparent, rgb(var(--medal-hi) / 0.28), transparent);
   animation: ui-sheen 5.5s 1.6s ease-in-out infinite;
 }
-@keyframes ui-sheen { 0% { left: -60%; } 28%, 100% { left: 130%; } }
+@keyframes ui-sheen { 0% { transform: translateX(0) rotate(18deg); } 28%, 100% { transform: translateX(420%) rotate(18deg); } }
 @media (min-width: 640px) { .ui-seat-card { padding-left: 14px; padding-right: 14px; } }
 
 /* avatar: aylanuvchi medal halqasi (1-o'rinda), ichida medal rangidagi bosh harflar, burchakda tanga */
@@ -474,8 +476,9 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 .ui-tl.is-cur .ui-tl-node { border-color: rgb(var(--brand)); }
 .ui-tl.is-skip .ui-tl-node { border-style: dashed; border-color: rgb(var(--faint)); }
 .ui-tl.is-cur .ui-tl-node::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--brand)); }
-.ui-tl.is-cur .ui-tl-node::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; animation: ui-cur 1.8s ease-out infinite; }
-@keyframes ui-cur { 0% { box-shadow: 0 0 0 0 rgb(var(--brand) / 0.5); } 75%, 100% { box-shadow: 0 0 0 9px rgb(var(--brand) / 0); } }
+.ui-tl.is-cur .ui-tl-node::after, .rm-car:not(.is-done)::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 3px rgb(var(--brand) / 0.5); --rip-s: 1.55; animation: ui-ripple 1.8s var(--ease-out) infinite; }
+.rm-car:not(.is-done)::after { animation-delay: 1.4s; animation-fill-mode: backwards; }
 
 /* Bo'sh holat (ui.jsx Empty): quti ustida narsalar suzadi; "hammasi joyida" — belgi chiziladi */
 .ui-empty { color: rgb(var(--brand)); display: block; }
@@ -642,15 +645,16 @@ a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga bor
   background: repeating-linear-gradient(90deg, rgb(var(--line)) 0 8px, transparent 8px 13px); }
 .rm-fill { position: absolute; inset: 0 auto 0 0; width: var(--to); border-radius: inherit;
   background: linear-gradient(90deg, rgb(var(--brand) / 0.55), rgb(var(--brand)));
-  box-shadow: 0 0 12px rgb(var(--brand) / 0.45); animation: rm-fill 1100ms 250ms var(--ease-out) backwards; }
+  box-shadow: 0 0 12px rgb(var(--brand) / 0.45); transform-origin: left; animation: rm-fill 1100ms 250ms var(--ease-glide) backwards; }
 .rm-fill.is-late { background: linear-gradient(90deg, rgb(var(--brand) / 0.55), rgb(var(--brand)) 55%, rgb(var(--bad))); }
-@keyframes rm-fill { from { width: 0; } }
-.rm-car { position: absolute; top: 50%; left: var(--to); z-index: 2; display: grid; place-items: center; width: 28px; height: 28px;
-  border-radius: 50%; color: #fff; background: rgb(var(--brand)); transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--brand) / 0.9);
-  animation: rm-car 1100ms 250ms var(--ease-out) backwards, ui-cur 1.8s 1.5s ease-out infinite; }
-.rm-car.is-done { background: rgb(var(--good)); box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--good) / 0.9); animation: rm-car 1100ms 250ms var(--ease-out) backwards; }
-@keyframes rm-car { from { left: 0; } }
+@keyframes rm-fill { from { transform: scaleX(0); } }
+/* mashina translate bilan yuradi (left emas — kompozitorda); 1cqw = yo'l enining 1% i, --at = 0..100 */
+.rm-road { container-type: inline-size; }
+.rm-car { position: absolute; top: 50%; left: 0; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; color: #fff; background: rgb(var(--brand)); transform: translate(calc(var(--at, 0) * 1cqw - 50%), -50%);
+  box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--brand) / 0.9); animation: rm-car 1100ms 250ms var(--ease-glide) backwards; }
+@keyframes rm-car { from { transform: translate(-50%, -50%); } }
+.rm-car.is-done { background: rgb(var(--good)); box-shadow: 0 0 0 4px rgb(var(--panel)), 0 8px 18px -6px rgb(var(--good) / 0.9); }
 .rm ol { position: absolute; inset: 0; }
 .rm-stop { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; width: 76px; transform: translateX(-50%);
   animation: ui-rise 420ms var(--ease-out) backwards; }
@@ -676,17 +680,18 @@ a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga bor
 .race { --race-name: 250px; --race-val: 64px; }
 .race-row { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: grid; align-items: center; gap: 0 10px; text-align: left;
   grid-template-columns: 22px calc(var(--race-name) - 32px) 1fr var(--race-val); padding-right: 2px; border-radius: 10px;
-  transition: transform 520ms var(--ease-3d), background-color 200ms; }
+  transition: transform 620ms var(--ease-glide), background-color 240ms; will-change: transform; }
 .race-row:hover { background: rgb(var(--brand) / 0.05); }
 .race-rank { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11.5px; font-weight: 700; color: rgb(var(--soft)); }
 .race-row[class*='ui-medal-'] .race-rank { color: #fff; background: linear-gradient(145deg, rgb(var(--medal-hi)), rgb(var(--medal)) 55%, rgb(var(--medal-lo))); }
 .race-row.ui-medal-1 .race-rank { color: rgb(110 72 0); }
 .race-row.is-lead { background: linear-gradient(90deg, rgb(var(--brand) / 0.08), transparent 70%); }
 .race-lane { position: relative; height: 14px; }
-.race-bar { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; transition: left 520ms var(--ease-out), width 520ms var(--ease-out); }
+/* chiziq — o'z tomoni (race-side) ichida faqat surilib chiqadi: transform, sahifa qayta o'lchanmaydi */
+.race-side { position: absolute; top: 0; bottom: 0; overflow: hidden; border-radius: 4px; }
+.race-bar { position: absolute; inset: 0; border-radius: 4px; will-change: transform; }
 .race-bar.is-bad { background: linear-gradient(270deg, rgb(var(--bad) / 0.55), rgb(var(--bad))); }
 .race-bar.is-good { background: linear-gradient(90deg, rgb(var(--good) / 0.55), rgb(var(--good))); }
-.race-bar.is-zero { background: rgb(var(--faint) / 0.6); width: 3px !important; transform: translateX(-50%); }
 .race-zero { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgb(var(--line)); margin-left: 0; }
 .race-day { font-family: 'Unbounded', sans-serif; font-size: 15px; font-weight: 600; color: rgb(var(--brand)); min-width: 96px; text-align: right; }
 .race-slider { accent-color: rgb(var(--brand)); }

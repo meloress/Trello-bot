@@ -531,3 +531,14 @@ export function raceFrames(people, daily, from, to) {
   }).sort((a, b) => b.v - a.v));
   return { days, frames };
 }
+
+/** Poyganing t ondagi holati (t = kun raqami, kasr bo'lishi mumkin): ball ikki kun orasida chiziqli, o'rin shu ondagi ballga
+ *  qarab, teng ballda — `order` (kirish tartibi). Butun t da raceFrames kadri bilan bir xil. */
+export function raceAt(frames, order, t) {
+  const n = frames.length - 1;
+  const a = Math.max(0, Math.min(n, Math.floor(t))), b = Math.min(n, a + 1), f = Math.max(0, Math.min(1, t - a));
+  const pos = new Map(order.map((id, k) => [id, k]));
+  const end = new Map(frames[b].map((x) => [x.id, x.v]));
+  return frames[a].map((x) => ({ id: x.id, v: f ? x.v + (end.get(x.id) - x.v) * f : x.v }))
+    .sort((p, q) => q.v - p.v || pos.get(p.id) - pos.get(q.id));
+}

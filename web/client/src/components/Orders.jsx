@@ -213,7 +213,7 @@ function RouteMap({ order }) {
     <div className="rm" role="img" aria-label={st.map((s) => `${STAGE[s.key]}: ${s.late_days > 0 ? `${s.late_days} kun kech` : stageKind(s, order) === 'cur' ? 'hozir shu yerda' : s.real_e ? "o'z vaqtida" : 'hali emas'}`).join('; ')}>
       <div className="rm-road">
         <span className={cx('rm-fill', lateAny && 'is-late')} style={{ '--to': `${pos(at)}%` }} />
-        <span className={cx('rm-car', !order.current && 'is-done')} style={{ '--to': `${pos(at)}%` }}>
+        <span className={cx('rm-car', !order.current && 'is-done')} style={{ '--at': pos(at) }}>
           {order.current ? <Truck size={14} strokeWidth={2.4} /> : <Flag size={13} strokeWidth={2.6} />}
         </span>
       </div>

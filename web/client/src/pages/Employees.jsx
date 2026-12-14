@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Crown, Flag, Info, Link2Off, Pause, Play, Plus, RotateCcw, Trophy, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, raceFrames, useApi } from '../lib';
+import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, raceAt, raceFrames, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
@@ -154,46 +154,67 @@ const RACE_ROW = 44;
 const dayName = (d) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 
 /**
- * Oy poygasi: davr boshidan har kun oxiridagi jami ball, kun sayin. Qatorlar o'rnini almashtirib bir-birini quvib o'tadi
- * (transform transition), ekranga kelganda bir marta o'zi yuradi. Ishchi va brigadirlar; teng ballda — alifbo bo'yicha.
+ * Oy poygasi: davr boshidan har kun oxiridagi jami ball. Kunlar orasida ball uzluksiz oqadi (requestAnimationFrame, raceAt),
+ * kim kimni o'tganda qator o'rnini CSS transform bilan almashtiradi; chiziqlar ham faqat transform — sahifa qayta o'lchanmaydi.
+ * Ekranga kelganda bir marta o'zi yuradi; surgich bosilsa shu kunga silliq o'tadi. Teng ballda — alifbo bo'yicha.
  */
 function Race({ people, daily, period }) {
   const sorted = useMemo(() => [...people].sort((a, b) => a.full_name.localeCompare(b.full_name, 'uz')), [people]);
+  const order = useMemo(() => sorted.map((p) => p.id), [sorted]);
   const { days, frames } = useMemo(() => raceFrames(sorted, daily, period.from, period.to), [sorted, daily, period.from, period.to]);
   const last = days.length - 1;
-  const [i, setI] = useState(last);
-  const [playing, setPlaying] = useState(false);
-  const box = useRef(null);
+  const stepMs = Math.max(220, Math.min(650, 9000 / Math.max(1, days.length)));
+  const [t, setT] = useState(last);
+  const [anim, setAnim] = useState(null); // null | 'play' | 'seek'
+  const tRef = useRef(last), goal = useRef(last), box = useRef(null);
+  const put = (v) => { tRef.current = v; setT(v); };
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => { goal.current = last; put(last); setAnim(null); }, [last]);
   useEffect(() => { // ko'ringanda bir marta boshidan yuradi
     if (still || !box.current || typeof IntersectionObserver !== 'function') return undefined;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); setI(0); setPlaying(true); } }, { threshold: 0.35 });
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); put(0); setAnim('play'); } }, { threshold: 0.35 });
     io.observe(box.current);
     return () => io.disconnect();
   }, [still, last]);
   useEffect(() => {
-    if (!playing) return undefined;
-    if (i >= last) { setPlaying(false); return undefined; }
-    const t = setTimeout(() => setI((x) => x + 1), Math.max(220, Math.min(650, 9000 / days.length)));
-    return () => clearTimeout(t);
-  }, [playing, i, last, days.length]);
+    if (!anim) return undefined;
+    let raf, prev = performance.now();
+    const step = (now) => {
+      const dt = Math.min(64, now - prev); prev = now; // fon tabdan qaytganda sakramasin
+      let v = tRef.current;
+      if (anim === 'play') v = Math.min(last, v + dt / stepMs);
+      else v += (goal.current - v) * (1 - Math.exp(-dt / 110));
+      const done = anim === 'play' ? v >= last : Math.abs(goal.current - v) < 0.002;
+      if (done) { put(anim === 'play' ? last : goal.current); setAnim(null); return; }
+      put(v); raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [anim, last, stepMs]);
+  const range = useMemo(() => { const all = frames.flat().map((f) => f.v); return [Math.min(0, ...all), Math.max(0, ...all)]; }, [frames]);
   if (!sorted.length || days.length < 2 || !daily) return null;
 
-  const all = frames.flat().map((f) => f.v);
-  const lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1;
+  const [lo, hi] = range, span = hi - lo || 1;
   const zero = (-lo / span) * 100;
-  const frame = frames[Math.min(i, last)];
-  const rank = new Map(frame.map((f, k) => [f.id, k]));
-  const val = new Map(frame.map((f) => [f.id, f.v]));
-  const toggle = () => { if (playing) return setPlaying(false); if (i >= last) setI(0); return setPlaying(true); };
+  const now = raceAt(frames, order, t);
+  const rank = new Map(now.map((f, k) => [f.id, k]));
+  const val = new Map(now.map((f) => [f.id, f.v]));
+  const playing = anim === 'play';
+  const day = Math.min(last, Math.ceil(t - 1e-6));
+  const toggle = () => {
+    if (playing) return setAnim(null);
+    if (tRef.current >= last - 1e-6) put(0);
+    return setAnim('play');
+  };
+  const seek = (v) => { goal.current = v; if (still) { put(v); setAnim(null); } else setAnim('seek'); };
   return (
     <Card title="Oy poygasi" hint="Davr boshidan har kun oxiridagi jami ball: kim kimni quvib o'tdi. Teng ballda — alifbo bo'yicha"
       actions={(
         <>
-          <span className="race-day num" aria-live="polite">{dayName(days[Math.min(i, last)])}</span>
+          <span className="race-day num" aria-live="polite">{dayName(days[day])}</span>
           <Button onClick={toggle} aria-label={playing ? "To'xtatish" : 'Boshlash'}>
-            {playing ? <Pause size={15} aria-hidden /> : i >= last ? <RotateCcw size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-            {playing ? "To'xtatish" : i >= last ? 'Qaytadan' : 'Davom'}
+            {playing ? <Pause size={15} aria-hidden /> : t >= last ? <RotateCcw size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+            {playing ? "To'xtatish" : t >= last ? 'Qaytadan' : 'Davom'}
           </Button>
         </>
       )}>
@@ -201,18 +222,22 @@ function Race({ people, daily, period }) {
         <span className="race-zero" style={{ left: `calc(var(--race-name) + (100% - var(--race-name) - var(--race-val) - 12px) * ${zero / 100})` }} aria-hidden />
         {sorted.map((p) => {
           const k = rank.get(p.id), v = val.get(p.id);
-          const w = (Math.abs(v) / span) * 100;
+          const neg = v < 0 && lo < 0 ? v / lo : 0, pos = v > 0 && hi > 0 ? v / hi : 0;
           return (
             <button key={p.id} onClick={() => go(`employees/${p.id}`)} title={`${p.full_name}: ${fmtBall(v)}`}
-              className={cx('race-row', k < 3 && `ui-medal-${k + 1}`, k === 0 && 'is-lead')} style={{ transform: `translateY(${k * RACE_ROW}px)` }}>
+              className={cx('race-row', k < 3 && `ui-medal-${k + 1}`, k === 0 && 'is-lead')} style={{ transform: `translate3d(0, ${k * RACE_ROW}px, 0)`, zIndex: sorted.length - k }}>
               <span className="race-rank num">{k + 1}</span>
               <span className="flex min-w-0 items-center gap-2">
                 <Avatar name={p.full_name} size={26} />
                 <span className="truncate text-[13px] font-medium text-ink">{p.full_name}</span>
               </span>
               <span className="race-lane">
-                <span className={cx('race-bar', v < 0 ? 'is-bad' : v > 0 ? 'is-good' : 'is-zero')}
-                  style={{ left: `${v < 0 ? zero - w : zero}%`, width: `${w}%` }} />
+                <span className="race-side" style={{ left: 0, width: `${zero}%` }}>
+                  <span className="race-bar is-bad" style={{ transform: `translate3d(${(1 - neg) * 100}%, 0, 0)` }} />
+                </span>
+                <span className="race-side" style={{ left: `${zero}%`, width: `${100 - zero}%` }}>
+                  <span className="race-bar is-good" style={{ transform: `translate3d(${(pos - 1) * 100}%, 0, 0)` }} />
+                </span>
               </span>
               <span className={cx('num text-right text-[13px] font-semibold', v < 0 ? 'text-bad' : v > 0 ? 'text-good' : 'text-soft')}>
                 {k === 0 && <Flag size={12} className="mr-1 inline text-brand" aria-hidden />}{fmtBall(v)}
@@ -221,8 +246,8 @@ function Race({ people, daily, period }) {
           );
         })}
       </div>
-      <input type="range" min={0} max={last} value={Math.min(i, last)} aria-label="Kun"
-        onChange={(e) => { setPlaying(false); setI(Number(e.target.value)); }} className="race-slider mt-4 w-full" />
+      <input type="range" min={0} max={last} step={1} value={day} aria-label="Kun"
+        onChange={(e) => seek(Number(e.target.value))} className="race-slider mt-4 w-full" />
       <div className="mt-1 flex justify-between text-[11.5px] text-faint"><span>{dayName(days[0])}</span><span>{dayName(days[last])}</span></div>
     </Card>
   );

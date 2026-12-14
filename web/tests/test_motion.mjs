@@ -56,3 +56,20 @@ console.log('test_motion (spark/podium): OK');
   assert.deepStrictEqual(r.frames[2].find((f) => f.id === 1), { id: 1, v: -0.8 });
   assert.strictEqual(raceFrames([], [], '2026-12-05', '2026-12-05').frames.length, 1);
 }
+
+// Oy poygasi oralig'i: kun orasida ball chiziqli o'tadi, o'rin shu ondagi ballga qarab; teng ballda — berilgan tartib
+import { raceAt } from '../client/src/lib.js';
+{
+  const r = raceFrames([{ id: 1 }, { id: 2 }, { id: 3 }],
+    [{ id: 1, day: '2026-12-01', score: -1 }, { id: 2, day: '2026-12-02', score: -2.5 }], '2026-12-01', '2026-12-03');
+  const order = [1, 2, 3];
+  assert.deepStrictEqual(raceAt(r.frames, order, 0), r.frames[0]);
+  assert.deepStrictEqual(raceAt(r.frames, order, 2), r.frames[2]);
+  assert.deepStrictEqual(raceAt(r.frames, order, 9), r.frames[2]); // chegaradan tashqari — oxirgi kun
+  assert.deepStrictEqual(raceAt(r.frames, order, -1), r.frames[0]);
+  const mid = raceAt(r.frames, order, 0.5);
+  assert.deepStrictEqual(mid.map((f) => f.id), [3, 1, 2]);
+  assert.strictEqual(mid.find((f) => f.id === 2).v, -1.25);
+  assert.deepStrictEqual(raceAt(r.frames, order, 0.2).map((f) => f.id), [3, 2, 1]); // -0.5 hali -1 dan yuqori
+}
+console.log('test_motion raceAt: OK');
