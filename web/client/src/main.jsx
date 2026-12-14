@@ -259,7 +259,8 @@ function App() {
     try { localStorage.setItem('period', JSON.stringify(p)); } catch (e) { /* bo'sh */ }
   };
 
-  if (authed === null) return null;
+  // Sessiya tekshirilguncha: o'rtada logo (oq ekran o'rniga)
+  if (authed === null) return <div className="grid min-h-screen place-items-center"><img src="/mark-red.png" alt="Melores" className="boot-mark h-14 w-auto" /></div>;
   if (authed !== true) return <Login expired={authed === 'expired'} onDone={(u) => setAuthed(true, u)} />;
   const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
   const signOut = async () => {
@@ -289,7 +290,7 @@ function App() {
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
           <a href={`#/${home.id}`} className="flex items-center gap-3">
-            <span className="rail-logo" aria-hidden>M</span>
+            <img src="/mark-white.png" alt="" className="rail-mark h-9 w-auto" draggable={false} />
             <span>
               <span className="block font-display text-[17px] font-semibold leading-tight tracking-tight">Melores</span>
               <span className="block text-[12px] text-rail-soft">Ishlab chiqarish nazorati</span>
@@ -354,7 +355,9 @@ function App() {
             {Object.values(badges).some(Boolean) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-canvas" aria-hidden />}
           </button>
           <div className="min-w-0 flex-1 md:flex-none">
-            <p className="truncate text-[14px] font-medium text-ink lg:hidden">{item.label}</p>
+            <p className="flex items-center gap-2 truncate text-[14px] font-medium text-ink lg:hidden">
+              <img src="/mark-red.png" alt="" className="h-5 w-auto shrink-0" draggable={false} />{item.label}
+            </p>
             <p className="hidden truncate text-[14px] font-medium text-ink lg:block">{greeting()}, {user.full_name}</p>
             {!noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
           </div>

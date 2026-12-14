@@ -601,12 +601,10 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
     radial-gradient(100% 30% at 100% 100%, rgb(45 178 160 / 0.08), transparent 70%);
 }
 .rail-accent { color: rgb(var(--rail-accent)); }
-.rail-logo {
-  display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px;
-  font-family: 'Unbounded', sans-serif; font-size: 17px; font-weight: 700; color: #fff;
-  background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55));
-  box-shadow: 0 8px 20px -8px rgb(45 178 160 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.35);
-}
+.rail-mark { filter: drop-shadow(0 6px 14px rgb(45 178 160 / 0.45)); transition: transform 700ms var(--ease-spring); }
+a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga borganda bir "qadam" buriladi */
+.boot-mark { animation: boot-mark 1.4s ease-in-out infinite; }
+@keyframes boot-mark { 50% { transform: scale(.9); opacity: .55; } }
 .nav-pill {
   background: linear-gradient(90deg, rgb(45 178 160 / 0.26), rgb(255 255 255 / 0.04));
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);

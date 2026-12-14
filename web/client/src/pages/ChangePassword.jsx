@@ -130,7 +130,9 @@ export default function ChangePassword({ user, onDone, onLogout }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-sm">
-        <p className="font-display text-[19px] font-semibold text-ink">Melores</p>
+        <p className="flex items-center gap-2.5 font-display text-[19px] font-semibold text-ink">
+          <img src="/mark-red.png" alt="" className="lg-logo-in h-8 w-auto" draggable={false} />Melores
+        </p>
         <h1 className="mt-8 font-display text-[22px] font-semibold tracking-tight text-ink">Salom, {user.full_name}!</h1>
         <p className="mt-1 text-[14px] text-soft">
           Sizga berilgan parol vaqtinchalik — uni admin ham biladi. Panelni ochishdan oldin o'zingizga yangi parol qo'ying,
