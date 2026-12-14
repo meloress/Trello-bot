@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
-  BookOpen, Building2, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
+  BookOpen, Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, setMe, tashkentToday, useRoute } from './lib';
 import { askSudo } from './components/SudoDialog';
-import { Segmented, cx, installTilt } from './components/ui';
+import { PageItem, Segmented, cx, installTilt } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Employees from './pages/Employees';
@@ -69,7 +69,7 @@ const GROUPS = [
 const NAV = GROUPS.flatMap((g) => g.items);
 // scoped: sotuvchi kirganda sukut bo'yicha faqat o'z zakazlari (server: src/seller.js), tepada «Hammasi»ga o'tadi
 const SCOPES = [{ id: 'mine', label: 'Mening zakazlarim' }, { id: 'all', label: 'Hammasi' }];
-const PROFILE = { id: 'profile', label: 'Profil', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
+const PROFILE = { id: 'profile', label: 'Profil', icon: CircleUser, page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
 const allowed = (n) => n === PROFILE || (n.self ? Boolean(currentUser()?.employee_id) : can(n.right || n.id)); // server ham tekshiradi — bu faqat menyu
 
 /** Yopiq sahifa: qaysi sahifa, kimdan so'rash (users.manage borlar), hozir nimalar ochiq. */
@@ -190,6 +190,12 @@ function PeriodPicker({ period, setPeriod }) {
   );
 }
 
+/** "Xayrli tong" — Toshkent soati bo'yicha (UTC+5). */
+function greeting() {
+  const h = (new Date().getUTCHours() + 5) % 24;
+  return h >= 5 && h < 11 ? 'Xayrli tong' : h >= 11 && h < 17 ? 'Xayrli kun' : h >= 17 && h < 22 ? 'Xayrli kech' : 'Salom';
+}
+
 function Badge({ n, text }) {
   if (!n) return null;
   return (
@@ -282,9 +288,12 @@ function App() {
         )}
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <a href={`#/${home.id}`} className="block">
-            <p className="font-display text-[17px] font-semibold tracking-tight">Melores</p>
-            <p className="text-[12.5px] text-rail-soft">Ishlab chiqarish nazorati</p>
+          <a href={`#/${home.id}`} className="flex items-center gap-3">
+            <span className="rail-logo" aria-hidden>M</span>
+            <span>
+              <span className="block font-display text-[17px] font-semibold leading-tight tracking-tight">Melores</span>
+              <span className="block text-[12px] text-rail-soft">Ishlab chiqarish nazorati</span>
+            </span>
           </a>
           <button className="rounded-lg p-2.5 text-rail-soft lg:hidden" onClick={() => setMenu(false)} aria-label="Menyuni yopish">
             <X size={18} />
@@ -293,7 +302,7 @@ function App() {
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {GROUPS.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length).map((g) => (
             <div key={g.label}>
-              <p className="px-3 pb-1.5 text-[11.5px] font-medium text-rail-soft/80">{g.label}</p>
+              <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[.12em] text-rail-soft/70">{g.label}</p>
               <div className="space-y-0.5">
                 {g.items.map((n) => {
                   const active = n.id === item.id;
@@ -308,8 +317,8 @@ function App() {
                       )}
                     >
                       {/* Tanlangan joy foni: sahifa almashganda yangi joyga sirpanib o'tadi (view-transition-name) */}
-                      {active && <span aria-hidden className="nav-pill absolute inset-0 -z-10 rounded-lg bg-white/10" />}
-                      <n.icon size={17} aria-hidden className={cx('transition-transform duration-200 group-hover:translate-x-0.5', active && 'text-brand')} />
+                      {active && <span aria-hidden className="nav-pill absolute inset-0 -z-10 rounded-lg" />}
+                      <n.icon size={17} aria-hidden className={cx('transition-transform duration-200 group-hover:translate-x-0.5', active && 'rail-accent')} />
                       {n.label}
                       {n.badge && <Badge n={badges[n.badge[0]]} text={n.badge[1]} />}
                     </a>
@@ -319,16 +328,16 @@ function App() {
             </div>
           ))}
         </nav>
-        <div className="border-t border-white/10 px-3 py-3">
+        <div className="rail-user mx-3 mb-3 rounded-xl p-1.5">
           <a href="#/profile" aria-current={pageId === 'profile' ? 'page' : undefined}
             className={cx('flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-white/5', pageId === 'profile' && 'bg-white/10')}>
-            <Avatar name={user.full_name} size={30} />
+            <Avatar name={user.full_name} size={34} className="rail-av" />
             <span className="min-w-0">
               <span className="block truncate text-[13.5px] font-medium text-rail-ink">{user.full_name}</span>
               <span className="block truncate text-[12px] text-rail-soft">Profil · {user.login}</span>
             </span>
           </a>
-          <div className="mt-1 flex items-center justify-between">
+          <div className="mt-0.5 flex items-center justify-between border-t border-white/[.07] pt-0.5">
             <button onClick={signOut} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] text-rail-soft hover:bg-white/5 hover:text-rail-ink">
               <LogOut size={16} aria-hidden /> Chiqish
             </button>
@@ -346,6 +355,7 @@ function App() {
           </button>
           <div className="min-w-0 flex-1 md:flex-none">
             <p className="truncate text-[14px] font-medium text-ink lg:hidden">{item.label}</p>
+            <p className="hidden truncate text-[14px] font-medium text-ink lg:block">{greeting()}, {user.full_name}</p>
             {!noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
           </div>
           {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
@@ -367,8 +377,10 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
-          : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
+        <PageItem.Provider value={item}>
+          {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
+            : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
+        </PageItem.Provider>
       </main>
     </div>
   );

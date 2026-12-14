@@ -18,10 +18,10 @@ const GROUPS = [
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const nameWidth = () => (window.innerWidth < 640 ? 112 : 170); // telefonda grafikka joy qolsin
 
-export function Avatar({ name, size = 34 }) {
+export function Avatar({ name, size = 34, className }) {
   const initials = (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   return (
-    <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand/10 font-semibold text-brand"
+    <span className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-semibold', className || 'bg-brand/10 text-brand')}
       style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden>
       {initials}
     </span>

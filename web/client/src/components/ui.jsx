@@ -1,8 +1,11 @@
-import { forwardRef, useEffect, useRef, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { formatParts, numberParts, sparkPath } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
+
+/** Ochiq menyu bandi (main.jsx beradi): PageHeader shu bandning belgisini oladi — sahifalar o'zi uzatmaydi. */
+export const PageItem = createContext(null);
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -277,13 +280,19 @@ export function Empty({ children, tone, compact }) {
 }
 
 export function PageHeader({ title, sub, actions }) {
+  const Icon = useContext(PageItem)?.icon;
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink [overflow-wrap:anywhere] sm:text-[26px]">{title}</h1>
-        {sub && <p className="mt-1 text-[14px] text-soft">{sub}</p>}
+    <div className="ph mb-5">
+      <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+          {Icon && <span className="ph-ico" aria-hidden><Icon size={24} strokeWidth={1.9} /></span>}
+          <div className="min-w-0">
+            <h1 className="font-display text-[21px] font-semibold tracking-tight text-ink [overflow-wrap:anywhere] sm:text-[25px]">{title}</h1>
+            {sub && <p className="mt-1 max-w-[720px] text-[13.5px] leading-snug text-soft">{sub}</p>}
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

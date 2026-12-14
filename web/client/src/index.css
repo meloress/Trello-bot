@@ -566,3 +566,74 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 .pf-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; font-weight: 500; }
 .pf-chip.is-good { color: rgb(var(--good)); background: rgb(var(--good) / 0.10); }
 .pf-chip.is-warn { color: rgb(var(--warn)); background: rgb(var(--warn) / 0.12); }
+
+/* ---------- Sahifa boshi (components/ui.jsx PageHeader) — belgisi menyu bandidan ---------- */
+.ph {
+  position: relative; overflow: hidden; isolation: isolate; border-radius: 18px; padding: 18px 20px;
+  border: 1px solid rgb(var(--line)); box-shadow: var(--shadow-card);
+  background:
+    radial-gradient(60% 140% at 0% 0%, rgb(var(--brand) / 0.13), transparent 62%),
+    radial-gradient(40% 140% at 100% 0%, rgb(var(--mel) / 0.06), transparent 60%),
+    rgb(var(--panel));
+}
+.ph::before { /* o'ng tomonda nuqtali to'r */
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgb(var(--brand) / 0.22) 1px, transparent 1.5px); background-size: 14px 14px;
+  -webkit-mask: linear-gradient(100deg, transparent 45%, #000 85%); mask: linear-gradient(100deg, transparent 45%, #000 85%);
+}
+.ph::after { /* sekin suzuvchi yorug' dog' */
+  content: ''; position: absolute; z-index: -1; top: -90px; left: 8%; width: 240px; height: 240px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--brand) / 0.16), transparent); animation: pf-drift 16s ease-in-out infinite alternate;
+}
+.ph-ico {
+  display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px; color: #fff;
+  background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55));
+  box-shadow: 0 12px 26px -12px rgb(14 116 104 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  animation: ui-pop 520ms 80ms var(--ease-spring) backwards;
+}
+@media (max-width: 639px) { .ph { padding: 14px 15px; border-radius: 16px; } .ph-ico { width: 44px; height: 44px; border-radius: 13px; } }
+
+/* ---------- Chap menyu (main.jsx) — menyu foni har ikki mavzuda to'q, shuning uchun aksent rangi o'zgarmas ---------- */
+.app-rail {
+  --rail-accent: 110 236 214;
+  background-image:
+    radial-gradient(120% 40% at 0% 0%, rgb(45 178 160 / 0.16), transparent 70%),
+    radial-gradient(100% 30% at 100% 100%, rgb(45 178 160 / 0.08), transparent 70%);
+}
+.rail-accent { color: rgb(var(--rail-accent)); }
+.rail-logo {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px;
+  font-family: 'Unbounded', sans-serif; font-size: 17px; font-weight: 700; color: #fff;
+  background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55));
+  box-shadow: 0 8px 20px -8px rgb(45 178 160 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+.nav-pill {
+  background: linear-gradient(90deg, rgb(45 178 160 / 0.26), rgb(255 255 255 / 0.04));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.nav-pill::before { /* chap chetdagi yorug' chiziq */
+  content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
+  background: rgb(var(--rail-accent)); box-shadow: 0 0 10px rgb(var(--rail-accent) / 0.7);
+}
+.rail-user { background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+.rail-av { color: #fff; background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55)); box-shadow: 0 0 0 2px rgb(var(--rail)); }
+
+/* ---------- Jadval (components/DataTable.jsx) ---------- */
+.dt-count { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; color: rgb(var(--soft)); background: rgb(var(--sunken)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }
+.dt-click { transition: background-color 160ms; }
+.dt-click:hover { background-color: rgb(var(--brand) / 0.05); }
+.dt-click:hover > td:first-child { color: rgb(var(--brand)); }
+/* Telefon: har qator — kartochka; birinchi ustun sarlavha, qolganlari "nom: qiymat" ikki ustunda */
+@media (max-width: 639px) {
+  .dt, .dt tbody { display: block; }
+  .dt thead { display: none; }
+  .dt tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 12px 16px; }
+  .dt td {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0 !important; max-width: none !important;
+    padding: 0 !important; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere;
+  }
+  .dt td:first-child, .dt td.dt-wide { grid-column: 1 / -1; }
+  .dt td:first-child { font-size: 14.5px; }
+  .dt td[data-label]:not(:first-child)::before { content: attr(data-label); font-size: 11.5px; font-weight: 500; color: rgb(var(--faint)); }
+  .dt td:not([data-label]):not(:first-child) { grid-column: 1 / -1; }
+}

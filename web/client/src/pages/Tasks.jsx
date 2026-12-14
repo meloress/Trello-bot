@@ -315,7 +315,7 @@ export default function Tasks({ period }) {
             empty="Bu davrda vazifa berilmagan."
             rowTone={(r) => (r.review_stale ? 'bad' : null)}
             columns={[
-              { key: 'name', label: 'Kim', render: (r) => <span className="font-medium text-ink">{r.name}</span>, csv: (r) => r.name },
+              { key: 'name', label: 'Kim', render: (r) => <span className="flex items-center gap-2 font-medium text-ink"><Avatar name={r.name} size={26} />{r.name}</span>, csv: (r) => r.name },
               { key: 'given', label: 'Berdi', align: 'right' },
               { key: 'open', label: 'Ochiq', align: 'right' },
               { key: 'review', label: 'Tekshirishi kerak', align: 'right', render: (r) => (r.review ? <span className={cx(r.review_stale && 'font-medium text-bad')}>{r.review}{r.oldest_review_h ? ` · ${fmtHours(r.oldest_review_h)}` : ''}</span> : '—'), csv: (r) => r.review },

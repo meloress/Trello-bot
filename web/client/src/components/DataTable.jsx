@@ -54,12 +54,24 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Qidirish"
                 aria-label="Jadvaldan qidirish"
-                className="w-full rounded-lg border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none"
+                className="w-full rounded-full border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink transition-shadow placeholder:text-faint focus:border-brand focus:bg-panel focus:outline-none focus:ring-4 focus:ring-brand/10"
               />
             </label>
           )}
           {toolbar}
-          <span className="ml-auto text-[12.5px] text-faint">{shown.length} ta</span>
+          {/* Telefonda ustun sarlavhalari yo'q (qatorlar kartochka) — saralash shu yerdan */}
+          {shown.length > 1 && (
+            <select aria-label="Saralash" value={sort ? `${sort.key}:${sort.dir}` : ''}
+              onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort(key ? { key, dir: Number(dir) } : null); }}
+              className="rounded-full border border-line bg-sunken px-3 py-1.5 text-[13px] text-ink sm:hidden">
+              <option value="">Saralash</option>
+              {visible.filter((c) => c.label).flatMap((c) => [
+                <option key={`${c.key}:-1`} value={`${c.key}:-1`}>{c.label} ↓</option>,
+                <option key={`${c.key}:1`} value={`${c.key}:1`}>{c.label} ↑</option>,
+              ])}
+            </select>
+          )}
+          <span className="dt-count ml-auto">{shown.length} ta</span>
           {exportName && (
             <Button onClick={() => downloadCsv(`${exportName}.csv`, columns, shown)} title="Excel uchun CSV">
               <Download size={14} aria-hidden /> Excel
@@ -71,7 +83,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
         <Empty>{empty || "Ma'lumot yo'q"}</Empty>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[13.5px]">
+          <table className="dt w-full border-collapse text-[13.5px]">
             <thead>
               <tr className="bg-sunken/60">
                 {visible.map((c) => {
@@ -81,11 +93,11 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                       key={c.key}
                       scope="col"
                       aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
-                      className={cx('whitespace-nowrap border-b border-line px-4 py-2.5 font-medium text-soft', c.align === 'right' ? 'text-right' : 'text-left')}
+                      className={cx('whitespace-nowrap border-b border-line px-4 py-2.5 text-[11.5px] font-semibold uppercase tracking-[.06em] text-faint', c.align === 'right' ? 'text-right' : 'text-left')}
                     >
                       <button
                         onClick={() => toggle(c.key)}
-                        className={cx('-my-2.5 inline-flex items-center gap-1 py-2.5 hover:text-ink', active && 'text-ink')}
+                        className={cx('-my-2.5 inline-flex items-center gap-1 py-2.5 uppercase hover:text-ink', active && 'text-brand')}
                       >
                         {c.label}
                         {active && (sort.dir === 1 ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />)}
@@ -102,14 +114,16 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   className={cx(
                     fresh && 'ui-row', 'border-b border-line transition-colors last:border-0',
-                    onRowClick && 'cursor-pointer hover:bg-sunken/70',
+                    onRowClick && 'dt-click cursor-pointer',
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}
                 >
                   {visible.map((c, j) => (
                     <td
                       key={c.key}
+                      data-label={c.label || undefined}
                       className={cx(
+                        c.wrap && 'dt-wide',
                         'px-4 py-2.5 align-top',
                         c.wrap ? 'min-w-[220px] max-w-[460px] [overflow-wrap:anywhere]' : 'whitespace-nowrap',
                         // telefonda birinchi ustun (odatda ism) o'raladi — qolgan ustunlar ham ekranga sig'sin
