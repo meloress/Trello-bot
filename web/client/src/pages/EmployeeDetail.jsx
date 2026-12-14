@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
+  AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, ChevronDown, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
   UserCheck, UserRound, UserX, Users, Wallet,
 } from 'lucide-react';
-import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
+import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
@@ -15,6 +15,39 @@ import { PanelAccess } from './Users';
 import { BallDialog } from './BallManage';
 
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
+
+/** Ball tarixi sababi: qisqa sarlavha + bir qator "nima bo'ldi"; «Nega?» bosilsa — qanday hisoblangani (kunlar bo'yicha), tuzatishlar.
+ *  Tanimagan matn — o'zi chiqadi (lib.js explainBall). Telefonda joy olmasin: yopiq holda 2 qator. */
+function BallReason({ r, ctx }) {
+  const x = explainBall(r, ctx || {});
+  if (!x) return one(r.reason);
+  const more = x.parts || x.rule || x.edits.length > 0;
+  const head = (
+    <>
+      {x.title && <span className="bx-title">{x.title}</span>}
+      <span className="bx-what">
+        {x.what}
+        {more && <span className="bx-q">Nega {fmtBall(r.score)}?<ChevronDown size={12} aria-hidden /></span>}
+      </span>
+    </>
+  );
+  if (!more) return <div className="bx">{head}</div>;
+  return (
+    <details className="bx">
+      <summary>{head}</summary>
+      <div className="bx-body">
+        {x.parts && (
+          <div className="bx-parts">
+            {x.parts.map((p) => <span key={p.label} className="bx-chip">{p.label} <b className={ballTone(p.v)}>{fmtBall(p.v)}</b></span>)}
+            {x.parts.length > 1 && <span className="bx-sum">= <b className={ballTone(r.score)}>{fmtBall(r.score)}</b></span>}
+          </div>
+        )}
+        {x.rule && <p>{x.rule}</p>}
+        {x.edits.map((e) => <p key={e} className="bx-edit">{e}</p>)}
+      </div>
+    </details>
+  );
+}
 
 /** Hozir shu xodimda kechikayotgan hamma narsa — uchala botdan, bitta ro'yxatda. */
 function Attention({ data }) {
@@ -399,7 +432,7 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
           columns={[
             { key: 'created_at', label: 'Sana', render: (r) => fmtDt(r.created_at), sort: (r) => r.created_at },
             { key: 'source', label: 'Manba', render: (r) => SOURCES.find((s) => s.key === r.source)?.label, csv: (r) => SOURCES.find((s) => s.key === r.source)?.label },
-            { key: 'reason', label: 'Sabab', wrap: true },
+            { key: 'reason', label: 'Sabab', wrap: true, render: (r) => <BallReason r={r} ctx={data.ball_rules} />, csv: (r) => one(r.reason) },
             { key: 'score', label: 'Ball', align: 'right', render: (r) => <span className={cx('font-medium', ballTone(r.score))}>{fmtBall(r.score)}</span> },
             ...(manage && can('full') ? [{
               key: 'edit', label: '', csv: false,

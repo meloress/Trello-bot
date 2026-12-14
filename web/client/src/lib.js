@@ -542,3 +542,73 @@ export function raceAt(frames, order, t) {
   return frames[a].map((x) => ({ id: x.id, v: f ? x.v + (end.get(x.id) - x.v) * f : x.v }))
     .sort((p, q) => q.v - p.v || pos.get(p.id) - pos.get(q.id));
 }
+
+/* ---------- Ball tarixi: "nega shuncha?" (EmployeeDetail BallReason) ----------
+ * kpi_logs'da faqat sabab matni bor (vazifaga havola yo'q), shuning uchun izoh matndan olinadi. Bo'lib ko'rsatish (parts)
+ * faqat qayta hisob saqlangan ballga AYNAN teng chiqsa beriladi — jadval keyin o'zgargan eski yozuvga yolg'on raqam chiqmasin.
+ * ctx = { rules: penalty_rules, plus_ball_per_day, plus_ball_max_days }. Tanish bo'lmagan matn — null. */
+const cents = (v) => Math.round(Number(v) * 100);
+const dur = (h) => { const d = Math.floor(h / 24), r = h % 24; return [d && `${d} kun`, r && `${r} soat`].filter(Boolean).join(' ') || '0 soat'; };
+const fixEdit = (s) => (s ? [`Keyin tuzatilgan: avval ${s.before.replace('-', '−')} edi (${s.why})`] : []);
+
+/** Nazorat Trello soatbay jarima (bot penalty_service.hourly_penalty): 24 soatlik bo'laklarga bo'lib, aniq kasr bilan. */
+function lateParts(rules, hours, score) {
+  if (!rules || !rules.length || hours <= 0) return null;
+  const width = (r) => (r.max_hours_late == null ? 24 : r.max_hours_late - r.min_hours_late);
+  const L = rules.reduce((l, r) => { const w = width(r); let a = l, b = w; while (b) [a, b] = [b, a % b]; return (l / a) * w; }, 1);
+  const days = [];
+  for (let h = 0; h < hours; h++) {
+    const cov = rules.filter((r) => r.min_hours_late <= h && (r.max_hours_late == null || h < r.max_hours_late));
+    if (!cov.length) return null;
+    const r = cov.find((x) => x.department_id != null) || cov[0];
+    const d = Math.floor(h / 24);
+    days[d] = (days[d] || 0) + r.score * (L / width(r)); // butun son: score × L / kenglik
+  }
+  const round = (n) => Math.sign(n) * Math.floor((Math.abs(n) * 200 + L) / (2 * L)) / 100; // yarmi yuqoriga, bot bilan bir xil
+  if (cents(round(days.reduce((a, b) => a + b, 0))) !== cents(score)) return null;
+  const parts = [];
+  days.forEach((n, d) => {
+    const full = d < days.length - 1 || hours % 24 === 0, v = round(n), prev = parts[parts.length - 1];
+    if (full && prev && prev.full && cents(prev.v) === cents(v)) { prev.to = d + 1; return; }
+    parts.push({ from: d + 1, to: d + 1, v, full });
+  });
+  return parts.map((p) => ({
+    label: !p.full ? `${p.from}-kun (${hours % 24} soat)` : p.from === p.to ? `${p.from}-kun` : `${p.from}–${p.to}-kun, har kuni`, v: p.v,
+  }));
+}
+
+export function explainBall(log, ctx = {}) {
+  const reason = String(log.reason || '').replace(/\s+/g, ' ').trim(), score = Number(log.score);
+  let m;
+  const fix = (s) => { const f = s && s.match(/^\(tuzatildi: (.+), avval (-?[\d.,]+)\)$/); return f ? { why: f[1], before: f[2] } : null; };
+  if ((m = reason.match(/^(?:Kechikish: )?"(.+)" vazifasi muddatidan (\d+) soat (kech|oldin) tugatildi( \(tuzatildi: .+\))?$/))) {
+    const [, title, h, side, tail] = m, hours = Number(h), edits = fixEdit(fix(tail && tail.trim()));
+    if (side === 'kech') return { title, what: `Muddatdan ${dur(hours)} kech tugatildi`, parts: lateParts(ctx.rules, hours, score), edits,
+      rule: "Har kech kun uchun jarima jadvali bo'yicha, oxirgi kun soatiga bo'lib" };
+    const full = Math.min(Math.floor(hours / 24), ctx.plus_ball_max_days ?? Infinity), per = ctx.plus_ball_per_day;
+    const ok = per != null && full > 0 && cents(full * per) === cents(score);
+    return { title, what: `Muddatdan ${dur(hours)} oldin tugatildi`, edits,
+      parts: ok ? [{ label: `${full} to'liq kun oldin`, v: score }] : null,
+      rule: full === 0 && score === 0 ? "Bonus faqat to'liq kun oldin tugatilsa beriladi"
+        : ok ? `Har to'liq kun uchun ${fmtBall(per)}${ctx.plus_ball_max_days ? `, eng ko'pi ${ctx.plus_ball_max_days} kun` : ''}` : null };
+  }
+  if ((m = reason.match(/^Checklist: (\d+) ta savolga javob berilmadi \((\d\d)\.(\d\d)\.(\d{4})\)$/))) {
+    const n = Number(m[1]), per = Math.round((score / n) * 100) / 100;
+    return { title: null, what: `${Number(m[2])} ${MONTHS[Number(m[3]) - 1]} kuni ${n} ta savolga javob berilmadi`, edits: [],
+      parts: cents(per * n) === cents(score) ? [{ label: `${n} ta savol, har biri`, v: per }] : null, rule: null };
+  }
+  if ((m = reason.match(/^Vazifa: #\d+ «(.+)» — muddatdan (\d+) soat kech$/))) {
+    const hours = Number(m[2]), daily = Math.round(((score * 24) / hours) * 2) / 2; // kunlik jarima 0,5 qadam bilan tanlanadi
+    const ok = Math.sign(score) * Math.round(Math.abs(daily * hours * 100) / 24) === cents(score);
+    return { title: m[1], what: `Muddatdan ${dur(hours)} kech topshirildi`, edits: [],
+      parts: ok ? [{ label: `kuniga ${fmtBall(daily)}, shundan ${hours} soatga`, v: score }] : null, rule: null };
+  }
+  if (reason.startsWith("Qo'lda: ")) {
+    const [first, ...rest] = reason.slice(8).split(" · Qo'lda o'zgartirildi: ");
+    return { title: first, what: "Admin yoki rahbar qo'lda yozgan", parts: null, rule: null, edits: rest.map((e) => `Keyin o'zgartirildi: ${e}`) };
+  }
+  if ((m = reason.match(/^.+? — .+?: (.+?) "(.+)" vazifasi bo'yicha (-?[\d.,]+) ball olgani uchun ulushingiz \((\d+)%\)$/))) {
+    return { title: m[2], what: `Brigadasidagi ${m[1]} ${fmtBall(m[3].replace(',', '.'))} ball oldi, brigadir ulushi ${m[4]}%`, parts: null, rule: null, edits: [] };
+  }
+  return null;
+}

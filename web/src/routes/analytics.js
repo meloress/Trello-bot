@@ -511,7 +511,14 @@ async function employeeDetail(id, range) {
        WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
       [id]
     );
-    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank, profile: profile?.[0] || null, packing };
+    // Ball tarixidagi "Nega?" izohi uchun: jarima jadvali (umumiy + bo'limniki) va bonus sozlamalari (lib.js explainBall)
+    const [rules, plus] = await Promise.all([
+      safe(`SELECT min_hours_late, max_hours_late, score, department_id FROM penalty_rules
+            WHERE department_id IS NULL OR department_id = $1 ORDER BY min_hours_late`, [employee.department_id]),
+      safe('SELECT plus_ball_per_day, plus_ball_max_days FROM app_settings LIMIT 1'),
+    ]);
+    const ball_rules = { rules: rules || [], ...(plus?.[0] || {}) };
+    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank, profile: profile?.[0] || null, packing, ball_rules };
   }
 }
 
