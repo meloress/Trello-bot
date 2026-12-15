@@ -3450,7 +3450,7 @@ async function startPackingScanner(orderId) {
     haptic("error");
     flash("err");
     const msg = t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code);
-    card.innerHTML = `<div class="qs-res err"><span class="qs-ic">${icon("alert")}</span><span class="grow"><b>${esc(msg)}</b><small>${esc(code)}</small></span></div>`;
+    card.innerHTML = `<div class="qs-res err"><span class="qs-ic">${icon("alert")}</span><span class="grow"><b>${esc(msg)}</b><small>${esc(String(code).slice(0, 120))}</small></span></div>`;
   };
 
   const send = (code) => {
