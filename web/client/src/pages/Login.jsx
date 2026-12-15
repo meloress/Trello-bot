@@ -14,38 +14,6 @@ import { cx, useRevealGuard } from '../components/ui';
  * xatoda qizarib silkinadi, kirganda yashil belgi. Maydon fokusda — aylanuvchi rangli hoshiya.
  * Parol harflari — oltiburchaklar. Harakat — index.css `.lg-*`, prefers-reduced-motion'da o'chadi.
  */
-/*
- * 3D shkaf (2026-12-15, user: "ko'rganda odam woow desin"): ochilganda bo'laklardan yig'iladi (Bazis'ning
- * ajratilgan ko'rinishi kabi) — orqa devor, yonlar, tom/tag, tokchalar, eshiklar; keyin o'lcham chiziqlari chiziladi.
- * Parol yozilgan sari eshiklar qiya ochiladi, kirilganda to'liq ochilib ichi yorishadi, xatoda yopilib silkinadi.
- * Faqat CSS 3D (index.css .cb-*), kutubxona yo'q; prefers-reduced-motion'da yig'ilgan holda turadi.
- */
-const PANELS = ['back', 'side-l', 'side-r', 'top', 'bottom', 'shelf-a', 'shelf-b'];
-
-function Cabinet({ open, glow, busy, shake, small }) {
-  const rig = useRef(null);
-  useEffect(() => {
-    if (!shake || reduced() || !rig.current?.animate) return;
-    rig.current.animate([0, -9, 8, -6, 4, 0].map((x) => ({ translate: `${x}px 0` })), { duration: 460, easing: 'ease-out' });
-  }, [shake]);
-  return (
-    <div className={cx('cb', small && 'cb-small', busy && 'cb-busy')} style={{ '--door': `${open}deg`, '--o': open / 112, '--glow': glow }} aria-hidden>
-      <div className="cb-floor" />
-      <div ref={rig} className="cb-sway">
-        <div className="cb-rig">
-          {PANELS.map((p) => <div key={p} className={`cb-p cb-${p}`} />)}
-          <div className="cb-p cb-door cb-door-l"><span className="cb-face" /><span className="cb-inner" /></div>
-          <div className="cb-p cb-door cb-door-r"><span className="cb-face" /><span className="cb-inner" /></div>
-          {!small && <>
-            <div className="cb-dim cb-dim-w"><span>1200</span></div>
-            <div className="cb-dim cb-dim-h"><span>2100</span></div>
-          </>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const RING = 2 * Math.PI * 34; // avatar halqasi uzunligi (r = 34)
 
@@ -209,29 +177,21 @@ export default function Login({ onDone, expired }) {
   };
   const invalid = Boolean(error) && !locked;
   const state = ok ? 'ok' : busy ? 'busy' : invalid || locked ? 'bad' : 'idle';
-  const fill = Math.min(password.length / 8, 1);
-  const door = ok ? 112 : invalid || locked ? 0 : busy ? Math.max(20, fill * 32) : fill * 32 + (pwFocus && !fill ? 4 : 0);
-  const cabinet = { open: door, glow: ok ? 1 : state === 'bad' ? 0 : fill * 0.55, busy, shake };
-  // shkaf sichqoncha tomonga ozgina buriladi (faqat katta ekran)
-  const tilt = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
-    e.currentTarget.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
-  };
 
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.1fr_1fr]">
-      <aside onPointerMove={tilt} className="lg-aside hidden flex-col bg-rail p-12 text-rail-ink lg:flex">
+      <aside className="lg-aside hidden flex-col justify-between bg-rail p-12 text-rail-ink lg:flex">
+        <span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden />
         <div className="flex items-center gap-3">
           <img src="/mark-white.png" alt="" className="lg-logo-in h-9 w-auto" draggable={false} />
           <p className="lg-pop-in font-display text-[19px] font-semibold">Melores</p>
         </div>
-        <div className="grid flex-1 place-items-center"><Cabinet {...cabinet} /></div>
-        <h2 className="font-display text-[34px] font-semibold leading-[1.12] tracking-tight">
+        <h2 className="font-display text-[40px] font-semibold leading-[1.1] tracking-tight">
           <span className="lg-line"><span>Har bir zakaz,</span></span>
           <span className="lg-line"><span>har bir bosqich,</span></span>
           <span className="lg-line"><span>har bir xodim.</span></span>
         </h2>
+        <span aria-hidden />
       </aside>
 
       <main className="lg-stage relative flex flex-col items-center justify-center overflow-hidden px-4 py-10">
@@ -240,11 +200,10 @@ export default function Login({ onDone, expired }) {
         <div className="lg-blob lg-blob-b" aria-hidden />
 
         <div className="relative z-10 w-full max-w-[400px]">
-          <div className="mb-2 flex items-center gap-2.5 lg:hidden">
+          <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <img src="/mark-red.png" alt="" className="lg-logo-in h-8 w-auto" draggable={false} />
             <p className="font-display text-[17px] font-semibold leading-tight text-ink">Melores</p>
           </div>
-          <div className="mb-3 flex justify-center lg:hidden"><Cabinet {...cabinet} small /></div>
 
           <div ref={card} onPointerMove={spot} className={cx('lg-card', ok && 'lg-card-ok')}>
             <div key={shake} className={cx('flex justify-center', shake > 0 && 'lg-shake')}>
