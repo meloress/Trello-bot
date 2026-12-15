@@ -3209,14 +3209,33 @@ function startTelegramScanner(orderId) {
    - kadrda bir nechta QR bo'lsa — markazga eng yaqini (nishonga olingani);
    - xuddi shu kod qayta sanalishi uchun u kameradan chiqib ketishi (QS_GONE_MS) va QS_SAME_MS o'tishi shart —
      bir birkani ushlab turish ikki marta sanamaydi, bir xil detallarning keyingi birkasi esa sanaladi;
-   - ovoz/titrash/yashil — o'qilgan zahoti (apparat skanerdek, server javobi kutilmaydi); so'rovlar navbat bilan,
-     server rad etsa (boshqa zakaz, hammasi sanalgan) keyin xato ovozi + qizil chiqadi, skaner to'xtamaydi;
+   - begona QR (birka emas), boshqa zakazning birkasi, ro'yxatda yo'q yoki soni to'lgan detal — telefonning o'zida
+     darhol xato ovozi + qizil + sababi (serverga yuborilmaydi, `qsPrecheck`); qolgani — ovoz/titrash/yashil o'qilgan
+     zahoti (apparat skanerdek, server javobi kutilmaydi); so'rovlar navbat bilan, server baribir rad etsa keyin xato
+     ovozi + qizil chiqadi, skaner to'xtamaydi;
      oxirgi skanni kartadagi «Bekor» bilan qaytarish mumkin.
    Telefonning o'z QR o'quvchisi (BarcodeDetector) bo'lsa — u, bo'lmasa jsQR (js/vendor, faqat kerak bo'lsa yuklanadi).
    Kamera ochilmasa — Telegram'ning o'z skaneri (startTelegramScanner). */
 const QS_GONE_MS = 500;
 const QS_SAME_MS = 900;
 let activeScanner = null;
+const QS_LABEL = /(\d{3,6})_(\d{1,3})[.\-](\d{1,4})\s*$/; // services/packing_service._LABEL bilan bir xil
+
+/* Serverga yubormasdan aniq bo'ladigan rad: null = serverga yuboriladi. Qaytgani — server javobi shaklida.
+   ponytail: `parts` shu skaner ochilgandagi holat (o'zimizning skanlar bilan yangilanadi) — boshqa telefonda
+   shu payt «Bekor» bosilsa «hammasi belgilangan» noto'g'ri chiqishi mumkin; skanerni qayta ochish tuzatadi. */
+function qsPrecheck(code, orderNumber, parts) {
+  const m = QS_LABEL.exec(String(code).trim());
+  if (!m) return { result: "unknown_code" };
+  const num = String(Number(m[1]));
+  if (orderNumber && num !== String(orderNumber)) return { result: "other_order", order: num };
+  const block = Number(m[2]), pos = Number(m[3]);
+  const key = `${String(block).padStart(2, "0")}-${String(pos).padStart(2, "0")}`;
+  const part = block > 0 && parts.find((p) => p.qr && p.code === key);
+  if (!part) return { result: "not_in_list" };
+  if (part.scanned >= part.quantity) return { result: "all_scanned", part };
+  return null;
+}
 let jsQrLoading = null;
 
 function loadJsQr() {
@@ -3333,6 +3352,8 @@ async function startPackingScanner(orderId) {
   video.play().catch(() => {});
   const card = el.querySelector(".qs-card");
   let done = order.done, total = order.total;
+  const parts = order.parts || [];
+  const syncPart = (p) => { const lp = p && parts.find((x) => x.id === p.id); if (lp) lp.scanned = p.scanned; };
   const setCount = () => {
     el.querySelector(".qs-count").textContent = `${done} / ${total}`;
     el.querySelector(".qs-bar span").style.transform = `scaleX(${total ? done / total : 0})`;
@@ -3390,6 +3411,7 @@ async function startPackingScanner(orderId) {
   const showResult = (res, code) => {
     if (closed) return;
     if (res.progress) { done = res.progress.done; total = res.progress.total; setCount(); }
+    syncPart(res.part);
     if (res.result === "ok") {
       const p = res.part;
       const left = p.quantity - p.scanned;
@@ -3408,6 +3430,8 @@ async function startPackingScanner(orderId) {
             await api(`/packing/scans/${res.scan_id}`, { method: "DELETE" });
             done = Math.max(0, done - 1);
             setCount();
+            const lp = parts.find((x) => x.id === p.id);
+            if (lp) lp.scanned = Math.max(0, lp.scanned - 1);
             if (lastCode === code) armed = true; // qayta skanerlash mumkin
             card.innerHTML = `<p class="qs-hint">${esc(t("packingCamUndone"))}</p>`;
           } catch (e) {
@@ -3430,6 +3454,8 @@ async function startPackingScanner(orderId) {
   };
 
   const send = (code) => {
+    const local = qsPrecheck(code, order.order_number, parts);
+    if (local) { showResult(local, code); return; }
     beeper.beep(true); // o'qildi — darhol; server rad etsa showResult xato ovozini beradi
     haptic("success");
     flash("ok");
