@@ -36,6 +36,8 @@ class PackingOrder(TimestampedBase):
     assignee_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False, default=list, server_default="{}")
     # Korpus: qanday o'raladi (2026-12-12, TZ) — sized (razmerli) | block_qr | block_check (blokli, ptichkali); fasadda NULL
     corpus_mode: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    # Paket videosi tekshiruvi (2026-12-15): tugmali xabarlar + kim tasdiqladi/rad etdi — migratsiya f3a7c9e1b5d8
+    video_review: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
 
 
 class PackingPart(TimestampedBase):

@@ -7,12 +7,13 @@ yuborilmay qolishi (masalan, botni bloklagan) qolganlarga ta'sir qilmaydi va
 tizimni qulatmaydi.
 """
 
+import html
 import logging
 from datetime import datetime, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import func, select
 
 from core.database import async_session
@@ -466,19 +467,40 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
         if employee_id not in bosses:
             earned = f"\n💰 Sizga: {money[employee_id]:,} so'm".replace(",", " ") if employee_id in money else ""
             await _send(bot, telegram_id, text + earned)
-    for telegram_id in bosses.values():
-        if video is not None:
-            try:
-                if video[0] == "video_note":  # dumaloq videoga izoh qo'shib bo'lmaydi — matn ketidan
-                    await bot.send_video_note(telegram_id, video[1])
-                    await _send(bot, telegram_id, text)
-                else:
-                    await bot.send_video(telegram_id, video[1], caption=text)
-            except TelegramAPIError:
-                logger.warning("upakovka videosi ketmadi (telegram_id=%s)", telegram_id)
-                await _send(bot, telegram_id, text)
+    if video is None:
+        for telegram_id in bosses.values():
+            await _send(bot, telegram_id, text)
+        return
+    # Video — «Tasdiqlash / Rad etish» tugmalari bilan (2026-12-15, foydalanuvchi): birinchi bosgan hal qiladi,
+    # hammasida tugma o'rniga kim hal qilgani yoziladi (`handlers/common/packing_review.py`). Shuning uchun har
+    # tugmali xabar (chat, id, caption|text, kim) `packing_orders.video_review`ga yoziladi.
+    body = html.escape(text, quote=False)
+    shown = f"{body}\n\n👀 Videoni ko'ring: hammasi to'g'ri qadoqlanganmi?"
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"pkv:ok:{order_id}", style="success"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"pkv:no:{order_id}", style="danger"),
+    ]])
+    msgs = []
+    for employee_id, telegram_id in bosses.items():
+        if not telegram_id:
             continue
-        await _send(bot, telegram_id, text)
+        try:
+            if video[0] == "video_note":  # dumaloq videoga izoh qo'shib bo'lmaydi — tugmalar matn bilan ketidan
+                await bot.send_video_note(telegram_id, video[1])
+                sent = await bot.send_message(telegram_id, shown, reply_markup=keyboard, parse_mode="HTML")
+                msgs.append([telegram_id, sent.message_id, "text", employee_id])
+            else:
+                sent = await bot.send_video(telegram_id, video[1], caption=shown, reply_markup=keyboard, parse_mode="HTML")
+                msgs.append([telegram_id, sent.message_id, "caption", employee_id])
+        except TelegramAPIError:
+            logger.warning("upakovka videosi ketmadi (telegram_id=%s)", telegram_id)
+            await _send(bot, telegram_id, text)
+    async with async_session() as session:
+        order = await session.get(PackingOrder, order_id)
+        if order is not None:
+            order.video_review = {"title": html.escape(title, quote=False), "text": body, "msgs": msgs,
+                                  "workers": list(scanner_ids), "decision": None}
+            await session.commit()
 
 
 async def notify_packing_video_needed(bot: Bot, telegram_id: int, title: str) -> None:

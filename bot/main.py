@@ -17,6 +17,7 @@ from handlers.common.kroy_group import router as common_kroy_group_router
 from handlers.common.packing_list import router as common_packing_list_router
 from handlers.common.packing_rating import router as common_packing_rating_router
 from handlers.common.packing_video import router as common_packing_video_router
+from handlers.common.packing_review import router as common_packing_review_router
 from handlers.common.ball import router as common_ball_router
 from handlers.common.start import fallback_router as common_fallback_router
 from handlers.common.start import router as common_start_router
@@ -113,6 +114,7 @@ def build_dispatcher() -> Dispatcher:
     dp.include_router(common_packing_list_router)
     dp.include_router(common_packing_rating_router)  # faqat pk:rt: tugmalari
     dp.include_router(common_packing_video_router)  # fasad oxirgi dona videosi — kutilmasa jim o'tadi
+    dp.include_router(common_packing_review_router)  # pkv: tugmalari + rad etish sababi — kutilmasa jim o'tadi
     dp.include_router(common_start_router)
     # Birlashgan bo'limlar (2026-12-11, utils/sections.py) — /start'dan KEYIN (ro'yxatdan o'tish
     # Trello'niki), "Mini App'ni oching" catch-all'idan OLDIN. Checklist Vazifa'dan oldin: savoli

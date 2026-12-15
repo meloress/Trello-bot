@@ -743,6 +743,27 @@ def drop_video_wait(employee_id: int) -> None:
     _video_wait.pop(employee_id, None)
 
 
+async def decide_video(order_id: int, employee_id: int, decision: str | None = None) -> tuple[str, dict | None]:
+    """Paket videosini tasdiqlash ("ok") yoki rad etish ("no") — 2026-12-15, foydalanuvchi: kim birinchi bossa, o'sha
+    hal qiladi. `decision=None` — faqat tekshiradi (rad etishdan oldin sabab so'rash uchun). Qaytaradi (holat, review):
+    ok | not_found | not_allowed (video unga yuborilmagan) | decided (boshqa birov allaqachon hal qilgan)."""
+    async with async_session() as session:
+        order = await _lock_order(session, order_id=order_id)
+        review = dict(order.video_review) if order is not None and order.video_review else None
+        if review is None:
+            return "not_found", None
+        if employee_id not in {m[3] for m in review.get("msgs", [])}:
+            return "not_allowed", review
+        if review.get("decision"):
+            return "decided", review
+        if decision is None:
+            return "ok", review
+        review.update(decision=decision, by=employee_id, at=_now().isoformat())
+        order.video_review = review
+        await session.commit()
+    return "ok", review
+
+
 async def request_video(bot, employee, order_id: int) -> None:
     """«Tayyor» bosildi, video kerak — kutamiz va xodimga chatda aytamiz."""
     _video_wait[employee.id] = (order_id, _now())

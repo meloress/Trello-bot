@@ -558,6 +558,7 @@ BALLI bu jadvallarda emas — `tasks` qatorida (bo'lim holdi, `packing_orders.ta
 | packing_scans.employee_id | FK -> employees.id | kim belgiladi (ball shularga) |
 | packing_scans.code, manual, scanned_at | | QR matni; `manual=true` — Mini App'ning «Qo'lda» rejimida bosib belgilangan (rahbar va web panel alohida sanaydi) |
 | packing_orders.corpus_mode | VARCHAR(20) NULL (`f1c7b3e9a2d4`, 2026-12-12) | korpus: `sized` (razmerli) / `block_qr` / `block_check` (blokli, QR yoki ptichka) — upakovkachi tanlaydi, narx shunga qarab; fasadda NULL |
+| packing_orders.video_review | JSONB NULL (`f3a7c9e1b5d8`, 2026-12-15) | paket videosi tekshiruvi: `{text, msgs: [[chat_id, message_id, caption|text, employee_id]], workers: [employee_id], decision: null|ok|no, by, at}` — video rahbarlarga «Tasdiqlash / Rad etish» tugmalari bilan boradi, birinchi bosgan hal qiladi, rad etilsa sabab (matn/ovoz/videoxabar) ishchiga uzatiladi |
 
 ### packing_settings / packing_records / packing_ratings — Upakovka puli (`f1c7b3e9a2d4`, 2026-12-12, `Upakovka_modul_TZ.md`)
 

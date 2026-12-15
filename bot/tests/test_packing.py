@@ -313,15 +313,33 @@ async def dispatch_checks():
 class FakeBot:
     def __init__(self):
         self.sent = []
+        self.edited = []  # (chat, message_id, matn, tugma qoldimi)
+        self.copied = []
+
+    def _msg(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(message_id=len(self.sent) + 500)
 
     async def send_message(self, chat_id, text, reply_markup=None, **kw):
         self.sent.append((chat_id, text))
+        return self._msg()
 
     async def send_video_note(self, chat_id, video_note, **kw):
         self.sent.append((chat_id, "VIDEOXABAR " + video_note))
+        return self._msg()
 
     async def send_video(self, chat_id, video, caption=None, **kw):
         self.sent.append((chat_id, "VIDEO " + video + " " + (caption or "")))
+        return self._msg()
+
+    async def edit_message_caption(self, *, chat_id, message_id, caption, reply_markup=None, **kw):
+        self.edited.append((chat_id, message_id, caption, reply_markup is not None))
+
+    async def edit_message_text(self, text, *, chat_id, message_id, reply_markup=None, **kw):
+        self.edited.append((chat_id, message_id, text, reply_markup is not None))
+
+    async def copy_message(self, chat_id, from_chat_id, message_id, **kw):
+        self.copied.append((chat_id, from_chat_id, message_id))
 
 
 
@@ -443,6 +461,26 @@ async def flow_checks():
     from services import trello_hold_service as holds
     await holds.pause_hold(task_id, at=datetime.now(timezone.utc) - timedelta(hours=2))
     assert await ps.finish(bot, oid, rinat.id, video=("video", "V0")) == "ok"
+    # Paket videosi rahbarga tugmalar bilan (2026-12-15): birinchi bosgan hal qiladi, hamma xabarda kim hal qilgani
+    from handlers.common import packing_review as review_h
+    async with async_session() as s:
+        review = (await s.get(PackingOrder, oid)).video_review
+    assert review["decision"] is None and [m[0] for m in review["msgs"]] == [1003] and review["msgs"][0][2] == "caption", review
+    assert rinat.id in review["workers"], review
+    answers = []
+
+    async def answer(text=None, **kw):
+        answers.append(text)
+    cb = lambda data, tg: SimpleNamespace(data=data, from_user=SimpleNamespace(id=tg), answer=answer)
+    await review_h.on_review(cb(f"pkv:ok:{oid}", 1001), bot)  # ishchi — video unga yuborilmagan
+    assert answers[-1] == "Bu tugma siz uchun emas.", answers
+    await review_h.on_review(cb(f"pkv:ok:{oid}", 1003), bot)
+    assert answers[-1] == "Tasdiqlandi", answers
+    assert bot.edited and bot.edited[-1][0] == 1003 and "✅ Tasdiqladi:" in bot.edited[-1][2], bot.edited
+    assert 'tg://user?id=1003' in bot.edited[-1][2] and not bot.edited[-1][3], bot.edited  # ism — havola, tugma yo'q
+    assert any(c == 1001 and "tasdiqlandi" in t for c, t in bot.sent), bot.sent
+    await review_h.on_review(cb(f"pkv:no:{oid}", 1003), bot)  # qayta bosish — allaqachon hal qilingan
+    assert "allaqachon tasdiqlagan" in answers[-1], answers
     assert ps.pending_video(adham.id) is None
     assert await ps.finish(bot, oid, rinat.id) == "packed"
     assert moved == [oid], moved  # bir marta, «packed» qayta ko'chirmaydi
@@ -511,6 +549,25 @@ async def flow_checks():
     finished = await asyncio.gather(ps.finish(bot, oid2, rinat.id, video=("video", "V1")),
                                     ps.finish(bot, oid2, adham.id, video=("video_note", "V2")))
     assert sorted(finished) == ["ok", "packed"], finished
+    # Rad etish: sabab so'raladi, sabab (ovozli xabar) kelgach — qaror + hamma xabarda «Rad etdi», sabab ishchilarga
+    await review_h.on_review(cb(f"pkv:no:{oid2}", 1003), bot)
+    assert boss.id in review_h._reason_wait and "Nima sababdan" in bot.sent[-1][1], bot.sent[-1]
+    async with async_session() as s:
+        assert (await s.get(PackingOrder, oid2)).video_review["decision"] is None  # sababsiz qaror yozilmaydi
+    replies = []
+
+    async def reply_answer(text, **kw):
+        replies.append(text)
+    voice = SimpleNamespace(text=None, voice=object(), video_note=None, video=None, audio=None,
+                            from_user=SimpleNamespace(id=1003), chat=SimpleNamespace(id=1003), message_id=77,
+                            reply_to_message=None, answer=reply_answer)
+    await review_h.on_reason(voice, bot)
+    assert replies == ["Sabab ishchiga yuborildi."], replies
+    assert sorted(c for c, _, _ in bot.copied) == [1001, 1002] and all(m == 77 for _, _, m in bot.copied), bot.copied
+    assert "❌ Rad etdi:" in bot.edited[-1][2] and boss.id not in review_h._reason_wait, bot.edited
+    async with async_session() as s:
+        r2 = (await s.get(PackingOrder, oid2)).video_review
+    assert r2["decision"] == "no" and r2["by"] == boss.id, r2
     async with async_session() as s:
         task2 = await s.get(Task, t2)
         assert task2.status == TaskStatus.COMPLETED
