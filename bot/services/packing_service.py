@@ -643,12 +643,6 @@ async def order_access(order_id: int) -> tuple[str, list[int]] | None:
     return (row[0], list(row[1])) if row else None
 
 
-async def _has_manual(session, order_id: int) -> bool:
-    return bool((await session.execute(select(
-        select(PackingScan.id).join(PackingPart, PackingPart.id == PackingScan.part_id)
-        .where(PackingPart.order_id == order_id, PackingScan.manual).exists()))).scalar())
-
-
 async def _add_scan(bot, *, order_id: int, employee_id: int, code: str, manual: bool,
                     part_id: int | None = None, label=None) -> ScanResult:
     async with async_session() as session:
@@ -702,8 +696,8 @@ async def finish(bot, order_id: int, employee_id: int, video: tuple[str, str] | 
     Trello'da keyingi listga o'tadi. Qaytaradi: ok | not_found | packed | incomplete | no_list | no_mode | video_needed.
 
     Hamma dona belgilangan bo'lishi shart. Ro'yxatsiz zakaz faqat narx birligi m² bo'lmasa (m²ni o'lchamsiz
-    hisoblab bo'lmaydi). Qo'lda belgisi bor (yoki ro'yxatsiz) zakaz — faqat paket videosi bilan (rahbarga boradi;
-    2026-12-12, foydalanuvchi: "faqat videoxabar yoki video"); faqat QR bilan belgilangani — videosiz.
+    hisoblab bo'lmaydi). Har zakaz — faqat paket videosi bilan (rahbarga boradi; 2026-12-12, foydalanuvchi:
+    "faqat videoxabar yoki video"; 2026-12-15: QR bilan skanerlangani ham — "bunda ham video so'ralsin").
     `video` = ("video_note" | "video", Telegram file_id)."""
     async with async_session() as session:
         order = await _lock_order(session, order_id=order_id)
@@ -718,7 +712,7 @@ async def finish(bot, order_id: int, employee_id: int, video: tuple[str, str] | 
             return "incomplete"
         if order.kind == "korpus" and order.corpus_mode is None:
             return "no_mode"
-        if video is None and (progress["total"] == 0 or await _has_manual(session, order.id)):
+        if video is None:
             return "video_needed"
         order.packed_at = _now()
         await session.commit()

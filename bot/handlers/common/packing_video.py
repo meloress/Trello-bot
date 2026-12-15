@@ -1,7 +1,7 @@
 """Upakovka (fasad va korpus): qo'lda yopilayotgan zakazning oxirgi donasi — video bilan (2026-12-12, foydalanuvchi:
 "rasm emas videoxabar ... faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin").
 
-Mini App'da «Tayyor» bosilganda (qo'lda belgisi bor yoki ro'yxatsiz zakaz) server uni yopmaydi ("video_needed") va bot shu xodimdan chatda
+Mini App'da «Tayyor» bosilganda (har zakaz, 2026-12-15 dan QR bilan skanerlangani ham) server uni yopmaydi ("video_needed") va bot shu xodimdan chatda
 video kutadi (`packing_service.request_video`). Shu yerda: kutilayotgan xodimning videoxabari yoki videosi
 oxirgi donani belgilaydi va zakazni yopadi (video rahbarlarga boradi). Kutilayotgan paytda boshqa narsa
 (rasm, matn, fayl, ovoz...) qabul qilinmaydi; uzatilgan (forward) video ham — o'sha paytda olingan

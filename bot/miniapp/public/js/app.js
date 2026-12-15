@@ -2925,7 +2925,7 @@ async function screenPacking(kind, filter) {
 /* Zakaz ekrani. Korpus: avval «Blokli yoki razmerli?», blokli bo'lsa «QR kodli yoki ptichkali?» (narxi shundan).
    view: "qr" — skaner (MainButton) + ro'yxat; "manual" — detal qatori bosilsa DARHOL belgilanadi (tasdiqsiz —
    xato bo'lsa pastda "Bekor"); kuzatuvchi, qadoqlangan yoki ro'yxatsiz zakaz — faqat ko'rish. Hammasi
-   belgilangach MainButton = «Tayyor» / «100% o'raldi»; qo'lda belgisi bor zakaz — paket videosi bilan (chatda). */
+   belgilangach MainButton = «Tayyor» / «100% o'raldi»; har zakaz — paket videosi bilan (chatda), QR bilan skanerlangani ham. */
 async function screenPackingOrder(orderId, query, view, step) {
   setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
   const [o, settings] = await Promise.all([api(`/packing/orders/${orderId}`), api("/packing/settings")]);
@@ -3022,7 +3022,7 @@ async function screenPackingOrder(orderId, query, view, step) {
       <button data-m="qr" aria-selected="${!manual}">📷 ${esc(t("packingModeQrShort"))}</button>
       <button data-m="manual" aria-selected="${manual}">✍️ ${esc(t("packingModeManualShort"))}</button>
     </div>` : ""}
-    ${canFinish ? `<p class="hint">${esc(t(o.manual_count || !o.total ? "packingFinishVideoHint" : "packingFinishHint"))}</p>`
+    ${canFinish ? `<p class="hint">${esc(t("packingFinishVideoHint"))}</p>`
       : manual ? `<p class="hint">${esc(t("packingManualHint"))}</p>` : ""}
     ${o.manual_count ? `<p class="hint">${esc(t("packingManualCount", o.manual_count))}</p>` : ""}
     ${o.parts.length ? `<div class="field"><input id="pk-search" type="search" placeholder="${esc(t("packingSearch"))}" value="${esc(query || "")}" /></div>` : ""}

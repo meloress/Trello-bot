@@ -505,8 +505,11 @@ async def flow_checks():
                                 ps.scan(bot, oid2, adham.id, "AA2300_01.001"))
     assert [r.result for r in both] == ["ok", "ok"], both
     assert await ps.set_mode(oid2, "sized") == "ok"
-    # Ikkalasi bir vaqtda «Tayyor» bosadi -> bir marta yopiladi; faqat QR — videosiz; pul ikkiga bo'linadi
-    finished = await asyncio.gather(ps.finish(bot, oid2, rinat.id), ps.finish(bot, oid2, adham.id))
+    # Faqat QR bilan skanerlangan zakaz ham video so'raydi (2026-12-15, foydalanuvchi: "bunda ham video so'ralsin")
+    assert await ps.finish(bot, oid2, rinat.id) == "video_needed"
+    # Ikkalasi bir vaqtda «Tayyor» (video bilan) -> bir marta yopiladi; pul ikkiga bo'linadi
+    finished = await asyncio.gather(ps.finish(bot, oid2, rinat.id, video=("video", "V1")),
+                                    ps.finish(bot, oid2, adham.id, video=("video_note", "V2")))
     assert sorted(finished) == ["ok", "packed"], finished
     async with async_session() as s:
         task2 = await s.get(Task, t2)

@@ -324,14 +324,14 @@ size. **Manual mode reworked (2026-12-09, user: "ishchiga oson, lekin aldab bo'l
 a tap updates only that row/counters (no re-render, the row under the finger never moves) and shows a 6 s «Belgilandi · Bekor»
 toast; **the manual mark that would finish an order is refused without proof of the packed bundle**, which goes to
 supervisors/observers with the «Qadoqlandi» text (it also says how many pieces were marked by hand and over how many
-minutes — too-fast marking is visible). QR-finished orders need no proof. A measurement spot-check was considered and
+minutes — too-fast marking is visible). **Since 2026-12-15 every order needs the video, QR-scanned ones too** (user: "bunda ham video so'ralsin"; `finish()` returns `video_needed` whenever `video is None`, `_has_manual` deleted). A measurement spot-check was considered and
 dropped: the size is on screen, so it proves nothing. **Proof = video, not a photo — fasad AND korpus (2026-12-12, user: "faqat videoxabar yoki video, boshqa hech narsani qabul qilmasin", then "korpusda ham"):**
 the photo path (Mini App JPEG, `decode_photo`, `photo_needed`) was deleted; the finishing manual mark returns `video_needed`; the Mini App
 closes and the bot asks in chat (`packing_service.request_video` → in-memory `_video_wait`, 1 h, lost on deploy = re-tap);
 `handlers/common/packing_video.py` (right after packing_list) takes only a `video_note`/`video` from that employee — not
 forwarded; anything else gets "faqat videoxabar yoki video"; commands and replies pass through; nobody waiting = `SkipHandler`
 with no DB hit — then calls `mark(video=(kind, file_id))`, and the video goes to supervisors (`notify_packing_done`).
-**An order with ANY manual mark needs the video even if a QR scan finishes it** (`_has_manual`, 2026-12-12 audit — else mark
+(History: from the 2026-12-12 audit until 2026-12-15 only orders with a manual mark needed it — else mark
 by hand, scan the last QR, no proof); a video that arrives when the piece is no longer the last returns `not_last` (nothing
 is written, the wait stays); finishing drops every `_video_wait` of that order. A re-uploaded list without codes keeps its
 marks by **content** (`_part_key`: name+size+material), not by row position. A packing department's staff see/mark only their own kind (`request["packing_kind"]`,
@@ -358,7 +358,7 @@ shunday ishlasin", "bot kartani o'zi keyingi listga o'tkazsin"):** migration `f1
 `card_kind_ok()` — a FASAD card counts only for fasad and vice versa. **The last mark no longer closes the order**: the
 packer presses «✅ Tayyor» / «✅ 100% o'raldi» (`POST /packing/orders/{id}/finish` → `packing_service.finish()`: `incomplete`,
 `no_list` (m² unit needs the list), `no_mode` (korpus: razmerli / blokli·QR / blokli·ptichka first, `/mode`),
-`video_needed` (any manual mark or no list — video flow unchanged, `packing_video` calls `finish(video=)`), `ok`, `packed`).
+`video_needed` (always without a video, since 2026-12-15 — video flow unchanged, `packing_video` calls `finish(video=)`), `ok`, `packed`).
 `_finish` writes `packing_records` (money split among WORKER/BRIGADIER markers by pieces, `packing_money.split`; nobody
 marked → the finisher), closes the ball hold as before (old engine untouched), then **moves the card in Trello**
 (`_move_card_done` → `pick_done_list()`: only if the card still sits in a start list, to the first list containing
