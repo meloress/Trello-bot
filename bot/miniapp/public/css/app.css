@@ -401,10 +401,11 @@ button.pk-row:disabled { opacity: .6; }
 .pk-busy { opacity: .6; }
 .pk-photo { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
 .pk-photo p { margin: 0; font-size: 14px; font-weight: 600; }
-.pk-toast { position: fixed; left: 12px; right: 12px; box-sizing: border-box; max-width: 656px; margin: 0 auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pk-toast { position: fixed; left: 12px; right: 12px; box-sizing: border-box; max-width: 656px; margin: 0 auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-left: 4px solid var(--positive); font-size: 14px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
 .pk-toast .grow { flex: 1; min-width: 0; }
 .pk-toast b { display: block; font-weight: 600; line-height: 1.3; }
-.pk-toast small { display: block; margin-top: 2px; font-size: 12.5px; opacity: .75; }
+.pk-toast small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-soft); }
+.pk-toast .btn { background: var(--surface-sunken); }
 .pk-toast .btn { width: auto; min-height: 40px; padding: 8px 14px; flex: 0 0 auto; }
 
 /* Upakovka: sifat nazorati ro'yxati (TZ 2026-12-12) — zakaz ochilganda ham ko'rinib turadi */
