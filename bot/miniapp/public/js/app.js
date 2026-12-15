@@ -3204,16 +3204,18 @@ function startTelegramScanner(orderId) {
 
 /* Upakovka skaneri — kamera Mini App ichida, do'kon skaneridek: kamera yoqiq turadi, birkalar ketma-ket o'qiladi,
    har birida ovoz + titrash + rang, pastda nima o'qilgani va nechtasi qolgani. Aniqlik qoidalari:
-   - kod 2 kadr ketma-ket bir xil o'qilsagina qabul qilinadi (yarim o'qilgan/qiyshiq kadr sanalmaydi);
+   - kod birinchi o'qilgan kadrdayoq qabul qilinadi (2026-12-15, foydalanuvchi: "bittada ursin") — QR o'zining
+     tekshiruv kodi bilan o'qiladi: chala/qiyshiq kadr noto'g'ri matn bermaydi, umuman o'qilmaydi; kodni server ham tekshiradi;
    - kadrda bir nechta QR bo'lsa — markazga eng yaqini (nishonga olingani);
    - xuddi shu kod qayta sanalishi uchun u kameradan chiqib ketishi (QS_GONE_MS) va QS_SAME_MS o'tishi shart —
      bir birkani ushlab turish ikki marta sanamaydi, bir xil detallarning keyingi birkasi esa sanaladi;
-   - so'rovlar navbat bilan, natija (ovoz/rang) server javobidan keyin — server rad etsa (boshqa zakaz, hammasi
-     sanalgan) xato ovozi chiqadi, skaner to'xtamaydi; oxirgi skanni kartadagi «Bekor» bilan qaytarish mumkin.
+   - ovoz/titrash/yashil — o'qilgan zahoti (apparat skanerdek, server javobi kutilmaydi); so'rovlar navbat bilan,
+     server rad etsa (boshqa zakaz, hammasi sanalgan) keyin xato ovozi + qizil chiqadi, skaner to'xtamaydi;
+     oxirgi skanni kartadagi «Bekor» bilan qaytarish mumkin.
    Telefonning o'z QR o'quvchisi (BarcodeDetector) bo'lsa — u, bo'lmasa jsQR (js/vendor, faqat kerak bo'lsa yuklanadi).
    Kamera ochilmasa — Telegram'ning o'z skaneri (startTelegramScanner). */
-const QS_GONE_MS = 700;
-const QS_SAME_MS = 1500;
+const QS_GONE_MS = 500;
+const QS_SAME_MS = 900;
 let activeScanner = null;
 let jsQrLoading = null;
 
@@ -3255,7 +3257,7 @@ async function makeQrDecoder() {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw || !vh) return null;
     const side = Math.round(Math.min(vw, vh) * 0.85);
-    const n = Math.min(640, side);
+    const n = Math.min(512, side); // kichikroq — tezroq; birka QR'i baribir yetarli piksel oladi
     canvas.width = canvas.height = n;
     ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, n, n);
     const r = jsQR(ctx.getImageData(0, 0, n, n).data, n, n, { inversionAttempts: "dontInvert" });
@@ -3383,16 +3385,12 @@ async function startPackingScanner(orderId) {
 
   // Qabul qilingan kod va qayta sanash qoidasi (tepadagi izoh).
   let lastCode = null, lastSeen = 0, lastAt = 0, armed = true;
-  let cand = null, candN = 0;
   let queue = Promise.resolve();
 
   const showResult = (res, code) => {
     if (closed) return;
     if (res.progress) { done = res.progress.done; total = res.progress.total; setCount(); }
     if (res.result === "ok") {
-      beeper.beep(true);
-      haptic("success");
-      flash("ok");
       const p = res.part;
       const left = p.quantity - p.scanned;
       card.innerHTML = `
@@ -3432,7 +3430,9 @@ async function startPackingScanner(orderId) {
   };
 
   const send = (code) => {
-    if (app && app.HapticFeedback) app.HapticFeedback.impactOccurred("light"); // o'qildi — javob kutilmoqda
+    beeper.beep(true); // o'qildi — darhol; server rad etsa showResult xato ovozini beradi
+    haptic("success");
+    flash("ok");
     queue = queue.then(async () => {
       if (closed) return;
       try {
@@ -3452,14 +3452,9 @@ async function startPackingScanner(orderId) {
     if (lastCode !== null && text === lastCode) {
       if (now - lastSeen >= QS_GONE_MS && now - lastAt >= QS_SAME_MS) armed = true;
       lastSeen = now;
-      if (!armed) { cand = null; candN = 0; return; }
+      if (!armed) return;
     }
-    if (!text) { cand = null; candN = 0; return; }
-    if (text === cand) candN += 1;
-    else { cand = text; candN = 1; }
-    if (candN < 2) return;
-    cand = null;
-    candN = 0;
+    if (!text) return;
     lastCode = text;
     lastSeen = lastAt = now;
     armed = false;
@@ -3474,7 +3469,7 @@ async function startPackingScanner(orderId) {
     } catch (e) { /* bitta kadr o'qilmadi — keyingisi */ }
     if (closed) return;
     onFrame(text);
-    setTimeout(loop, 35);
+    setTimeout(loop, 20);
   };
   loop();
 }
