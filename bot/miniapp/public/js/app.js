@@ -358,6 +358,7 @@ async function show(renderFn, ...args) {
 }
 
 async function goBack() {
+  if (activeScanner) return activeScanner.close(); // ochiq skaner — orqaga = yopish (kamera o'chadi)
   if (nav.stack.length > 1) {
     nav.stack.pop();
     nav.transition = "back";
@@ -3152,7 +3153,7 @@ async function screenPackingOrder(orderId, query, view, step) {
 /* Telegram'ning o'z QR skaneri: bitta birka — bitta skan. Telegram oynasiga yozuv chiqarib bo'lmaydi, shuning uchun
    skan bo'lishi bilan oyna yopiladi va ekranda natija chiqadi (✅ nima skanerlandi, nechtadan nechtasi, «Bekor»);
    keyingisi — «📷 Skaner» yana. Xato bo'lsa ham oyna yopiladi va sabab ko'rsatiladi. */
-function startPackingScanner(orderId) {
+function startTelegramScanner(orderId) {
   const app = tg();
   if (!app || !app.showScanQrPopup) {
     showError(t("packingScanUnsupported"));
@@ -3199,6 +3200,283 @@ function startPackingScanner(orderId) {
     app.offEvent("scanQrPopupClosed", onClosed);
     showError(`${t("packingScanUnsupported")} (${e.message})`);
   }
+}
+
+/* Upakovka skaneri — kamera Mini App ichida, do'kon skaneridek: kamera yoqiq turadi, birkalar ketma-ket o'qiladi,
+   har birida ovoz + titrash + rang, pastda nima o'qilgani va nechtasi qolgani. Aniqlik qoidalari:
+   - kod 2 kadr ketma-ket bir xil o'qilsagina qabul qilinadi (yarim o'qilgan/qiyshiq kadr sanalmaydi);
+   - kadrda bir nechta QR bo'lsa — markazga eng yaqini (nishonga olingani);
+   - xuddi shu kod qayta sanalishi uchun u kameradan chiqib ketishi (QS_GONE_MS) va QS_SAME_MS o'tishi shart —
+     bir birkani ushlab turish ikki marta sanamaydi, bir xil detallarning keyingi birkasi esa sanaladi;
+   - so'rovlar navbat bilan, natija (ovoz/rang) server javobidan keyin — server rad etsa (boshqa zakaz, hammasi
+     sanalgan) xato ovozi chiqadi, skaner to'xtamaydi; oxirgi skanni kartadagi «Bekor» bilan qaytarish mumkin.
+   Telefonning o'z QR o'quvchisi (BarcodeDetector) bo'lsa — u, bo'lmasa jsQR (js/vendor, faqat kerak bo'lsa yuklanadi).
+   Kamera ochilmasa — Telegram'ning o'z skaneri (startTelegramScanner). */
+const QS_GONE_MS = 700;
+const QS_SAME_MS = 1500;
+let activeScanner = null;
+let jsQrLoading = null;
+
+function loadJsQr() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  if (!jsQrLoading) {
+    jsQrLoading = new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = "js/vendor/jsqr.min.js";
+      el.onload = () => (window.jsQR ? resolve(window.jsQR) : reject(new Error("jsQR")));
+      el.onerror = () => { jsQrLoading = null; reject(new Error("jsQR")); };
+      document.head.appendChild(el);
+    });
+  }
+  return jsQrLoading;
+}
+
+// video -> kod matni yoki null. Markazdagi kvadrat o'qiladi (nishon shu yerda).
+async function makeQrDecoder() {
+  if ("BarcodeDetector" in window) {
+    try {
+      const formats = await window.BarcodeDetector.getSupportedFormats();
+      if (formats.includes("qr_code")) {
+        const det = new window.BarcodeDetector({ formats: ["qr_code"] });
+        return async (video) => {
+          const found = await det.detect(video);
+          if (!found.length) return null;
+          const cx = video.videoWidth / 2, cy = video.videoHeight / 2;
+          const dist = (b) => Math.hypot(b.boundingBox.x + b.boundingBox.width / 2 - cx, b.boundingBox.y + b.boundingBox.height / 2 - cy);
+          return found.reduce((a, b) => (dist(b) < dist(a) ? b : a)).rawValue || null;
+        };
+      }
+    } catch (e) { /* jsQR bilan davom etamiz */ }
+  }
+  const jsQR = await loadJsQr();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  return async (video) => {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const side = Math.round(Math.min(vw, vh) * 0.85);
+    const n = Math.min(640, side);
+    canvas.width = canvas.height = n;
+    ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, n, n);
+    const r = jsQR(ctx.getImageData(0, 0, n, n).data, n, n, { inversionAttempts: "dontInvert" });
+    return r && r.data ? r.data : null;
+  };
+}
+
+function makeBeeper() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return { beep() {}, close() {} };
+  let ctx = null;
+  try { ctx = new Ctx(); } catch (e) { return { beep() {}, close() {} }; }
+  return {
+    beep(ok) {
+      try {
+        if (ctx.state === "suspended") ctx.resume();
+        const t0 = ctx.currentTime, len = ok ? 0.11 : 0.32;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = ok ? "sine" : "square";
+        o.frequency.value = ok ? 2300 : 190;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(ok ? 0.3 : 0.18, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+        o.connect(g).connect(ctx.destination);
+        o.start(t0);
+        o.stop(t0 + len + 0.02);
+      } catch (e) { /* ovozsiz ham ishlaydi */ }
+    },
+    resume() { try { if (ctx.state === "suspended") ctx.resume(); } catch (e) { /* */ } },
+    close() { try { ctx.close(); } catch (e) { /* */ } },
+  };
+}
+
+async function startPackingScanner(orderId) {
+  if (activeScanner) return;
+  const media = navigator.mediaDevices;
+  if (!media || !media.getUserMedia) return startTelegramScanner(orderId);
+  const app = tg();
+  const beeper = makeBeeper();
+  let stream;
+  try {
+    stream = await media.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (e) {
+    beeper.close();
+    return startTelegramScanner(orderId);
+  }
+  let decode;
+  let order;
+  try {
+    [decode, order] = await Promise.all([makeQrDecoder(), api(`/packing/orders/${orderId}`)]);
+  } catch (e) {
+    stream.getTracks().forEach((tr) => tr.stop());
+    beeper.close();
+    if (e && e.message === "jsQR") return startTelegramScanner(orderId);
+    showError(e.message);
+    return;
+  }
+  hideMainButton();
+  const el = document.createElement("div");
+  el.className = "qs";
+  el.innerHTML = `
+    <video class="qs-video" playsinline muted autoplay></video>
+    <div class="qs-aim"><i></i><i></i><i></i><i></i><span class="qs-laser"></span></div>
+    <div class="qs-top">
+      <button class="qs-btn qs-close" aria-label="${esc(t("packingCamClose"))}">${icon("x")}</button>
+      <div class="qs-progress"><b class="qs-count"></b><span class="qs-bar"><span></span></span></div>
+      <button class="qs-btn qs-torch" hidden aria-label="${esc(t("packingCamLight"))}"><svg class="ic-svg" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="qs-card" aria-live="polite"><p class="qs-hint">${esc(t("packingCamAim"))}</p></div>`;
+  document.body.appendChild(el);
+  const video = el.querySelector("video");
+  video.srcObject = stream;
+  video.play().catch(() => {});
+  const card = el.querySelector(".qs-card");
+  let done = order.done, total = order.total;
+  const setCount = () => {
+    el.querySelector(".qs-count").textContent = `${done} / ${total}`;
+    el.querySelector(".qs-bar span").style.transform = `scaleX(${total ? done / total : 0})`;
+  };
+  setCount();
+
+  const track = stream.getVideoTracks()[0];
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  if (caps.focusMode && caps.focusMode.includes("continuous")) {
+    track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+  }
+  const torchBtn = el.querySelector(".qs-torch");
+  let torch = false;
+  if (caps.torch) {
+    torchBtn.hidden = false;
+    torchBtn.onclick = () => {
+      torch = !torch;
+      track.applyConstraints({ advanced: [{ torch }] }).catch(() => {});
+      torchBtn.classList.toggle("is-on", torch);
+    };
+  }
+
+  let closed = false;
+  let flashTimer = null;
+  const flash = (kind) => {
+    el.classList.remove("is-ok", "is-err");
+    void el.offsetWidth; // animatsiya har safar qaytadan
+    el.classList.add(kind === "ok" ? "is-ok" : "is-err");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => el.classList.remove("is-ok", "is-err"), 700);
+  };
+  const haptic = (kind) => app && app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
+  const size = (p) => [p.length, p.width].filter((v) => v !== null && v !== undefined).join(" × ");
+
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    activeScanner = null;
+    stream.getTracks().forEach((tr) => tr.stop());
+    beeper.close();
+    document.removeEventListener("visibilitychange", onHidden);
+    el.remove();
+    await replaceTop(screenPackingOrder, orderId, "", "qr");
+  };
+  activeScanner = { close };
+  el.querySelector(".qs-close").onclick = close;
+  el.addEventListener("pointerdown", () => beeper.resume());
+  const onHidden = () => { if (document.hidden) close(); };
+  document.addEventListener("visibilitychange", onHidden);
+
+  // Qabul qilingan kod va qayta sanash qoidasi (tepadagi izoh).
+  let lastCode = null, lastSeen = 0, lastAt = 0, armed = true;
+  let cand = null, candN = 0;
+  let queue = Promise.resolve();
+
+  const showResult = (res, code) => {
+    if (closed) return;
+    if (res.progress) { done = res.progress.done; total = res.progress.total; setCount(); }
+    if (res.result === "ok") {
+      beeper.beep(true);
+      haptic("success");
+      flash("ok");
+      const p = res.part;
+      const left = p.quantity - p.scanned;
+      card.innerHTML = `
+        <div class="qs-res ok">
+          <span class="qs-ic">${icon("check")}</span>
+          <span class="grow"><b>${esc([p.name, size(p)].filter(Boolean).join(" · "))}</b>
+            <small>${esc(t("packingCamPart", p.scanned, p.quantity))}${left > 0 ? ` · ${esc(t("packingCamSame", left))}` : ""}</small></span>
+          ${res.scan_id ? `<button class="qs-undo">${esc(t("packingUndo"))}</button>` : ""}
+        </div>`;
+      const undo = card.querySelector(".qs-undo");
+      if (undo) {
+        undo.onclick = async () => {
+          undo.disabled = true;
+          try {
+            await api(`/packing/scans/${res.scan_id}`, { method: "DELETE" });
+            done = Math.max(0, done - 1);
+            setCount();
+            if (lastCode === code) armed = true; // qayta skanerlash mumkin
+            card.innerHTML = `<p class="qs-hint">${esc(t("packingCamUndone"))}</p>`;
+          } catch (e) {
+            undo.disabled = false;
+            showError(e.message);
+          }
+        };
+      }
+      if (total && done >= total) {
+        card.innerHTML = `<div class="qs-res ok all"><span class="qs-ic">${icon("check")}</span><span class="grow"><b>${esc(t("packingCamAll"))}</b></span></div>`;
+        setTimeout(close, 1300);
+      }
+      return;
+    }
+    beeper.beep(false);
+    haptic("error");
+    flash("err");
+    const msg = t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code);
+    card.innerHTML = `<div class="qs-res err"><span class="qs-ic">${icon("alert")}</span><span class="grow"><b>${esc(msg)}</b><small>${esc(code)}</small></span></div>`;
+  };
+
+  const send = (code) => {
+    if (app && app.HapticFeedback) app.HapticFeedback.impactOccurred("light"); // o'qildi — javob kutilmoqda
+    queue = queue.then(async () => {
+      if (closed) return;
+      try {
+        showResult(await api(`/packing/orders/${orderId}/scan`, { method: "POST", body: JSON.stringify({ code }) }), code);
+      } catch (e) {
+        if (closed) return;
+        beeper.beep(false);
+        haptic("error");
+        flash("err");
+        card.innerHTML = `<div class="qs-res err"><span class="qs-ic">${icon("alert")}</span><span class="grow"><b>${esc(e.message)}</b></span></div>`;
+      }
+    });
+  };
+
+  const onFrame = (text) => {
+    const now = performance.now();
+    if (lastCode !== null && text === lastCode) {
+      if (now - lastSeen >= QS_GONE_MS && now - lastAt >= QS_SAME_MS) armed = true;
+      lastSeen = now;
+      if (!armed) { cand = null; candN = 0; return; }
+    }
+    if (!text) { cand = null; candN = 0; return; }
+    if (text === cand) candN += 1;
+    else { cand = text; candN = 1; }
+    if (candN < 2) return;
+    cand = null;
+    candN = 0;
+    lastCode = text;
+    lastSeen = lastAt = now;
+    armed = false;
+    send(text);
+  };
+
+  const loop = async () => {
+    if (closed) return;
+    let text = null;
+    try {
+      if (video.readyState >= 2) text = await decode(video);
+    } catch (e) { /* bitta kadr o'qilmadi — keyingisi */ }
+    if (closed) return;
+    onFrame(text);
+    setTimeout(loop, 35);
+  };
+  loop();
 }
 
 /* Oylik hisobot: topilgan pul, o'ralgan zakazlar (summa, muddat), baholar (asl zakaz va qadoqlangan sana bilan,

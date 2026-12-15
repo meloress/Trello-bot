@@ -292,7 +292,7 @@ scanning one label N times can't be detected until labels carry a piece number.
 Mini App: `/api/miniapp/packing` (`miniapp/api/packing.py`; packing staff +
 admin/supervisor/observer, observer GET-only), worker/brigadier «Upakovka» tab
 via `/me.packing`, nav-card on admin/supervisor homes; scanner =
-`Telegram.WebApp.showScanQrPopup` — one scan per open (2026-12-15, user: "o'tgani bilinmay qolayabdi"): the popup closes after each code and the screen shows «✅ Skanerlandi: … — N/M» + «Bekor»; hint text ≤64 chars or Telegram throws (pinned in `test_i18n_parity.py`); a
+an **in-app camera scanner** (2026-12-15, user: "xuddi scan apparatlardek"; `startPackingScanner` in `app.js`): `getUserMedia` + the phone's `BarcodeDetector`, else `js/vendor/jsqr.min.js` (jsQR 1.4.0, Apache-2.0, loaded only when needed); camera stays on, beep + haptic + green/red flash per read, bottom card = part + «Bekor», top = order N/M; a code counts only after 2 identical frames, nearest the centre, and the same code again only after it left the frame `QS_GONE_MS` (700) and `QS_SAME_MS` (1500) passed; Back closes it (`activeScanner`). No camera → Telegram's `showScanQrPopup` (`startTelegramScanner`, one scan per open; hint ≤64 chars or Telegram throws — pinned in `test_i18n_parity.py`). Tested with a fake camera video in headless Edge; a
 a single request at a time. Tests: `tests/test_packing.py` (pure + chat routing;
 end-to-end flow needs `TEST_DATABASE_URL` = local `vz_test*` Postgres after
 `alembic upgrade head`), packing cases in `test_nazorat_trello_watch.py` and
