@@ -2683,13 +2683,13 @@ const PACKING_SCAN_ERRORS = {
 
 /* Belgilangandan keyin pastda 6 s: nima belgilandi + «Bekor» — xato bosish shu yerda tuzatiladi. */
 let packingToastTimer = null;
-function showPackingToast(text, scanId, onUndo) {
+function showPackingToast(text, scanId, onUndo, sub) {
   const old = root.querySelector(".pk-toast");
   if (old) old.remove();
   clearTimeout(packingToastTimer);
   const el = document.createElement("div");
   el.className = "pk-toast";
-  el.innerHTML = `<span class="grow">${esc(text)}</span>${scanId ? `<button class="btn">${esc(t("packingUndo"))}</button>` : ""}`;
+  el.innerHTML = `<span class="grow">${sub ? `<b>${esc(text)}</b><small>${esc(sub)}</small>` : esc(text)}</span>${scanId ? `<button class="btn">${esc(t("packingUndo"))}</button>` : ""}`;
   root.appendChild(el);
   const btn = el.querySelector("button");
   if (btn) {
@@ -3172,7 +3172,8 @@ function startPackingScanner(orderId) {
   };
   const onClosed = () => { if (!busy) end(); };
   app.onEvent("scanQrPopupClosed", onClosed);
-  const what = (p) => [packingDims(p).split("×").join(" × "), p.name].filter(Boolean).join(" · ");
+  const size = (p) => [p.length, p.width].filter((v) => v !== null && v !== undefined).join(" × ");
+  const what = (p) => [p.name, size(p)].filter(Boolean).join(" · ");
   const onCode = (code) => {
     if (ended || busy) return false;
     busy = true;
@@ -3180,7 +3181,7 @@ function startPackingScanner(orderId) {
       .then((res) => {
         if (res.result === "ok") {
           haptic("success");
-          return end(() => showPackingToast(t("packingScanned", what(res.part), res.progress.done, res.progress.total), res.scan_id, refresh));
+          return end(() => showPackingToast(t("packingScanned", what(res.part)), res.scan_id, refresh, t("packingScannedSub", res.progress.done, res.progress.total)));
         }
         haptic("error");
         return end(() => showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code)));
