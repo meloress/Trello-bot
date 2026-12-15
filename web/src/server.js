@@ -36,6 +36,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', // audit L-10
+  'X-Robots-Tag': 'noindex, nofollow', // ochiq domen — panel qidiruvda chiqmasin
 };
 app.disable('x-powered-by');
 app.use((req, res, next) => {

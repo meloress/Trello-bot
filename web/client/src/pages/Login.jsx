@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle, Check, ClipboardCheck, Clock, Eye, EyeOff, KeyRound, ListTodo, Lock, LockOpen, ShieldCheck, User, Workflow,
+  AlertTriangle, Check, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, ShieldCheck, User,
 } from 'lucide-react';
 import { api, fmtWait } from '../lib';
 import { cx, useRevealGuard } from '../components/ui';
 
-const SOURCES = [
-  { icon: Workflow, name: 'Trello', text: "zakaz bosqichlari: kim qaysi bosqichda, rejadan qancha orqada" },
-  { icon: ClipboardCheck, name: 'Checklist', text: "kunlik savollarga kim vaqtida javob beryapti" },
-  { icon: ListTodo, name: 'Vazifa', text: "topshiriqlar, kechikishlar va montaj da'volari" },
-];
-
+// Sahifa hammaga ochiq (www.meloreswork.uz, 2026-12-15, user): kirishdan oldin ichki tuzilish — botlar, bo'limlar,
+// sahifa nomlari — yozilmaydi.
 /*
  * Kirish formasi (2026-12-12, user: chap tomon eski holida, o'ng tomon animatsiyali premium).
  * Orqada sekin suzuvchi oltiburchak to'r va yorug'lik dog'lari, shisha karta (sichqoncha ortidan yorug'lik),
@@ -80,11 +76,10 @@ function TwoFactor({ step, onDone, onBack }) {
         {backup
           ? (step.sent ? 'Zaxira kodlardan birini yozing (masalan abcde-fghjk). Har biri bir marta ishlaydi.'
             : "Kod Telegram'ga yuborilmadi. Zaxira kodlardan birini yozing (masalan abcde-fghjk).")
-          : "Telegram'ga @melorestrellobot 6 xonali kod yubordi. 5 daqiqa ichida shu yerga yozing."}
+          : "Telegram'ga 6 xonali kod yuborildi. 5 daqiqa ichida shu yerga yozing."}
       </p>
       <p className="text-[12.5px] text-faint">
-        Bu brauzer eslab qolinadi: «Chiqish» bosmaguningizcha keyingi kirishlarda kod so'ralmaydi. Begona kompyuterda kirgan
-        bo'lsangiz, ishingiz tugagach «Chiqish»ni bosing.
+        Bu brauzer eslab qolinadi: «Chiqish» bosmaguningizcha kod qayta so'ralmaydi.
       </p>
       <Field id="code" label={backup ? 'Zaxira kod' : 'Telegram kodi'} icon={KeyRound} invalid={Boolean(error)} filled={Boolean(code)}>
         <input id="code" placeholder=" " autoFocus autoComplete="one-time-code" inputMode={backup ? 'text' : 'numeric'}
@@ -189,35 +184,14 @@ export default function Login({ onDone, expired }) {
         <span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden />
         <div className="flex items-center gap-3">
           <img src="/mark-white.png" alt="" className="lg-logo-in h-9 w-auto" draggable={false} />
-          <div className="lg-pop-in">
-            <p className="font-display text-[19px] font-semibold">Melores</p>
-            <p className="text-[13px] text-rail-soft">Ishlab chiqarish nazorati</p>
-          </div>
+          <p className="lg-pop-in font-display text-[19px] font-semibold">Melores</p>
         </div>
-        <div>
-          <h2 className="font-display text-[40px] font-semibold leading-[1.1] tracking-tight">
-            <span className="lg-line"><span>Har bir zakaz,</span></span>
-            <span className="lg-line"><span>har bir bosqich,</span></span>
-            <span className="lg-line"><span>har bir xodim.</span></span>
-          </h2>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-rail-soft">
-            Uchta bot yozgan ma'lumot bitta joyda — kim qayerda kechikyapti va nega.
-          </p>
-          <ul className="lg-stagger mt-8 max-w-md space-y-3.5">
-            {SOURCES.map(({ icon: Icon, name, text }) => (
-              <li key={name} className="flex gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5">
-                  <Icon size={16} aria-hidden />
-                </span>
-                <p className="text-[14px] leading-snug">
-                  <span className="font-medium">{name}</span>
-                  <span className="text-rail-soft"> — {text}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-[12.5px] text-rail-soft">Faqat o'qish uchun: ma'lumotni botlar yozadi, panel ko'rsatadi.</p>
+        <h2 className="font-display text-[40px] font-semibold leading-[1.1] tracking-tight">
+          <span className="lg-line"><span>Har bir zakaz,</span></span>
+          <span className="lg-line"><span>har bir bosqich,</span></span>
+          <span className="lg-line"><span>har bir xodim.</span></span>
+        </h2>
+        <span aria-hidden />
       </aside>
 
       <main className="lg-stage relative flex flex-col items-center justify-center overflow-hidden px-4 py-10">
@@ -228,10 +202,7 @@ export default function Login({ onDone, expired }) {
         <div className="relative z-10 w-full max-w-[400px]">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <img src="/mark-red.png" alt="" className="lg-logo-in h-8 w-auto" draggable={false} />
-            <div>
-              <p className="font-display text-[17px] font-semibold leading-tight text-ink">Melores</p>
-              <p className="text-[12.5px] text-soft">Ishlab chiqarish nazorati</p>
-            </div>
+            <p className="font-display text-[17px] font-semibold leading-tight text-ink">Melores</p>
           </div>
 
           <div ref={card} onPointerMove={spot} className={cx('lg-card', ok && 'lg-card-ok')}>
@@ -364,15 +335,14 @@ export default function Login({ onDone, expired }) {
               <div id="forgot" className="lg-pop-in mt-3 flex gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-relaxed text-soft">
                 <KeyRound size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
                 <p>
-                  Adminga ayting — u «Panelga kirish» sahifasida parolingizni tiklab, yangi vaqtinchalik parol beradi.
-                  Shu parol bilan kirasiz va o'zingizga yangisini qo'yasiz.
+                  Adminga ayting — u sizga yangi vaqtinchalik parol beradi. Shu bilan kirib, o'zingizga yangisini qo'yasiz.
                 </p>
               </div>
             )}
           </div>
 
           <p className="mt-5 px-2 text-center text-[12.5px] leading-relaxed text-faint">
-            Kirgandan keyin bu brauzerda «Chiqish» bosmaguningizcha parol qayta so'ralmaydi. Begona kompyuter yoki telefonda ishlagach, menyudagi «Chiqish» tugmasini bosing.
+            Begona kompyuter yoki telefonda ishlagach, «Chiqish»ni bosing.
           </p>
         </div>
       </main>
