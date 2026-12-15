@@ -4,7 +4,8 @@ Video rahbar/kuzatuvchilarga «✅ Tasdiqlash / ❌ Rad etish» tugmalari bilan 
 (`notification_service.notify_packing_done`). Kim birinchi bossa — o'sha hal qiladi: hamma xabarda tugmalar
 o'rniga «✅ Tasdiqladi: Ism Familiya» chiqadi (ism bosilsa — uning Telegrami ochiladi). «Rad etish» bosilsa bot
 sababni so'raydi — matn, ovozli xabar yoki videoxabar; sabab kelgach qaror yoziladi va sabab o'zi ishchiga
-uzatiladi. Zakaz video kelganda yopilgan bo'ladi — rad etish uni qayta ochmaydi (faqat belgi + ishchiga sabab).
+uzatiladi va zakaz qayta ochiladi (`packing_service.decide_video`): ishchi qayta o'rab «Tayyor» + yangi video bosadi,
+Trello kartasi joyida qoladi, pul yangi video tasdiqlanganda yoziladi.
 """
 
 import logging
@@ -15,11 +16,12 @@ from aiogram import Bot, F, Router
 from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import StateFilter
-from aiogram.types import CallbackQuery, ForceReply, Message
+from aiogram.types import CallbackQuery, ForceReply, InlineKeyboardMarkup, Message
 
 from core.database import async_session
 from db.models.employee import Employee
 from db.repositories import EmployeeRepository
+from keyboards.miniapp_kb import build_miniapp_button
 from services import packing_service
 from utils.formatters import format_dt
 
@@ -29,6 +31,8 @@ router = Router(name="common_packing_review")
 REASON_WAIT = timedelta(hours=1)
 ASK_REASON = ("❌ Nima sababdan rad etyapsiz?\nYozing yoki ovozli xabar / videoxabar yuboring — "
               "shu xabar ishchiga yetkaziladi.")
+REOPENED = ("🔁 Zakaz qayta ochildi. Kamchilikni tuzatib qayta o'rang, keyin Mini App'da «Tayyor»ni bosing va "
+            "yangi video yuboring.")
 # ponytail: sabab kutilayotganlar jarayon xotirasida — deploy bo'lsa yo'qoladi, rahbar «Rad etish»ni qayta bosadi.
 _reason_wait: dict[int, tuple[int, int, datetime]] = {}  # employee_id -> (zakaz, savol xabari id, vaqt)
 
@@ -148,6 +152,9 @@ async def on_reason(message: Message, bot: Bot) -> None:
             await bot.send_message(worker.telegram_id, f"❌ «{review['title']}» — paket videosi rad etildi.\n"
                                                        f"Rad etdi: {_link(employee)}\nSababi:", parse_mode="HTML")
             await bot.copy_message(worker.telegram_id, message.chat.id, message.message_id)
+            button = build_miniapp_button()
+            await bot.send_message(worker.telegram_id, REOPENED,
+                                   reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]) if button else None)
             sent += 1
         except TelegramAPIError:
             logger.warning("rad etish sababi ketmadi (telegram_id=%s)", worker.telegram_id)

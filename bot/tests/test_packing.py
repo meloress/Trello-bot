@@ -565,9 +565,25 @@ async def flow_checks():
     assert replies == ["Sabab ishchiga yuborildi."], replies
     assert sorted(c for c, _, _ in bot.copied) == [1001, 1002] and all(m == 77 for _, _, m in bot.copied), bot.copied
     assert "❌ Rad etdi:" in bot.edited[-1][2] and boss.id not in review_h._reason_wait, bot.edited
+    from db.models import PackingRecord
     async with async_session() as s:
-        r2 = (await s.get(PackingOrder, oid2)).video_review
-    assert r2["decision"] == "no" and r2["by"] == boss.id, r2
+        o2 = await s.get(PackingOrder, oid2)
+        r2 = o2.video_review
+        assert o2.packed_at is None, "rad etilgan zakaz qayta ochilmadi"
+        assert not (await s.scalars(select(PackingRecord).where(PackingRecord.order_id == oid2))).all(), "pul o'chmadi"
+    assert r2["decision"] == "no" and r2["by"] == boss.id and r2["rejections"] == 1, r2
+    assert any(c in (1001, 1002) and "qayta ochildi" in t for c, t in bot.sent), bot.sent
+    # Qayta o'raldi: «Tayyor» yana video so'raydi, yangi video — pul yozilmaydi (tasdiq kutadi)
+    assert await ps.finish(bot, oid2, rinat.id) == "video_needed"
+    assert await ps.finish(bot, oid2, rinat.id, video=("video", "V3")) == "ok"
+    async with async_session() as s:
+        o2 = await s.get(PackingOrder, oid2)
+        assert o2.packed_at is not None and o2.video_review["decision"] is None and o2.video_review["rejections"] == 1
+        assert not (await s.scalars(select(PackingRecord).where(PackingRecord.order_id == oid2))).all()
+    await review_h.on_review(cb(f"pkv:ok:{oid2}", 1003), bot)
+    async with async_session() as s:
+        recs2 = (await s.scalars(select(PackingRecord).where(PackingRecord.order_id == oid2))).all()
+    assert sorted(r.employee_id for r in recs2) == sorted([rinat.id, adham.id]), recs2  # tasdiq bilan pul yozildi
     async with async_session() as s:
         task2 = await s.get(Task, t2)
         assert task2.status == TaskStatus.COMPLETED

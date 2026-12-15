@@ -746,7 +746,11 @@ def drop_video_wait(employee_id: int) -> None:
 async def decide_video(order_id: int, employee_id: int, decision: str | None = None) -> tuple[str, dict | None]:
     """Paket videosini tasdiqlash ("ok") yoki rad etish ("no") — 2026-12-15, foydalanuvchi: kim birinchi bossa, o'sha
     hal qiladi. `decision=None` — faqat tekshiradi (rad etishdan oldin sabab so'rash uchun). Qaytaradi (holat, review):
-    ok | not_found | not_allowed (video unga yuborilmagan) | decided (boshqa birov allaqachon hal qilgan)."""
+    ok | not_found | not_allowed (video unga yuborilmagan) | decided (boshqa birov allaqachon hal qilgan).
+
+    Rad etilsa zakaz qayta ochiladi (foydalanuvchi, 2026-12-15): «qadoqlandi» olinadi, pul yozuvi o'chadi, belgilar va
+    Trello kartasi joyida qoladi; ishchi qayta o'rab «Tayyor» + yangi video. Rad etilgan zakazning puli endi yangi
+    video TASDIQLANGANDA yoziladi (`_finish` uni o'tkazib yuboradi). Ball (hold) birinchi yopilishdagicha qoladi."""
     async with async_session() as session:
         order = await _lock_order(session, order_id=order_id)
         review = dict(order.video_review) if order is not None and order.video_review else None
@@ -759,6 +763,12 @@ async def decide_video(order_id: int, employee_id: int, decision: str | None = N
         if decision is None:
             return "ok", review
         review.update(decision=decision, by=employee_id, at=_now().isoformat())
+        if decision == "no":
+            review["rejections"] = review.get("rejections", 0) + 1
+            order.packed_at = None
+            await session.execute(delete(PackingRecord).where(PackingRecord.order_id == order.id))
+        elif review.get("rejections"):  # avval rad etilgan — pul shu tasdiq bilan yoziladi
+            await _write_records(session, order, review.get("finisher"))
         order.video_review = review
         await session.commit()
     return "ok", review
@@ -878,7 +888,8 @@ async def _finish(bot, order_id: int, video: tuple[str, str] | None = None, fini
             _video_wait.pop(employee_id, None)
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
-        await _write_records(session, order, finisher_id)
+        if not (order.video_review or {}).get("rejections"):  # rad etilgandan keyin — pul tasdiqda (`decide_video`)
+            await _write_records(session, order, finisher_id)
         scanner_ids = list((await session.scalars(
             select(Employee.id).distinct()
             .join(PackingScan, PackingScan.employee_id == Employee.id)
@@ -907,7 +918,7 @@ async def _finish(bot, order_id: int, video: tuple[str, str] | None = None, fini
         moved = "error"
     logger.info("packing: zakaz %s qadoqlandi, Trello: %s", order_id, moved)
     await notification_service.notify_packing_done(bot, order_id, scanner_ids=scanner_ids, had_hold=open_task,
-                                                   video=video, moved=moved == "moved")
+                                                   video=video, moved=moved == "moved", finisher_id=finisher_id)
 
 
 async def list_orders(state: str = "open", kind: str | None = None,

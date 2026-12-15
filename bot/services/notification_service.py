@@ -424,7 +424,8 @@ async def notify_packing_assigned(bot: Bot, order_id: int, employee_ids: list[in
 
 
 async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int], had_hold: bool,
-                              video: tuple[str, str] | None = None, moved: bool = False) -> None:
+                              video: tuple[str, str] | None = None, moved: bool = False,
+                              finisher_id: int | None = None) -> None:
     """Zakaz qadoqlandi. Skaner qilganlarga — tasdiq; hold bo'lgan bo'lsa nazoratchi
     `notify_stage_completed`dan biladi (vaqti bilan), bo'lmasa — shu xabar unga ham.
     Qo'lda yopilgan zakazning paket videosi (`video` = (turi, file_id))
@@ -497,9 +498,10 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
             await _send(bot, telegram_id, text)
     async with async_session() as session:
         order = await session.get(PackingOrder, order_id)
-        if order is not None:
+        if order is not None:  # oldingi rad etishlar soni saqlanadi — pul shunga qarab tasdiqda yoziladi
             order.video_review = {"title": html.escape(title, quote=False), "text": body, "msgs": msgs,
-                                  "workers": list(scanner_ids), "decision": None}
+                                  "workers": list(scanner_ids), "finisher": finisher_id, "decision": None,
+                                  "rejections": (order.video_review or {}).get("rejections", 0)}
             await session.commit()
 
 
