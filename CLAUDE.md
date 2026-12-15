@@ -292,8 +292,8 @@ scanning one label N times can't be detected until labels carry a piece number.
 Mini App: `/api/miniapp/packing` (`miniapp/api/packing.py`; packing staff +
 admin/supervisor/observer, observer GET-only), worker/brigadier «Upakovka» tab
 via `/me.packing`, nav-card on admin/supervisor homes; scanner =
-`Telegram.WebApp.showScanQrPopup` with a 2.5 s same-code dedupe and a
-sequential request queue. Tests: `tests/test_packing.py` (pure + chat routing;
+`Telegram.WebApp.showScanQrPopup` — one scan per open (2026-12-15, user: "o'tgani bilinmay qolayabdi"): the popup closes after each code and the screen shows «✅ Skanerlandi: … — N/M» + «Bekor»; hint text ≤64 chars or Telegram throws (pinned in `test_i18n_parity.py`); a
+a single request at a time. Tests: `tests/test_packing.py` (pure + chat routing;
 end-to-end flow needs `TEST_DATABASE_URL` = local `vz_test*` Postgres after
 `alembic upgrade head`), packing cases in `test_nazorat_trello_watch.py` and
 `test_miniapp_authz.py` (all sabotage-verified). Not built: blocks (01/02)

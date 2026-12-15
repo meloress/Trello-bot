@@ -3149,60 +3149,55 @@ async function screenPackingOrder(orderId, query, view, step) {
   } else if (view === "qr") setMainButton(t("packingScanBtn"), () => startPackingScanner(orderId));
 }
 
-/* Telegram'ning o'z QR skaneri: oyna ochiq turadi, har birka bittadan yuboriladi.
-   Kamera bir QR'ni ketma-ket bir necha marta beradi — bir xil kod 2,5 s ichida
-   takrorlansa e'tiborsiz (bir xil detallar orasida shuncha kutiladi). So'rovlar
-   navbat bilan ketadi — tez skanerda hech biri tushib qolmaydi. Xato bo'lsa oyna
-   yopiladi va sabab ko'rsatiladi; hammasi skanerlansa yopiladi («Tayyor» chiqadi). */
+/* Telegram'ning o'z QR skaneri: bitta birka — bitta skan. Telegram oynasiga yozuv chiqarib bo'lmaydi, shuning uchun
+   skan bo'lishi bilan oyna yopiladi va ekranda natija chiqadi (✅ nima skanerlandi, nechtadan nechtasi, «Bekor»);
+   keyingisi — «📷 Skaner» yana. Xato bo'lsa ham oyna yopiladi va sabab ko'rsatiladi. */
 function startPackingScanner(orderId) {
   const app = tg();
   if (!app || !app.showScanQrPopup) {
     showError(t("packingScanUnsupported"));
     return;
   }
-  let last = { code: null, at: 0 };
-  let queue = Promise.resolve();
-  let stopped = false;
+  let ended = false;
+  let busy = false; // kamera bir QR'ni ketma-ket beradi — faqat birinchisi yuboriladi
   const haptic = (kind) => app.HapticFeedback && app.HapticFeedback.notificationOccurred(kind);
-  const onClosed = () => {
-    stopped = true;
+  const refresh = () => replaceTop(screenPackingOrder, orderId, "", "qr");
+  const end = async (after) => {
+    if (ended) return;
+    ended = true;
     app.offEvent("scanQrPopupClosed", onClosed);
-    queue.then(() => replaceTop(screenPackingOrder, orderId, "", "qr"));
+    try { app.closeScanQrPopup(); } catch (e) { /* allaqachon yopilgan */ }
+    await refresh();
+    if (after) after();
   };
+  const onClosed = () => { if (!busy) end(); };
   app.onEvent("scanQrPopupClosed", onClosed);
-  // Telegram matnni 64 belgigacha qabul qiladi, oshsa xato otadi — skaner ochilmay jim qoladi.
-  const open = (cb) => {
-    try {
-      app.showScanQrPopup({ text: t("packingScanHint").slice(0, 64) }, cb);
-    } catch (e) {
-      app.offEvent("scanQrPopupClosed", onClosed);
-      showError(`${t("packingScanUnsupported")} (${e.message})`);
-    }
-  };
-  open((code) => {
-    const now = Date.now();
-    if (stopped || (code === last.code && now - last.at < 2500)) return false;
-    last = { code, at: now };
-    queue = queue.then(async () => {
-      if (stopped) return;
-      try {
-        const res = await api(`/packing/orders/${orderId}/scan`, { method: "POST", body: JSON.stringify({ code }) });
+  const what = (p) => [packingDims(p).split("×").join(" × "), p.name].filter(Boolean).join(" · ");
+  const onCode = (code) => {
+    if (ended || busy) return false;
+    busy = true;
+    api(`/packing/orders/${orderId}/scan`, { method: "POST", body: JSON.stringify({ code }) })
+      .then((res) => {
         if (res.result === "ok") {
           haptic("success");
-          if (res.progress && res.progress.done >= res.progress.total) app.closeScanQrPopup();
-          return;
+          return end(() => showPackingToast(t("packingScanned", what(res.part), res.progress.done, res.progress.total), res.scan_id, refresh));
         }
         haptic("error");
-        app.closeScanQrPopup();
-        showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code));
-      } catch (e) {
+        return end(() => showError(t(PACKING_SCAN_ERRORS[res.result] || "error_generic", res.order, res.part && res.part.code)));
+      })
+      .catch((e) => {
         haptic("error");
-        app.closeScanQrPopup();
-        showError(e.message);
-      }
-    });
+        return end(() => showError(e.message));
+      });
     return false;
-  });
+  };
+  // Telegram matnni 64 belgigacha qabul qiladi, oshsa xato otadi — skaner ochilmay jim qoladi.
+  try {
+    app.showScanQrPopup({ text: t("packingScanHint").slice(0, 64) }, onCode);
+  } catch (e) {
+    app.offEvent("scanQrPopupClosed", onClosed);
+    showError(`${t("packingScanUnsupported")} (${e.message})`);
+  }
 }
 
 /* Oylik hisobot: topilgan pul, o'ralgan zakazlar (summa, muddat), baholar (asl zakaz va qadoqlangan sana bilan,
