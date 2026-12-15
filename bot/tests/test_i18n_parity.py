@@ -91,6 +91,12 @@ def main() -> None:
     unknown = sorted(used - uz_set)
     assert not unknown, f"app.js lug'atda yo'q kalitni chaqiradi: {unknown}"
 
+    # Telegram showScanQrPopup matni ≤ 64 belgi, aks holda WebAppScanQrPopupParamInvalid — skaner ochilmaydi.
+    hints = re.findall(r'packingScanHint: "([^"]*)"', text)
+    assert len(hints) == 2, hints
+    for h in hints:
+        assert len(h) <= 64, f"packingScanHint {len(h)} belgi (Telegram chegarasi 64): {h}"
+
     print(f"OK — {len(uz_set)} kalit, uz va ru to'liq mos; app.js dan {len(used)} kalit tekshirildi")
 
 

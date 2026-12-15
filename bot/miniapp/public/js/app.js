@@ -3170,7 +3170,16 @@ function startPackingScanner(orderId) {
     queue.then(() => replaceTop(screenPackingOrder, orderId, "", "qr"));
   };
   app.onEvent("scanQrPopupClosed", onClosed);
-  app.showScanQrPopup({ text: t("packingScanHint") }, (code) => {
+  // Telegram matnni 64 belgigacha qabul qiladi, oshsa xato otadi — skaner ochilmay jim qoladi.
+  const open = (cb) => {
+    try {
+      app.showScanQrPopup({ text: t("packingScanHint").slice(0, 64) }, cb);
+    } catch (e) {
+      app.offEvent("scanQrPopupClosed", onClosed);
+      showError(`${t("packingScanUnsupported")} (${e.message})`);
+    }
+  };
+  open((code) => {
     const now = Date.now();
     if (stopped || (code === last.code && now - last.at < 2500)) return false;
     last = { code, at: now };
