@@ -14,7 +14,6 @@ const inputCls = (bad) => cx('mt-1.5 w-full rounded-lg border bg-sunken px-3 py-
 export const PAGE_GROUPS = [
   { label: 'Ishlab chiqarish', ids: ['overview', 'orders', 'departments', 'packing', 'claims'] },
   { label: 'Odamlar', ids: ['employees', 'tasks', 'checklist'] },
-  { label: "Ta'minot", ids: ['catalog'] },
 ];
 const DAY = 86400e3;
 const LOGIN_RE = /^[a-z0-9._-]{3,32}$/; // server: access.normLogin

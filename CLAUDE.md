@@ -416,30 +416,13 @@ also reads `packing_*` read-only to show who scanned the order).
   token matching exactly one) gets "100% zo'r / Kamchilik bor", once. Shown on the web panel's Montaj da'volari
   (`summarizeRatings`). Money (+500 so'm/kv.m) waits for tariffs.
 
-### Ta'minot moduli — F1 poydevor (2026-12-13, `TZ_Melores_Ezza_platforma.md`)
+### Ta'minot (Bazis + 1C + zakaz narxlari) — moved out to `Desktop/bazis bot` (2026-12-17, user)
 
-User: **Melores only** — Ezza gets a copy later, so there is no brand/tenant column. Analysis
-`docs/plans/2026-12-12-melores-ezza-platforma-tahlil.md` (§7 = open questions for F2+), plan
-`docs/superpowers/plans/2026-12-12-taminot-f1-poydevor.md` (F2…F8 each get their own plan). Migration `b8d3f1a6c2e9`.
-- **Orders**: `supply_orders` = one row per order number, synced every 5 min from `order_topics` (`supply_service.sync_orders`,
-  job `supply_sync_orders`): title/client/seller_name/stage from `order_topics.view`, `card_ids` from all cards of the number,
-  `finished_at` once every card is finished. `seller_id` = `supply_logic.match_seller()` — the first word of the card's
-  "( Ism )" vs active SELLER + `supply_roles.seller` names, difflib >= 0.8 and unique ("Abdurahm" -> Abdurahim Qodirov), else NULL
-  (then only admin/rahbar/other roles see it). `seller_manual = true` (internal `/supply/orders/{id}/seller`) is never overwritten by sync.
-- **Roles**: `supply_roles` (many per person, `supply_logic.ROLES`); `employees.role` untouched, a SELLER by role counts as
-  seller without a row. Visibility `can_see_order()`: admin/rahbar or any non-seller supply role -> all; seller only -> own.
-  Mini App `/api/miniapp/supply` (`miniapp/api/supply.py`, read-only in F1): no access -> 403, someone else's order -> **404**;
-  `/me.supply` shows a «Zakazlar» card on the first tab (Nazorat Trello only). Web: Sozlamalar -> «Ta'minot rollari» (`settings.manage`).
-- **Catalog**: `catalog_items` (unique kind + lower(name) + unit), `catalog_price_history` written **only when the price changes**.
-  Web «Katalog» page (page `catalog`, action `catalog.manage`): table, edit dialog with history, CSV import «tur;nomi;birlik;narx»
-  (existing -> price updated, an empty price never erases, new -> added; errors per line). Writes go through the bot
-  (`/api/internal/supply/*` -> `supply_service`), never SQL from web. The 58 Bazis materials CSV
-  (`new/bazis_namunalar/katalog_materiallar.csv`, no prices) is imported only when the user says so.
-- **Audit**: `supply_audit` is append-only — a DB trigger rejects UPDATE/DELETE (tests disable it to clean up). Every create/edit/
-  role/seller change writes a row (actor = employee or "web: login" / "tizim"); no-op saves write nothing.
-- Bazis PDFs carry **materials only, no furnitura** — the furnitura price list and a Bazis smeta export are open questions (§7).
-- Tests: `tests/test_supply_logic.py` (pure), `tests/test_supply.py` (DB flow, `TEST_DATABASE_URL` = local `vz_test*` after
-  `alembic upgrade head`), `test_miniapp_authz.py` 9-qatlam, `test_internal_api.py`, web `test_access.js` (all sabotage-verified).
+User: "bu alohida proekt bo'ladi". The F1 code (supply_orders sync, supply roles, catalog + price history, Mini App
+«Zakazlar», web «Katalog») was removed from this repo; a copy of the code, the 6 commits as patches, TZ, analysis,
+F1 plan, Bazis samples and the chat live in `Desktop/bazis bot`. **The tables stay in the prod DB** (`supply_*`,
+`catalog_*`, migration `b8d3f1a6c2e9` stays in the chain — `d4b9e2f7a1c6` revises it) and `env.py` hides them from
+autogenerate. Audit labels `catalog.*`/`supply.roles` stay in `Audit.jsx` so old log rows still read. Don't rebuild it here.
 
 ### One bot: Vazifa + Checklist inside the Trello bot (2026-12-11, user: "ishchilar 3 ta botdan ro'yxatdan o'tib yurmasin")
 
@@ -756,8 +739,6 @@ Web panel: `cd web && npm install && npm run build && npm start` (`npm run build
 .venv/Scripts/python tests/test_packing.py              # korpus upakovka: QR/Excel parsing, chat routing (+ local-DB flow with TEST_DATABASE_URL)
 .venv/Scripts/python tests/test_fasad_status.py        # fasad holati: FASAD kartalari ro'yxat bo'yicha, kun, muddat
 .venv/Scripts/python tests/test_kroy_group.py          # kroy guruhi: raqam olish, faqat ochiq zakaz, guruhda catch-all jim
-.venv/Scripts/python tests/test_supply_logic.py        # ta'minot: sotuvchini topish, kim ko'radi, katalog CSV
-.venv/Scripts/python tests/test_supply.py              # ta'minot: DB oqimi (TEST_DATABASE_URL)
 .venv/Scripts/python tests/test_internal_api.py          # web panel -> bot boshqarish: kalit, mebel himoyasi, set_active
 .venv/Scripts/python tests/test_sections_mount.py        # birlashgan bot: /vazifa/, /checklist/ sub-app, bayroqlar
 .venv/Scripts/python tests/test_sections_routing.py      # birlashgan bot: chat kimniki (TEST_MERGED_DATABASE_URL)

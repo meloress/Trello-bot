@@ -17,10 +17,11 @@ target_metadata = Base.metadata
 
 def include_object(obj, name, type_, reflected, compare_to):
     """`checklist_*` jadvallari alohida "checklist bot" repo'siniki va `vazifa_*` —
-    Vazifa bot repo'siniki (shu bazada), `web_*` — web panel loginlari (modeli botda yo'q) —
+    Vazifa bot repo'siniki (shu bazada), `web_*` — web panel loginlari (modeli botda yo'q), `supply_*`/`catalog_*` — ta'minot
+    F1 (2026-12-17 da alohida "bazis bot" loyihasiga ko'chirildi, jadvallar bazada qoldi) —
     autogenerate ularni "ortiqcha" deb DROP qilishni taklif qilmasin."""
     table = obj if type_ == "table" else getattr(obj, "table", None)
-    return not (table is not None and table.name.startswith(("checklist_", "vazifa_", "web_")))
+    return not (table is not None and table.name.startswith(("checklist_", "vazifa_", "web_", "supply_", "catalog_")))
 
 
 def run_migrations_offline() -> None:

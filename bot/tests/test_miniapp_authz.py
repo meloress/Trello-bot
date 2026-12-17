@@ -410,51 +410,6 @@ async def test_fasad_gate():
         admin._FASAD_CACHE.update(at=None, data=None)
 
 
-async def test_supply_gate():
-    """Ta'minot (`/supply`): roli yo'q ishchi 403; sotuvchi begona zakazga 404; admin ko'radi."""
-    from miniapp.api import supply
-    from miniapp.server import create_app
-
-    svc = supply.supply_service
-    original = svc.roles_of, svc.list_orders, svc.order_detail
-
-    async def fake_roles(employee_id):
-        return {"finance"} if employee_id == 923 else set()
-
-    async def fake_list(viewer, state="open"):
-        return [{"id": 1, "number": "2700"}]
-
-    async def fake_detail(viewer, order_id):
-        return {"id": 1} if order_id == 1 else None  # 2 — boshqa sotuvchiniki
-
-    svc.roles_of, svc.list_orders, svc.order_detail = fake_roles, fake_list, fake_detail
-    try:
-        for employee, checks in [
-            (_emp(Role.WORKER, department_id=3, telegram_id=921), [("/supply/orders", 403)]),
-            (_emp(Role.SELLER, None, telegram_id=922), [("/supply/orders", 200), ("/supply/orders/1", 200),
-                                                        ("/supply/orders/2", 404), ("/supply/orders/x", 400),
-                                                        ("/supply/orders?state=bad", 400)]),
-            (_emp(Role.WORKER, department_id=3, telegram_id=923), [("/supply/orders", 200)]),
-            (_emp(Role.OBSERVER, None, telegram_id=924), [("/supply/orders", 403)]),
-            (_emp(Role.ADMIN, None, telegram_id=925), [("/supply/orders?state=all", 200)]),
-        ]:
-            employee.id = employee.telegram_id
-            restore = _install_fake_auth_db(employee)
-            runner, port = await _serve(create_app(bot=object()))
-            try:
-                async with aiohttp.ClientSession() as http:
-                    signed = {"X-Telegram-Init-Data": _sign_init_data(employee.telegram_id), "X-Module": "fasad_sex"}
-                    for path, expected in checks:
-                        async with http.get(f"http://127.0.0.1:{port}/api/miniapp{path}", headers=signed) as r:
-                            assert r.status == expected, (employee.role, path, r.status)
-            finally:
-                await runner.cleanup()
-                restore()
-        print("  9-qatlam: ta'minot — roli yo'q 403, sotuvchi begona zakazga 404, moliyachi/admin ko'radi OK")
-    finally:
-        svc.roles_of, svc.list_orders, svc.order_detail = original
-
-
 async def _main():
     test_scope_function()
     await test_http_layer()
@@ -464,7 +419,6 @@ async def _main():
     await test_observer_read_only()
     await test_packing_gate()
     await test_fasad_gate()
-    await test_supply_gate()
     print("test_miniapp_authz: HAMMASI OK")
 
 

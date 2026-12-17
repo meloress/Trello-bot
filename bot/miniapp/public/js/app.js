@@ -390,8 +390,6 @@ function sectionCardsHtml() {
   const cards = [];
   if (s.vazifa) cards.push(`<button class="nav-card" data-section-url="/vazifa/"><span class="ic">${icon("list")}</span><span class="grow">${esc(t("section_vazifa"))}</span><span class="chev">›</span></button>`);
   if (s.checklist) cards.push(`<button class="nav-card" data-section-url="/checklist/"><span class="ic">${icon("check")}</span><span class="grow">${esc(t("section_checklist"))}</span><span class="chev">›</span></button>`);
-  // Ta'minot zakazlari (`/me.supply`, miniapp/api/supply.py) — sotuvchiga faqat o'z zakazlari
-  if (state.employee && state.employee.supply && nav.module === MODULE.NAZORAT_TRELLO) cards.push(`<button class="nav-card" data-supply="1"><span class="ic">${icon("box")}</span><span class="grow">${esc(t("supplyOrders"))}</span><span class="chev">›</span></button>`);
   return cards.length ? `<div class="section-cards">${cards.join("")}</div>` : "";
 }
 
@@ -399,7 +397,6 @@ function bindSectionCards() {
   root.querySelectorAll("[data-section-url]").forEach((el) => {
     el.onclick = () => { location.href = el.dataset.sectionUrl; };
   });
-  root.querySelectorAll("[data-supply]").forEach((el) => { el.onclick = () => show(screenSupplyOrders); });
 }
 
 function insertSectionCards() {
@@ -2756,57 +2753,6 @@ async function screenFasad(groupName) {
   root.querySelectorAll(".nav-card[data-i]").forEach((el) => {
     el.onclick = () => show(screenFasad, groups[Number(el.dataset.i)].name);
   });
-}
-
-/* ---------- Ta'minot zakazlari (F1, services/supply_service.py) ----------
-   Zakaz Trello'dan, raqam bo'yicha bitta. Sotuvchi faqat o'zinikini ko'radi (server tekshiradi). */
-
-const SUPPLY_STAGES = { KONTROL: "Kontrol", KROY: "Kroy", RASPIL: "Raspil", SEH: "Seh", SKLAD: "Sklad", UST: "Ustanovka" };
-
-async function screenSupplyOrders(stateKey = "open") {
-  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
-  const data = await api(`/supply/orders?state=${stateKey}`);
-  const orders = data.orders || [];
-  setScreen(`
-    <p class="page-title">${esc(t("supplyOrders"))}</p>
-    <div class="segmented" id="supply-state">
-      <button data-state="open" aria-selected="${stateKey === "open"}">${esc(t("supplyOpen"))}</button>
-      <button data-state="done" aria-selected="${stateKey === "done"}">${esc(t("supplyDone"))}</button>
-    </div>
-    ${orders.length ? orders.map((o) => `
-      <button class="task-card" data-id="${o.id}">
-        <p class="t-title">№${esc(o.number)} · ${esc(o.client || o.title || "")}</p>
-        <p class="t-sub">${esc(SUPPLY_STAGES[o.stage] || o.stage || "—")} · ${esc(o.seller || o.seller_name || t("supplyNoSeller"))}</p>
-      </button>`).join("") : `<p class="empty-state">${esc(t("supplyNone"))}</p>`}
-  `);
-  root.querySelectorAll("#supply-state button").forEach((btn) => {
-    btn.onclick = () => replaceTop(screenSupplyOrders, btn.dataset.state);
-  });
-  root.querySelectorAll(".task-card[data-id]").forEach((el) => {
-    el.onclick = () => show(screenSupplyOrder, Number(el.dataset.id));
-  });
-}
-
-async function screenSupplyOrder(orderId) {
-  setScreen(`<p class="loading">${esc(t("loading"))}</p>`);
-  let o;
-  try {
-    o = await api(`/supply/orders/${orderId}`);
-  } catch (e) {
-    setScreen(`<p class="empty-state">${esc(t("supplyNotFound"))}</p>`);
-    return;
-  }
-  setScreen(`
-    <p class="page-title">№${esc(o.number)}</p>
-    <p class="page-sub">${esc(o.title || "")}</p>
-    <div class="panel">
-    <div class="kv-row"><span class="k">${esc(t("supplyClient"))}</span><span class="v">${esc(o.client || "—")}</span></div>
-    <div class="kv-row"><span class="k">${esc(t("supplySeller"))}</span><span class="v">${esc(o.seller || o.seller_name || t("supplyNoSeller"))}</span></div>
-    <div class="kv-row"><span class="k">${esc(t("supplyStage"))}</span><span class="v">${esc(SUPPLY_STAGES[o.stage] || o.stage || "—")}</span></div>
-    <div class="kv-row"><span class="k">${esc(t("supplyCards"))}</span><span class="v">${o.card_ids.length}</span></div>
-    ${o.finished_at ? `<div class="kv-row"><span class="k">${esc(t("supplyFinished"))}</span><span class="v">${esc(formatDt(o.finished_at))}</span></div>` : ""}
-    </div>
-  `);
 }
 
 /* ---------- Upakovka: Fasad va Korpus (TZ 2026-12-12, Upakovka_modul_TZ.md) ----------

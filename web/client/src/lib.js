@@ -379,12 +379,6 @@ export function auditLines({ action, details }, ctx) {
       return d.bot ? [BOTS[d.bot] || d.bot] : [];
     case 'packing.assign':
       return [d.after?.length ? `Kimga: ${d.after.join(', ')}` : "Bo'limning hammasiga qaytarildi", d.before?.length ? `Avval: ${d.before.join(', ')}` : null].filter(Boolean);
-    case 'catalog.edit':
-      return [d.created ? "Yangi narsa qo'shildi" : `O'zgardi: ${(d.fields || []).join(', ')}`];
-    case 'catalog.import':
-      return [`${d.added || 0} ta qo'shildi, ${d.updated || 0} ta narx yangilandi`, d.errors ? `${d.errors} ta qator xato` : null].filter(Boolean);
-    case 'supply.roles':
-      return diff('Rol', d.before || [], d.after || [], (x) => x);
     case 'packing.packers':
       return diff('Upakovkachi', d.before || [], d.after || [], (x) => x);
     case 'packing.rate': {

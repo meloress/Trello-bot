@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
-  BookOpen, Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
+  Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, setMe, tashkentToday, useRoute } from './lib';
@@ -18,7 +18,6 @@ import Tasks from './pages/Tasks';
 import Checklist from './pages/Checklist';
 import Claims from './pages/Claims';
 import Packing from './pages/Packing';
-import Catalog from './pages/Catalog';
 import Profile from './pages/Profile';
 import MyPage from './pages/MyPage';
 import UsersPage from './pages/Users';
@@ -49,12 +48,6 @@ const GROUPS = [
       { id: 'employees', label: 'Xodimlar', icon: Users, page: Employees },
       { id: 'tasks', label: 'Vazifalar', icon: ListTodo, page: Tasks, badge: ['tasks', "ta vazifa e'tibor kutmoqda"] },
       { id: 'checklist', label: 'Checklist', icon: ClipboardCheck, page: Checklist },
-    ],
-  },
-  {
-    label: "Ta'minot",
-    items: [
-      { id: 'catalog', label: 'Katalog', icon: BookOpen, page: Catalog, noPeriod: true },
     ],
   },
   {

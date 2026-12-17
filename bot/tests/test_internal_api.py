@@ -99,30 +99,6 @@ async def _run() -> None:
 
     internal.packing_service.rate = fake_rate
 
-    async def fake_save_item(data, actor, item_id=None):
-        calls.append(("item", item_id, data, actor))
-        if item_id == 9:
-            raise LookupError(9)
-        if data.get("name") == "dup":
-            raise ValueError("Bu nom katalogda bor")
-        return {"id": item_id or 1, **data}
-
-    async def fake_import(text, actor):
-        calls.append(("import", text, actor))
-        return {"added": 1, "updated": 0, "errors": []}
-
-    async def fake_set_roles(employee_id, roles, actor):
-        calls.append(("roles", employee_id, roles))
-        if "boss" in roles:
-            raise ValueError("Noma'lum rol: boss")
-        return set(roles)
-
-    async def fake_seller(order_id, seller_id, actor):
-        calls.append(("seller", order_id, seller_id))
-
-    svc = internal.supply_service
-    svc.save_catalog_item, svc.import_catalog, svc.set_roles, svc.set_order_seller = (
-        fake_save_item, fake_import, fake_set_roles, fake_seller)
     internal.settings.web_session_secret = SECRET
     good = {internal.KEY_HEADER: internal.internal_key(SECRET)}
 
@@ -249,28 +225,6 @@ async def _run() -> None:
             assert await status("POST", "/packing/orders/3/rating", good, {"rating": "bad", "rated_by": 4}) == 200
             assert await status("POST", "/packing/orders/9/rating", good, {"rating": "norm"}) == 404
             assert calls == [("rate", 3, "zo'r", None, True), ("rate", 3, "bad", 4, True), ("rate", 9, "norm", None, True)]
-            calls.clear()
-
-            # Ta'minot (F1): kalitsiz 403, xato kirish 400, takror nom 409, yo'q element 404
-            for path in ("/supply/catalog", "/supply/catalog/1", "/supply/catalog/import", "/supply/roles/5",
-                         "/supply/orders/3/seller"):
-                assert await status("POST", path, {}, {"roles": []}) == 403, path  # kalitsiz
-            assert calls == []
-            item = {"kind": "kromka", "name": "K", "unit": "m", "price": "1", "module": "x", "actor_label": "ali"}
-            assert await status("POST", "/supply/catalog", good, item) == 200
-            assert await status("POST", "/supply/catalog", good, {**item, "name": "dup"}) == 409
-            assert await status("POST", "/supply/catalog/9", good, {"price": "2"}) == 404
-            assert calls[0] == ("item", None, {"kind": "kromka", "name": "K", "unit": "m", "price": "1"}, (None, "web: ali"))
-            calls.clear()
-            assert await status("POST", "/supply/catalog/import", good, {"text": ""}) == 400
-            assert await status("POST", "/supply/catalog/import", good, {"text": "tur;nomi;birlik"}) == 200
-            assert await status("POST", "/supply/roles/5", good, {"roles": "seller"}) == 400
-            assert await status("POST", "/supply/roles/5", good, {"roles": ["boss"]}) == 400
-            assert await status("POST", "/supply/roles/5", good, {"roles": ["seller", "finance"]}) == 200
-            assert await status("POST", "/supply/roles/13", good, {"roles": ["seller"]}) == 403  # mebel xodimi
-            assert await status("POST", "/supply/orders/3/seller", good, {"seller_id": "5"}) == 400
-            assert await status("POST", "/supply/orders/3/seller", good, {"seller_id": None}) == 200
-            assert [c[0] for c in calls] == ["import", "roles", "roles", "seller"], calls
             calls.clear()
 
             # Xavfsizlik ogohlantirishi (2026-12-13, audit M-5): faqat kalit bilan, adminlarga oddiy matn

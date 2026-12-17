@@ -73,17 +73,6 @@ const {
   assert.strictEqual(rightFor('POST', '/api/packing/settings/mebel'), null);
   assert.strictEqual(rightFor('POST', '/api/packing/packers/x'), null);
   assert.strictEqual(rightFor('POST', '/api/manage/packing/x/assignees'), null);
-  // Ta'minot F1: katalog — ko'rish 'catalog', yozish 'catalog.manage'; ta'minot rollari — sozlama
-  assert.deepStrictEqual(rightFor('GET', '/api/supply/catalog'), ['catalog']);
-  assert.deepStrictEqual(rightFor('GET', '/api/supply/catalog/3/history'), ['catalog']);
-  assert.deepStrictEqual(rightFor('POST', '/api/supply/catalog'), ['catalog.manage']);
-  assert.deepStrictEqual(rightFor('POST', '/api/supply/catalog/3'), ['catalog.manage']);
-  assert.deepStrictEqual(rightFor('POST', '/api/supply/catalog/import'), ['catalog.manage']);
-  assert.deepStrictEqual(rightFor('GET', '/api/supply/roles'), ['settings.manage']);
-  assert.deepStrictEqual(rightFor('POST', '/api/supply/roles/5'), ['settings.manage']);
-  assert.strictEqual(rightFor('DELETE', '/api/supply/catalog/3'), null);
-  assert.strictEqual(rightFor('POST', '/api/supply/roles/x'), null);
-  assert.deepStrictEqual(ACTIONS.find((a) => a.id === 'catalog.manage').needs, ['catalog']);
   {
     const allRights = rightsOf({ employee_role: 'worker', pages: [...PAGES.map((p) => p.id), 'full'], actions: [...ACTIONS.map((a) => a.id), 'full'] });
     assert.strictEqual(can(allRights, 'full'), false); // hamma sahifa va amal berilgan login ham ball yoza olmaydi

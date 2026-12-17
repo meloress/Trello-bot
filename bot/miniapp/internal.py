@@ -31,7 +31,7 @@ from db.repositories import DepartmentRepository, EmployeeRepository, PenaltyRul
 from miniapp.api import admin
 from miniapp.util import err
 from handlers.common.web_security import not_me_keyboard
-from services import employee_service, notification_service, packing_service, supply_service
+from services import employee_service, notification_service, packing_service
 from utils.enums import Role
 from utils.modules import MEBEL, NAZORAT_TRELLO
 
@@ -237,63 +237,6 @@ async def rate_packing(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "amount": amount})
 
 
-# --- Ta'minot (F1, services/supply_service.py) ---------------------------------------------------------------
-# Web panel yuboradi: {"actor_label": login nomi, ...}. Audit supply_audit'ga servisning o'zida yoziladi.
-
-def _supply_actor(body: dict) -> tuple[None, str]:
-    return None, f"web: {str(body.get('actor_label') or 'panel')[:90]}"
-
-
-def _supply_error(exc: Exception) -> web.Response:
-    if isinstance(exc, LookupError):
-        return err("Topilmadi", 404)
-    text = str(exc)
-    return err(text, 409 if "katalogda bor" in text else 400)
-
-
-async def save_catalog(request: web.Request) -> web.Response:
-    body = await request.json()
-    item_id = request.match_info.get("item_id")
-    data = {k: body[k] for k in supply_service.CATALOG_FIELDS if k in body}
-    try:
-        item = await supply_service.save_catalog_item(data, _supply_actor(body), int(item_id) if item_id else None)
-    except (LookupError, ValueError) as exc:
-        return _supply_error(exc)
-    return web.json_response(item)
-
-
-async def import_catalog(request: web.Request) -> web.Response:
-    body = await request.json()
-    text = body.get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > 1_000_000:
-        return err("CSV matni kerak (1 MB gacha)")
-    return web.json_response(await supply_service.import_catalog(text, _supply_actor(body)))
-
-
-async def set_supply_roles(request: web.Request) -> web.Response:
-    body = await request.json()
-    roles = body.get("roles")
-    if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
-        return err("roles — rollar ro'yxati")
-    try:
-        result = await supply_service.set_roles(int(request.match_info["employee_id"]), roles, _supply_actor(body))
-    except (LookupError, ValueError) as exc:
-        return _supply_error(exc)
-    return web.json_response({"roles": sorted(result)})
-
-
-async def set_supply_seller(request: web.Request) -> web.Response:
-    body = await request.json()
-    seller_id = body.get("seller_id")
-    if seller_id is not None and (not isinstance(seller_id, int) or isinstance(seller_id, bool)):
-        return err("seller_id — xodim id yoki null")
-    try:
-        await supply_service.set_order_seller(int(request.match_info["order_id"]), seller_id, _supply_actor(body))
-    except (LookupError, ValueError) as exc:
-        return _supply_error(exc)
-    return web.json_response({"ok": True})
-
-
 async def security_alert(request: web.Request) -> web.Response:
     """Web panel xavfsizlik ogohlantirishi (2026-12-13, audit M-5): ko'p xato kirish -> faol ADMIN'larga Telegram.
     Matn oddiy (parse_mode yo'q) — login nomidagi belgilar xabarni buzolmaydi."""
@@ -394,11 +337,6 @@ def create_internal_app() -> web.Application:
     app.router.add_delete("/penalty-rules/{rule_id:\\d+}", admin.delete_penalty_rule)
     app.router.add_post("/packing/orders/{order_id:\\d+}/assignees", assign_packing)
     app.router.add_post("/packing/orders/{order_id:\\d+}/rating", rate_packing)
-    app.router.add_post("/supply/catalog", save_catalog)
-    app.router.add_post("/supply/catalog/import", import_catalog)
-    app.router.add_post("/supply/catalog/{item_id:\\d+}", save_catalog)
-    app.router.add_post("/supply/roles/{employee_id:\\d+}", set_supply_roles)
-    app.router.add_post("/supply/orders/{order_id:\\d+}/seller", set_supply_seller)
     app.router.add_post("/security/alert", security_alert)
     app.router.add_post("/security/code", security_code)
     app.router.add_post("/security/notify", security_notify)
