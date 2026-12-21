@@ -1,7 +1,7 @@
 // node tests/test_csv.mjs — lib.js sof yordamchilari: CSV formula himoyasi, fmtAgo, login oynasi (kerakli sahifa, xabar matni).
 import assert from 'assert';
 import {
-  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtDt, fmtWait, loginMessage, newPasswordState, pagesMissing, withNeededPages,
+  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtDt, fmtWait, loginMessage, newPasswordState, pagesMissing, pickGroups, pickList, withNeededPages,
 } from '../client/src/lib.js';
 
 assert.strictEqual(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
@@ -144,4 +144,10 @@ assert.ok(L('packing.packers', { before: [], after: ['Ali'] }).join(' ').include
 assert.deepStrictEqual(L('ball.edit', { before: -3, after: -1.5, reason: 'zavod', was: 'Zakaz 2600' }),
   ['Ball: −3 → −1,5', 'Sabab: «zavod»', 'Avvalgi yozuv: Zakaz 2600']);
 assert.strictEqual(L('ball.edit', { before: -3, after: 0, reason: 'xato' })[0], "−3 ball o'chirildi");
+// Vazifa «Kimga?»: bir nechta bo'lim — tartib bo'limlarniki, takror odam bir marta
+const DEPS = [{ key: 'snab', people: [{ id: 1 }] }, { key: 'kroy', people: [{ id: 2 }, { id: 3 }] }, { key: 'rest', people: [{ id: 3 }, { id: 4 }] }];
+const G = pickGroups(DEPS, ['rest', 'kroy']);
+assert.deepStrictEqual(G.map((g) => [g.key, g.people.map((p) => p.id)]), [['kroy', [2, 3]], ['rest', [4]]]);
+assert.deepStrictEqual(pickList(G, [4, 3, 1]), [{ dep: 'kroy', assignee_id: 3 }, { dep: 'rest', assignee_id: 4 }]); // 1 — bo'limi belgilanmagan
+assert.deepStrictEqual(pickGroups(DEPS, []), []);
 console.log('test_csv: OK');

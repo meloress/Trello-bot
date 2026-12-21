@@ -44,6 +44,15 @@ def check_pure(now):
         got = panel.check_new_task({**ok, **patch}, now)
         assert isinstance(got, str) and needle in got, (patch, got)
     assert isinstance(panel.check_new_task({**ok, "dep": "all", "assignee_id": None}, now), dict)
+    # bir nechta ijrochi (2026-12-21): picks = [{dep, assignee_id}, ...]
+    two = panel.check_new_task({**ok, "picks": [{"dep": "kroy", "assignee_id": 5}, {"dep": "raspil", "assignee_id": 8}]}, now)
+    assert two["picks"] == [("kroy", 5), ("raspil", 8)], two
+    for picks, needle in (([], "Kimga"), ("x", "Kimga"), ([{"dep": "x", "assignee_id": 5}], "Bo'lim"),
+                          ([{"dep": "kroy", "assignee_id": "5"}], "Kimga"),
+                          ([{"dep": "kroy", "assignee_id": 5}, {"dep": "rest", "assignee_id": 5}], "ikki marta"),
+                          ([{"dep": "kroy", "assignee_id": i} for i in range(panel.MAX_PICKS + 1)], "ko'p")):
+        got = panel.check_new_task({**ok, "picks": picks}, now)
+        assert isinstance(got, str) and needle in got, (picks, got)
     assert panel.check_reason("  a   b  c ") == "a b c" and panel.check_reason("ab") is None
     assert panel.check_reason(5) is None and panel.check_reason("x" * 501) is None
 
@@ -98,6 +107,21 @@ async def main():
             assert st == 201
             rows = await tf.q(select(VazifaAssignee.kind).where(VazifaAssignee.task_id == res["ids"][0]))
             assert rows == [("brigadier",)]
+
+            # bir nechta bo'lim / odam — har biriga alohida vazifa, bo'limi tugmaniki
+            multi = {**base, "picks": [{"dep": "kroy", "assignee_id": 5}, {"dep": "raspil", "assignee_id": 8}]}
+            n0 = len(await tf.q(select(VazifaTask.id)))
+            assert (await call("POST", "/tasks", {**multi, "picks": multi["picks"] + [{"dep": "kroy", "assignee_id": 9}]}))[0] == 409
+            assert len(await tf.q(select(VazifaTask.id))) == n0  # bittasi noto'g'ri — hech biri yaratilmaydi
+            st, res = await call("POST", "/tasks", multi)
+            assert st == 201 and len(res["ids"]) == 2 and res["errors"] == [], res
+            got = await tf.q(select(VazifaTask.department_id, VazifaAssignee.employee_id)
+                             .join(VazifaAssignee, VazifaAssignee.task_id == VazifaTask.id).where(VazifaTask.id.in_(res["ids"])))
+            assert {r[1] for r in got} == {5, 8} and len({r[0] for r in got}) == 2, got
+            async with tf.async_session() as dbs:
+                for i in res["ids"]:
+                    service.cancel_task(dbs, await service.lock_task(dbs, i), 2, "test", service.utcnow())
+                await dbs.commit()
 
             # ochmagan xodim — yaratiladi, "failed"da ko'rinadi
             st, res = await call("POST", "/tasks", {**base, "assignee_id": 7})

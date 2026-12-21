@@ -25,6 +25,7 @@ routes = web.RouteTableDef()
 
 MAX_PANEL_FILE = 10 * 1024 * 1024
 TITLE_MIN, TITLE_MAX = 3, 200
+MAX_PICKS = 100  # bir formada nechta ijrochi (har biriga alohida vazifa)
 REASON_MIN, REASON_MAX = 3, 500
 MAX_AHEAD = timedelta(days=365)
 PHOTO_TYPES = ("image/jpeg", "image/png")
@@ -81,11 +82,23 @@ def check_new_task(data: dict, now: datetime) -> dict | str:
     if len(text) > jobs.DESC_LIMIT:
         return f"Izoh {jobs.DESC_LIMIT} belgidan oshmasin"
     dep = data.get("dep")
-    if dep != "all" and dep not in service.PICKER_LABEL:
-        return "Bo'lim tanlanmagan"
-    assignee = _int(data.get("assignee_id"))
-    if dep != "all" and assignee is None:
-        return "Kimga berilishi tanlanmagan"
+    picks = []
+    if dep != "all":
+        raw = data.get("picks")
+        if raw is None:  # eski shakl — bitta bo'lim, bitta odam
+            raw = [{"dep": dep, "assignee_id": data.get("assignee_id")}]
+        if not isinstance(raw, list) or not raw:
+            return "Kimga berilishi tanlanmagan"
+        if len(raw) > MAX_PICKS:
+            return f"Bir martada {MAX_PICKS} kishidan ko'p tanlanmasin"
+        for p in raw:
+            if not isinstance(p, dict) or p.get("dep") not in service.PICKER_LABEL:
+                return "Bo'lim tanlanmagan"
+            if _int(p.get("assignee_id")) is None:
+                return "Kimga berilishi tanlanmagan"
+            picks.append((p["dep"], p["assignee_id"]))
+        if len({a for _, a in picks}) != len(picks):
+            return "Bir odam ikki marta tanlangan"
     deadline = check_deadline(data.get("deadline"), now)
     if isinstance(deadline, str):
         return deadline
@@ -107,7 +120,7 @@ def check_new_task(data: dict, now: datetime) -> dict | str:
         if len(raw) > MAX_PANEL_FILE:
             return "Fayl 10 MB dan katta"
         file = {"name": file["name"].strip()[:100] or "fayl", "mime": str(file.get("mime") or ""), "bytes": raw}
-    return {"title": title, "text": text, "dep": dep, "assignee_id": assignee, "deadline": deadline,
+    return {"title": title, "text": text, "dep": dep, "picks": picks, "deadline": deadline,
             "penalty_ball": float(ball), "penalty_sum": int(amount), "file": file}
 
 
@@ -175,14 +188,20 @@ async def create(request):
     form = check_new_task(data, service.utcnow())
     if isinstance(form, str):
         return _bad(form)
-    dep_id, kind = None, "direct"
+    targets = []  # (vazifa bo'limi, xodim, kind) — har biriga alohida vazifa
     if form["dep"] != "all":
+        lists = {}
         async with async_session() as session:
-            dep_id, brigadiers, others = await service.picker(session, form["dep"])
-        if form["assignee_id"] in {e.id for e in brigadiers}:
-            kind = "brigadier"
-        elif form["assignee_id"] not in {e.id for e in others}:
-            return _bad("Bu xodim tanlangan bo'limda yo'q yoki faol emas", 409)
+            for key, emp_id in form["picks"]:
+                if key not in lists:
+                    lists[key] = await service.picker(session, key)
+                dep_id, brigadiers, others = lists[key]
+                if emp_id in {e.id for e in brigadiers}:
+                    targets.append((dep_id, emp_id, "brigadier"))
+                elif emp_id in {e.id for e in others}:
+                    targets.append((dep_id, emp_id, "direct"))
+                else:
+                    return _bad("Bu xodim tanlangan bo'limda yo'q yoki faol emas", 409)
     bot = request.config_dict.get("bot")
     if bot is None:
         return _bad("Bot ishlamayapti", 503)
@@ -200,12 +219,22 @@ async def create(request):
             if not made:
                 return _bad("Faol xodim yo'q — vazifa yaratilmadi", 409)
             return web.json_response({"ids": [m[0] for m in made], "failed": failed}, status=201)
-        task, name, delivered = await actions.create_one(
-            bot, actor, dep_id, form["title"], form["text"], form["deadline"], chat_id, message_ids, media,
-            form["assignee_id"], kind, form["penalty_ball"], form["penalty_sum"], panel=True)
     except actions.ActionError as exc:
         return _bad(str(exc), 409)
-    return web.json_response({"ids": [task.id], "failed": [] if delivered else [name]}, status=201)
+    ids, failed, errors = [], [], []
+    for dep_id, emp_id, kind in targets:
+        try:
+            task, name, delivered = await actions.create_one(
+                bot, actor, dep_id, form["title"], form["text"], form["deadline"], chat_id, message_ids, media,
+                emp_id, kind, form["penalty_ball"], form["penalty_sum"], panel=True)
+        except actions.ActionError as exc:  # shu odamga yaratilmadi (bo'shatilgan va h.k.) — qolganlariga davom
+            errors.append(str(exc))
+            continue
+        ids.append(task.id)
+        failed += [] if delivered else [name]
+    if not ids:
+        return _bad(errors[0], 409)
+    return web.json_response({"ids": ids, "failed": failed, "errors": errors}, status=201)
 
 
 # --- Boshqarish ------------------------------------------------------------------------------------

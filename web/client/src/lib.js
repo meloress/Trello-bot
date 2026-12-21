@@ -203,6 +203,22 @@ export const go = (path) => {
  * Login oynasi: ish (action) belgilanganda u qilinadigan sahifa ham kerak. Birortasi belgilanmagan bo'lsa,
  * bera oladiganlaridan birinchisini qo'shadi. -> { value, added: sahifa id | null }
  */
+/**
+ * Vazifa «Kimga?» (bir nechta bo'lim): belgilangan bo'limlar xodimlari, bo'lim tartibida (botning PICKER'i).
+ * Ikki bo'limda turgan odam bir marta — birinchisida (vazifa bo'limi o'shaniki). Bo'sh bo'lim ham qoladi.
+ */
+export function pickGroups(departments, keys) {
+  const seen = new Set();
+  return (departments || []).filter((d) => keys.includes(d.key)).map((d) => ({
+    ...d, people: d.people.filter((p) => !seen.has(p.id) && seen.add(p.id)),
+  }));
+}
+
+/** Tanlangan odamlar -> bot uchun [{dep, assignee_id}] (ko'rinmay qolganlar — o'chirilgan bo'limniki — tushadi). */
+export function pickList(groups, ids) {
+  return groups.flatMap((g) => g.people.filter((p) => ids.includes(p.id)).map((p) => ({ dep: g.key, assignee_id: p.id })));
+}
+
 export function withNeededPages(value, action, allowed = () => true) {
   const needs = action.needs || [];
   const can = needs.filter(allowed);

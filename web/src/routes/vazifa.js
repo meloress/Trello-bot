@@ -60,19 +60,23 @@ router.post('/tasks', wrap('create', async (req, res) => {
   // Botda ham «Barchaga» faqat admin/rahbarda (logic.MANAGER_ROLES)
   if (b.dep === 'all' && !req.user.rights.full) return res.status(403).json({ error: "«Barchaga» faqat admin va rahbarda" });
   const body = {
-    actor_id: req.user.employee_id, title: b.title, text: b.text, dep: b.dep, assignee_id: b.assignee_id,
+    actor_id: req.user.employee_id, title: b.title, text: b.text, dep: b.dep, assignee_id: b.assignee_id, picks: b.picks,
     deadline: b.deadline, penalty_ball: b.penalty_ball, penalty_sum: b.penalty_sum, file: b.file || undefined,
   };
   const r = await bot('POST', '/tasks', body);
   if (r.status === 201) {
     const ids = r.data.ids || [];
+    // bir nechta ijrochi (picks) yoki eski shakl (assignee_id) — auditda ismlari
+    const who = b.dep === 'all' ? [] : (Array.isArray(b.picks) ? b.picks.map((x) => x && x.assignee_id) : [b.assignee_id])
+      .filter(Number.isInteger);
     let to = b.dep === 'all' ? `barchaga (${ids.length} kishi)` : null;
-    if (!to && Number.isInteger(b.assignee_id)) {
-      const { rows } = await pool.query('SELECT full_name FROM employees WHERE id = $1', [b.assignee_id]);
-      to = rows[0] ? rows[0].full_name : null;
+    if (!to && who.length) {
+      const { rows } = await pool.query('SELECT id, full_name FROM employees WHERE id = ANY($1::int[])', [who]);
+      const names = new Map(rows.map((r) => [r.id, r.full_name]));
+      to = who.map((id) => names.get(id)).filter(Boolean).join(', ') || null;
     }
     await audit.log(req.user, 'vazifa.create', String(b.title || '').slice(0, 200), {
-      task_ids: ids, to, employee_id: b.dep === 'all' ? undefined : b.assignee_id,
+      task_ids: ids, to, employee_id: who.length === 1 ? who[0] : undefined,
       deadline: b.deadline, penalty_ball: b.penalty_ball, penalty_sum: b.penalty_sum, file: b.file ? b.file.name : undefined,
     });
   }

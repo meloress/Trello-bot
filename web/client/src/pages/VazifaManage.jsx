@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, Check, Paperclip, Repeat, RotateCcw, Send, XCircle } from 'lucide-react';
-import { api, can, currentUser, fmtBall } from '../lib';
+import { api, can, currentUser, fmtBall, pickGroups, pickList } from '../lib';
 import { Button, Card, Empty, ErrorBox, Loading, cx } from '../components/ui';
 import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
 import { Field, Note } from './Employees';
@@ -75,6 +75,58 @@ function PersonSelect({ dep, value, onChange, error, exclude = [] }) {
   );
 }
 
+/** Bo'lim tugmasi — bosilsa ✓ belgi; bir nechtasini belgilash mumkin (chatdagi ✅ kabi). */
+function Chip({ active, onClick, children }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={cx('inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[13px] transition-colors',
+        active ? 'border-brand bg-brand/10 font-medium text-ink' : 'border-line text-soft hover:border-brand/50 hover:text-ink')}>
+      {active && <Check size={13} className="text-brand" aria-hidden />}{children}
+    </button>
+  );
+}
+
+/** Belgilangan bo'limlar xodimlari, bo'lim nomi ostida; har odam — belgi (har biriga alohida vazifa). */
+function PeoplePicker({ groups, value, onChange, error }) {
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const shown = groups.flatMap((g) => g.people);
+  const count = shown.filter((p) => value.includes(p.id)).length;
+  return (
+    <Field label={`Kimga${count ? ` · ${count} kishi belgilandi` : ''}`} error={error}
+      hint={shown.some((p) => !p.opened) ? "«botni ochmagan» — vazifa u botga /start bosganda yetib boradi, muddat esa hozirdan sanaladi"
+        : 'Har bir belgilangan odamga alohida vazifa boradi'}>
+      {!groups.length ? <p className="text-[13px] text-faint">Avval bo'limni belgilang</p> : (
+        <div className={cx('max-h-72 overflow-y-auto rounded-lg border', error ? 'border-bad' : 'border-line')}>
+          {groups.map((g) => {
+            const ids = g.people.map((p) => p.id);
+            const allOn = ids.length > 0 && ids.every((id) => value.includes(id));
+            return (
+              <div key={g.key} role="group" aria-label={g.label}>
+                <div className="sticky top-0 z-[1] flex items-center justify-between gap-2 border-b border-line bg-panel px-3 py-1.5 text-[12.5px] font-semibold text-soft">
+                  <span>{g.label}</span>
+                  {ids.length > 1 && (
+                    <button type="button" className="font-normal text-brand underline"
+                      onClick={() => onChange(allOn ? value.filter((x) => !ids.includes(x)) : [...new Set([...value, ...ids])])}>
+                      {allOn ? 'Belgini olish' : 'Hammasini belgilash'}
+                    </button>
+                  )}
+                </div>
+                {g.people.length ? g.people.map((p) => (
+                  <label key={p.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-[13.5px] hover:bg-sunken">
+                    <input type="checkbox" checked={value.includes(p.id)} onChange={() => toggle(p.id)} className="h-4 w-4 shrink-0 accent-brand" />
+                    <span className="min-w-0 flex-1 truncate">{p.name}{p.kind === 'brigadier' && <span className="text-soft"> — brigadir</span>}</span>
+                    {!p.opened && <span className="shrink-0 text-[11.5px] text-warn">botni ochmagan</span>}
+                  </label>
+                )) : <p className="px-3 py-2 text-[13px] text-faint">Bu bo'limda faol xodim yo'q</p>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Field>
+  );
+}
+
 const readFile = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).split(',')[1] || '');
@@ -85,14 +137,16 @@ const readFile = (file) => new Promise((resolve, reject) => {
 /** Yangi vazifa — chatdagi "Yangi vazifa" qadamlari bitta formada. */
 export function NewTaskDialog({ onClose, onDone }) {
   const { data: opt, error: optError } = useOptions();
-  const [f, setF] = useState({ title: '', text: '', dep: '', assignee_id: null, deadline: '', penalty_ball: 0, penalty_sum: 0 });
+  const [f, setF] = useState({ title: '', text: '', all: false, deps: [], picked: [], deadline: '', penalty_ball: 0, penalty_sum: 0 });
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
-  const set = (k, v) => { setF((x) => ({ ...x, [k]: v, ...(k === 'dep' ? { assignee_id: null } : {}) })); setErrors((e) => ({ ...e, [k]: null })); setError(null); };
-  const dep = opt?.departments.find((d) => d.key === f.dep);
+  const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: null, ...(k === 'all' || k === 'deps' ? { dep: null } : {}) })); setError(null); };
+  const toggleDep = (key) => { set('deps', f.deps.includes(key) ? f.deps.filter((x) => x !== key) : [...f.deps, key]); set('all', false); };
+  const groups = pickGroups(opt?.departments, f.deps);
+  const picks = pickList(groups, f.picked);
   const me = currentUser();
   const full = Boolean(me?.rights.full);
   const noEmployee = Boolean(me && !me.employee_id);
@@ -102,8 +156,8 @@ export function NewTaskDialog({ onClose, onDone }) {
     const title = f.title.replace(/\s+/g, ' ').trim();
     if (title.length < 3 || title.length > 200) e.title = "Nomi 3–200 belgi bo'lsin";
     if (opt && f.text.trim().length > opt.desc_limit) e.text = `Izoh ${opt.desc_limit} belgidan oshmasin`;
-    if (!f.dep) e.dep = "Bo'limni tanlang";
-    if (f.dep && f.dep !== 'all' && !f.assignee_id) e.assignee_id = 'Kimga berilishini tanlang';
+    if (!f.all && !f.deps.length) e.dep = "Bo'limni belgilang";
+    if (!f.all && f.deps.length && !picks.length) e.picked = 'Kimga berilishini belgilang';
     const de = deadlineError(f.deadline);
     if (de) e.deadline = de;
     if (file && file.size > MAX_FILE) e.file = 'Fayl 10 MB dan katta';
@@ -111,7 +165,8 @@ export function NewTaskDialog({ onClose, onDone }) {
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const body = { ...f, title, text: f.text.trim(), deadline: toIso(f.deadline), assignee_id: f.dep === 'all' ? null : f.assignee_id };
+      const body = { title, text: f.text.trim(), deadline: toIso(f.deadline), penalty_ball: f.penalty_ball, penalty_sum: f.penalty_sum,
+        ...(f.all ? { dep: 'all' } : { picks }) };
       if (file) body.file = { name: file.name, mime: file.type, data: await readFile(file) };
       const r = await api('/api/vazifa/tasks', { method: 'POST', body: JSON.stringify(body) });
       setDone(r);
@@ -131,6 +186,7 @@ export function NewTaskDialog({ onClose, onDone }) {
         {done.failed.length > 0 && (
           <Note tone="warn">Yetib bormadi ({done.failed.length}): {done.failed.join(', ')} — botni ochmagan yoki bloklagan. Botga /start bosishi bilan boradi.</Note>
         )}
+        {done.errors?.length > 0 && <Note tone="warn">Ba'zilariga berilmadi ({done.errors.length}): {[...new Set(done.errors)].join('; ')}</Note>}
       </Dialog>
     );
   }
@@ -155,18 +211,15 @@ export function NewTaskDialog({ onClose, onDone }) {
           <Field label="Batafsil (ixtiyoriy)" error={errors.text}>
             <textarea value={f.text} onChange={(e) => set('text', e.target.value)} rows={3} className={cx(inputCls(errors.text), 'resize-y')} />
           </Field>
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Bo'lim" error={errors.dep}>
-              <select value={f.dep} onChange={(e) => set('dep', e.target.value)} className={inputCls(errors.dep)}>
-                <option value="">Tanlang</option>
-                {opt.departments.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
-                {full && <option value="all">Barchaga (har kimga alohida)</option>}
-              </select>
-            </Field>
-            {f.dep === 'all'
-              ? <Note>Har bir faol xodimga alohida vazifa boradi (o'zingizdan tashqari).</Note>
-              : <PersonSelect dep={dep} value={f.assignee_id} onChange={(v) => set('assignee_id', v)} error={errors.assignee_id} />}
-          </div>
+          <Field label="Bo'lim" error={errors.dep} hint="Bir nechtasini belgilash mumkin">
+            <div className="flex flex-wrap gap-1.5">
+              {opt.departments.map((d) => <Chip key={d.key} active={!f.all && f.deps.includes(d.key)} onClick={() => toggleDep(d.key)}>{d.label}</Chip>)}
+              {full && <Chip active={f.all} onClick={() => set('all', !f.all)}>Barchaga</Chip>}
+            </div>
+          </Field>
+          {f.all
+            ? <Note>Har bir faol xodimga alohida vazifa boradi (o'zingizdan tashqari).</Note>
+            : <PeoplePicker groups={groups} value={f.picked} onChange={(v) => set('picked', v)} error={errors.picked} />}
           <DeadlineInput value={f.deadline} onChange={(v) => set('deadline', v)} error={errors.deadline} />
           <div className="grid gap-3.5 sm:grid-cols-2">
             <Field label="Kechiksa — ball (sutkasiga)">
