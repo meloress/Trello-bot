@@ -325,7 +325,7 @@ Rad etish mumkin: 15:15 gacha (3 soat 10 daqiqa).
 - **Qabul** (`vz:acc:<task>`): `accepted_at=now`; vazifa `sent` bo'lsa → `accepted`; karta tugmalari:
   `[📷 Bajarildi]` (+ brigadirga `[👥 Ishchiga berish]`). Creator'ga xabar YO'Q (shovqin) — Mini App'da ko'rinadi.
 - **Qabul jarayoni va avtomatik qabul** (foydalanuvchi, 2026-11-30; `logic.accept_stage`, `jobs._phase_nudge`):
-  qabul ham, rad ham bosilmasa — `refuse_window_min` (standart 180) ichida har soatda YANGI xabar
+  qabul ham, rad ham bosilmasa — `refuse_window_min` (standart 180; prod 120) ichida har 30 daqiqada (2026-12-21, avval har soatda) YANGI xabar
   "🔔 #12 — vazifani hali qabul qilmadingiz … Avtomatik qabul: 15:10" `[Qabul] [Rad]` bilan (eski xabar tugmalari
   olinadi, `card_message_id` yangisiga o'tadi); oyna tugaganda "⚠️ #12 — 10 daqiqadan keyin avtomatik qabul
   qilinadi … Rad etmoqchi bo'lsangiz — hozir bosing."; yana 10 daqiqada (`ACCEPT_GRACE_MIN`) `tick` `accepted_at`

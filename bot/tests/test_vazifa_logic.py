@@ -93,8 +93,9 @@ assert can_refuse(d, None, 180, d + timedelta(minutes=189)) and not can_refuse(d
 assert not can_refuse(d, None, 0, d)                          # 0 — rad etib bo'lmaydi
 # qabul bosqichlari (2026-11-30): 180 daq — 60, 120 eslatma, 180 ogohlantirish; 190 da avtomatik qabul
 from vazifa.logic import accept_stage, accept_total_min  # noqa: E402
-assert [accept_stage(d, 180, d + timedelta(minutes=m)) for m in (0, 59, 60, 119, 120, 179, 180, 500)] ==     [(0, 3), (0, 3), (1, 3), (1, 3), (2, 3), (2, 3), (3, 3), (3, 3)]
-assert accept_stage(d, 60, d + timedelta(minutes=60)) == (1, 1) and accept_stage(d, 90, d + timedelta(minutes=90)) == (2, 2)
+assert [accept_stage(d, 120, d + timedelta(minutes=m)) for m in (0, 29, 30, 59, 60, 90, 119, 120, 500)] == \
+    [(0, 4), (0, 4), (1, 4), (1, 4), (2, 4), (3, 4), (3, 4), (4, 4), (4, 4)]  # har 30 daqiqada (2026-12-21)
+assert accept_stage(d, 30, d + timedelta(minutes=30)) == (1, 1) and accept_stage(d, 45, d + timedelta(minutes=45)) == (2, 2)
 assert accept_stage(d, 0, d + H) == (0, 0)
 assert accept_total_min(180) == 190 and accept_total_min(0) == 0
 assert not can_refuse(None, None, 60, d)               # hali yetib bormagan

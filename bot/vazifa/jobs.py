@@ -492,7 +492,7 @@ async def _pending_rows(session, *where) -> list[tuple[VazifaAssignee, VazifaTas
 
 
 async def _phase_nudge(session, s, now, out: _Out) -> None:
-    """0) Qabul qilinmagan vazifa: oyna ichida har soatda yangi xabar, oyna tugaganda "10 daqiqadan keyin
+    """0) Qabul qilinmagan vazifa: oyna ichida har 30 daqiqada yangi xabar, oyna tugaganda "10 daqiqadan keyin
     avtomatik qabul qilinadi" (foydalanuvchi, 2026-11-30). Har xabarda [Qabul] [Rad]; eskisidan olinadi.
     Kechikkan tick — faqat oxirgi bosqich xabari (bir nechtasi birdan emas)."""
     if s.refuse_window_min <= 0:

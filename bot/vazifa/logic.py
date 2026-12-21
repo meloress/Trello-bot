@@ -75,9 +75,9 @@ def is_overdue(status: str, deadline: datetime, now: datetime) -> bool:
     return status in RUNNING_STATUSES and now > deadline
 
 
-# Qabul jarayoni (foydalanuvchi, 2026-11-30): oyna (refuse_window_min, standart 3 soat) ichida har soatda yangi
+# Qabul jarayoni (foydalanuvchi, 2026-11-30; 2026-12-21: har yarim soatda): oyna (refuse_window_min) ichida har 30 daqiqada yangi
 # xabar; oyna tugaganda "10 daqiqadan keyin avtomatik qabul qilinadi"; yana 10 daqiqada — avtomatik qabul.
-ACCEPT_REMIND_MIN = 60
+ACCEPT_REMIND_MIN = 30
 ACCEPT_GRACE_MIN = 10
 
 
@@ -88,7 +88,7 @@ def accept_total_min(window_min: int) -> int:
 
 def accept_stage(delivered_at: datetime, window_min: int, now: datetime) -> tuple[int, int]:
     """(o'tgan bosqichlar soni, jami bosqich). Bosqichlar: oyna ichida har ACCEPT_REMIND_MIN da eslatma,
-    oxirgisi — oyna tugashi (ogohlantirish). Masalan 180 daq: 60, 120 — eslatma; 180 — ogohlantirish."""
+    oxirgisi — oyna tugashi (ogohlantirish). Masalan 120 daq: 30, 60, 90 — eslatma; 120 — ogohlantirish."""
     if window_min <= 0:
         return 0, 0
     marks = list(range(ACCEPT_REMIND_MIN, window_min, ACCEPT_REMIND_MIN)) + [window_min]

@@ -630,7 +630,7 @@ async def main():
     copies = [c for c in fs.calls if isinstance(c, CopyMessages) and c.chat_id == 104]
     assert len(copies) == 1 and len(copies[0].message_ids) == 2
 
-    # ---- 10. Qabul jarayoni (2026-11-30): 1- va 2-soatda yangi xabar, 3-soatda "10 daqiqadan keyin", 3:10 da qabul ----
+    # ---- 10. Qabul jarayoni (2026-11-30; 2026-12-21: har 30 daqiqada): 0:30…2:30 da yangi xabar, 3:00 da "10 daqiqadan keyin", 3:10 da qabul ----
     async def r8():
         return (await q(select(VazifaAssignee).where(VazifaAssignee.task_id == t8.id)))[0][0]
 
@@ -641,7 +641,7 @@ async def main():
     first_card = (await r8()).card_message_id
     assert "Rad etish mumkin:" in fs.last(104).text and "(3 soat 10 daqiqa)" in fs.last(104).text, fs.last(104).text
     fs.clear()
-    travel(minutes=59)
+    travel(minutes=29)
     await jobs.tick(bot)
     assert not mine8(f"🔔 #{t8.id}")
     travel(minutes=1)
@@ -653,13 +653,17 @@ async def main():
            and c.message_id == first_card]
     assert old and old[-1].reply_markup is None  # eski xabardagi tugmalar olindi
     assert (await r8()).card_message_id != first_card and (await r8()).nudges == 1
-    travel(hours=1)
-    await jobs.tick(bot)
-    assert len(mine8(f"🔔 #{t8.id}")) == 2
-    travel(hours=1)
+    for k in range(2, 6):  # 1:00, 1:30, 2:00, 2:30 — har yarim soatda bittadan
+        travel(minutes=29)
+        await jobs.tick(bot)
+        assert len(mine8(f"🔔 #{t8.id}")) == k - 1, k
+        travel(minutes=1)
+        await jobs.tick(bot)
+        assert len(mine8(f"🔔 #{t8.id}")) == k, k
+    travel(minutes=30)
     await jobs.tick(bot)
     warn = mine8(f"⚠️ #{t8.id} — 10 daqiqadan keyin avtomatik qabul qilinadi.")
-    assert len(warn) == 1 and len(mine8(f"🔔 #{t8.id}")) == 2 and (await r8()).accepted_at is None
+    assert len(warn) == 1 and len(mine8(f"🔔 #{t8.id}")) == 5 and (await r8()).accepted_at is None
     await asyncio.gather(jobs.tick(bot), jobs.tick(bot))
     assert len(mine8(f"⚠️ #{t8.id}")) == 1
     travel(minutes=9)
@@ -677,7 +681,7 @@ async def main():
     assert (await one(VazifaTask, t8.id)).status == "accepted"
     travel(hours=1)
     await jobs.tick(bot)
-    assert len(mine8(f"🔔 #{t8.id}")) == 2 and len(mine8(f"✅ #{t8.id} avtomatik")) == 1  # qabuldan keyin jim
+    assert len(mine8(f"🔔 #{t8.id}")) == 5 and len(mine8(f"✅ #{t8.id} avtomatik")) == 1  # qabuldan keyin jim
 
     # ---- 11. /vazifalar ----------------------------------------------------------------------------
     await msg(101, text="/vazifalar")
