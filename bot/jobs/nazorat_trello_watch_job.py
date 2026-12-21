@@ -177,6 +177,8 @@ async def _handle(bot, trello, action) -> None:
             # Korpus upakovka: "raspildan chiqdi" — bo'lim holdi + xabar (packing_service)
             await packing_service.card_arrived(bot, card_id=card_id, card_name=(data.get("card") or {}).get("name", ""),
                                                at=at, department=start)
+        elif packing_service.is_drying_list(after):  # fasad quriyapti — faqat ogohlantirish, muddatsiz
+            await packing_service.card_drying(bot, card_name=(data.get("card") or {}).get("name", ""))
         if not await holds.open_holds(card_id) and not await holds.start_list_hold_ids(card_id):
             return  # hisobi yo'q karta ko'chdi — Trello so'rovisiz o'tkazib yuboriladi
     if kind == "addMemberToCard" and await _copied_with_card(trello, card_id, at):

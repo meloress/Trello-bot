@@ -403,6 +403,16 @@ async def notify_packing_arrived(bot: Bot, task_id: int, *, has_list: bool, piec
             await _send(bot, telegram_id, f"📦 {what} keldi: «{task.title}»\n{detail}\n⏰ Muddat: {due_text}{nobody}")
 
 
+async def notify_packing_soon(bot: Bot, employee_ids: list[int], *, title: str, pieces: int) -> None:
+    """Fasad «malyarka qurishda» listiga tushdi (2026-12-21) — upakovkachilarga oldindan xabar, muddatsiz."""
+    async with async_session() as session:
+        chats = [c for c in (await session.scalars(select(Employee.telegram_id).where(Employee.id.in_(employee_ids)))).all() if c]
+    detail = f"\n🧩 {pieces} dona detal" if pieces else ""
+    for chat_id in chats:
+        await _send(bot, chat_id, f"🎨 Tez orada fasad upakovkaga keladi: «{title}»\nHozir bo'yoqda quriyapti.{detail}\n"
+                                  "⏰ Muddat hali boshlanmadi — «Malyarka sklad»ga tushganda boshlanadi.")
+
+
 async def notify_packing_assigned(bot: Bot, order_id: int, employee_ids: list[int]) -> None:
     """Web paneldan upakovka zakazi topshirildi (2026-12-12) — o'sha xodim(lar)ga, Mini App tugmasi bilan."""
     async with async_session() as session:

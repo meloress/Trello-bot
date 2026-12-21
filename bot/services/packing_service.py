@@ -490,6 +490,45 @@ async def save_list(bot, number: str, file_name: str, parts: list[dict], skipped
                       skipped=skipped, removed=removed)
 
 
+# Fasad hali bo'yoqda quriyapti — upakovkachilarga faqat oldindan xabar (2026-12-21, foydalanuvchi: "qurishda listiga
+# faqat ogohlantirish borsin"): muddat va ball yo'q, ular «Malyarka sklad»da (`trello_start_list`) boshlanadi.
+# ponytail: list so'zi kodda — boshqa list ham kerak bo'lsa, packing_settings'ga ustun qilib chiqarish.
+DRYING_LIST = "malyarka qurishda"
+
+
+def is_drying_list(list_name: str | None) -> bool:
+    return DRYING_LIST in (list_name or "").lower()
+
+
+async def card_drying(bot, *, card_name: str) -> list[int]:
+    """FASAD kartasi «malyarka qurishda turgan zakazlar»ga o'tdi — ogohlantirish. Kimga: zakaz web paneldan
+    topshirilgan bo'lsa — o'shalarga, aks holda «Fasad upakovka» bo'limiga (`label_staff`) + qo'shimcha
+    upakovkachilarga (`packer_ids`). Qadoqlangan zakaz yoki korpus kartasi — hech narsa. Qaytaradi: kimlarga."""
+    number = order_number(card_name)
+    if number is None or not card_kind_ok("fasad", card_name):
+        return []
+    dept_ids = [d.id for d in await holds.start_list_departments() if department_kind(d) == "fasad"]
+    async with async_session() as session:
+        order = await session.scalar(select(PackingOrder).where(PackingOrder.order_number == number,
+                                                                PackingOrder.kind == "fasad"))
+        if order is not None and order.packed_at is not None:
+            return []
+        staff = list(order.assignee_ids) if order is not None and order.assignee_ids else []
+        if not staff:
+            rows = (await session.execute(select(Employee.id, Employee.role).where(
+                Employee.department_id.in_(dept_ids), Employee.is_active,
+                Employee.role.in_([Role.WORKER, Role.BRIGADIER])))).all() if dept_ids else []
+            extra = (await _settings(session, "fasad")).packer_ids
+            staff = list(dict.fromkeys([*holds.label_staff(rows), *(await session.scalars(
+                select(Employee.id).where(Employee.id.in_(extra), Employee.is_active))).all()]))
+        pieces = (await _progress(session, order.id))["total"] if order is not None else 0
+    if not staff:
+        logger.info("packing: %s quriyapti — ogohlantirish uchun upakovkachi yo'q", card_name)
+        return []
+    await notification_service.notify_packing_soon(bot, staff, title=card_name, pieces=pieces)
+    return staff
+
+
 async def card_arrived(bot, *, card_id: str, card_name: str, at: datetime, department) -> int | None:
     """Karta upakovka bo'limining start-listiga o'tdi: bo'lim holdi + xabar.
     Zakaz allaqachon qadoqlangan yoki holdi ochiq bo'lsa — hech narsa.

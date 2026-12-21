@@ -611,6 +611,29 @@ async def flow_checks():
     fdetail = await ps.order_detail(fid)
     assert fdetail["kind"] == "fasad" and fdetail["parts"][0]["code"] == "№1" and not fdetail["parts"][0]["qr"]
     assert (await ps.scan(bot, fid, rinat.id, "AA2300_00.001")).result == "not_in_list"
+    # «malyarka qurishda» (2026-12-21): faqat ogohlantirish — fasad upakovkachisiga, muddat/hold ochilmaydi
+    assert ps.is_drying_list("malyarka qurishda turgan zakazlar") and not ps.is_drying_list("Malyarka sklad oralgan fasadlar 24 soat")
+    async with async_session() as s:
+        fpacker = Employee(full_name="Fasad Packer", phone_number="+998900000009", role=Role.WORKER,
+                           department_id=fasad_dept.id, telegram_id=1009, is_active=True)
+        s.add(fpacker)
+        await s.commit()
+    bot.sent.clear()
+    assert await ps.card_drying(bot, card_name="FASAD 2300 Test") == [fpacker.id]
+    assert [(c, t.split("\n")[0]) for c, t in bot.sent] == [(1009, "🎨 Tez orada fasad upakovkaga keladi: «FASAD 2300 Test»")], bot.sent
+    assert "2 dona" in bot.sent[0][1]
+    assert await ps.card_drying(bot, card_name="2300 Test korpus") == []  # korpus kartasi — yo'q
+    async with async_session() as s:
+        o = await s.get(PackingOrder, fid)
+        assert o.task_id is None and o.arrived_at is None  # muddat boshlanmadi
+        o.assignee_ids = [rinat.id]
+        await s.commit()
+    bot.sent.clear()
+    assert await ps.card_drying(bot, card_name="FASAD 2300 Test") == [rinat.id]  # topshirilgan — faqat o'ziga
+    assert [c for c, _ in bot.sent] == [1001], bot.sent
+    async with async_session() as s:
+        (await s.get(PackingOrder, fid)).assignee_ids = []
+        await s.commit()
     t3 = await ps.card_arrived(bot, card_id="card3", card_name="FASAD 2300 Test", at=datetime.now(timezone.utc),
                                department=fasad_dept)
     assert t3 is not None

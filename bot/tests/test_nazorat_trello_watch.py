@@ -388,6 +388,23 @@ async def _job_checks():
         ], store["log"]
         store["start_holds"].clear()
 
+        # Fasad «malyarka qurishda» (2026-12-21): faqat ogohlantirish — card_drying, hold/card_arrived yo'q
+        store["log"].clear()
+        saved_drying = job.packing_service.card_drying
+
+        async def drying(bot, *, card_name):
+            store["log"].append(("drying", card_name))
+            return []
+        job.packing_service.card_drying = drying
+        try:
+            dry = [act("updateCard", t0 + timedelta(hours=520), old={"idList": "l3"}, card={"name": "FASAD 2635 Test"},
+                       listBefore={"name": "Shpon va shkurka sehta"}, listAfter={"name": "malyarka qurishda turgan zakazlar"})]
+            assert await job.run(None, lambda: FakeTrello(dry)) == 1
+            assert store["log"][0] == ("drying", "FASAD 2635 Test"), store["log"]
+            assert not any(e[0] == "packing-arrive" for e in store["log"]), store["log"]  # muddat boshlanmaydi
+        finally:
+            job.packing_service.card_drying = saved_drying
+
         # 2026-12-12 audit: karta o'chirildi / boshqa doskaga ko'chdi — holdlar ballsiz yopiladi (abadiy ochiq qolmaydi)
         store["log"].clear()
         saved_gone = holds.close_card_unscored
