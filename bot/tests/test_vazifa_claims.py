@@ -94,11 +94,12 @@ async def main():
     await cb(101, "vz:cv:1")  # rahbar ham emas (faqat observer/admin)
     assert alerts() == [handlers.NO_RIGHT, handlers.NO_RIGHT]
     await cb(102, "vz:cv:1")
-    assert fs.last(102).text == "Da'vo #1 — aybdor qaysi bo'limda?"
+    assert fs.last(102).text.startswith("Da'vo #1 — aybdor qaysi bo'limda?")
     assert "vz:dep:all" not in fs.buttons(102) and "vz:dep:kroy" in fs.buttons(102)
     await cb(102, "vz:dep:all")  # qo'lda yuborilgan "Barchaga" ham yo'q
     await cb(102, "vz:dep:kroy")
-    await cb(102, "vz:emp:5")
+    await cb(102, "vz:depok")
+    await cb(102, "vz:emp:5")  # da'vo aybdori — bitta odam, darhol
     await cb(102, "vz:dl:0")
     await cb(102, "vz:pb:2")
     await cb(102, "vz:pa:1")
@@ -177,7 +178,7 @@ async def main():
     await cb(120, "vz:ck:wrong")
     assert (await claim(3)).late is False
     await cb(102, "vz:cv:3")
-    for data in ("vz:dep:kroy", "vz:emp:5", "vz:dl:0", "vz:pb:0", "vz:pa:0"):
+    for data in ("vz:dep:kroy", "vz:depok", "vz:emp:5", "vz:dl:0", "vz:pb:0", "vz:pa:0"):
         await cb(102, data)
     await sql("UPDATE vazifa_claims SET status = 'rejected' WHERE id = 3")
     await cb(102, "vz:ok")
@@ -190,7 +191,7 @@ async def main():
     await msg(101, text="Oddiy vazifa")
     assert fs.texts(101)[-1] == "Bundan vazifa yaratamizmi?"
     await cb(101, "vz:new:yes")
-    assert fs.buttons(101)[0] == "vz:dep:all" and fs.last(101).text == "Qaysi bo'lim?"
+    assert fs.buttons(101)[0] == "vz:dep:all" and fs.last(101).text.startswith("Qaysi bo'lim?")
     await cb(101, "vz:x")
 
     # ---- 7. Kuzatuvchi yo'q bo'lsa — adminlarga ---------------------------------------------------------
@@ -203,7 +204,7 @@ async def main():
     await cb(120, "vz:ck:miss")
     assert fs.buttons(100) == ["vz:cv:4", "vz:cr:4"] and fs.texts(102) == []
     await cb(100, "vz:cv:4")  # admin ko'rib chiquvchi: da'vodan "Barchaga" vazifa ochib bo'lmaydi
-    assert "vz:dep:all" not in fs.buttons(100) and fs.last(100).text == "Da'vo #4 — aybdor qaysi bo'limda?"
+    assert "vz:dep:all" not in fs.buttons(100) and fs.last(100).text.startswith("Da'vo #4 — aybdor qaysi bo'limda?")
     await cb(100, "vz:dep:all")
     assert alerts()[-1] == handlers.NO_RIGHT
 

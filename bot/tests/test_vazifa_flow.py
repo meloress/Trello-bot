@@ -245,7 +245,9 @@ async def create(creator_tg, content, dep, pick, preset=0, photo=False, ball=0, 
                                         "Bu vazifami yoki obyektdagi kamchilik (da'vo)?"), fs.texts(creator_tg)[-1:]
     await cb(creator_tg, "vz:new:yes")
     await cb(creator_tg, f"vz:dep:{dep}")
+    await cb(creator_tg, "vz:depok")
     await cb(creator_tg, pick)
+    await cb(creator_tg, "vz:empok")
     await cb(creator_tg, f"vz:dl:{preset}")
     await cb(creator_tg, f"vz:pb:{ball}")
     await cb(creator_tg, f"vz:pa:{amount}")
@@ -325,12 +327,14 @@ async def main():
     deps = fs.buttons(101)
     assert deps == ["vz:dep:all"] + [f"vz:dep:{k}" for k, _, _ in service.PICKER] + ["vz:bk", "vz:x"], deps  # TZ §6.2 ro'yxati
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     picker = fs.last(101)
     assert "Kimga? (Kroychi)" in picker.text and "⚠️" in picker.text
     labels = [b.text for row in picker.reply_markup.inline_keyboard for b in row]
     assert "👷 Brigadir: Brigadir Bek" in labels and "Xurshid Ochmagan ⚠️" in labels, labels
     assert "Ali Valiyev" in labels and "Brigadir Bek" not in labels  # brigadir faqat alohida qatorda
     await cb(101, "vz:emp:5")
+    await cb(101, "vz:empok")
     assert fs.last(101).text == "Muddat?"
     await cb(101, "vz:dl:0")  # +2h
     assert fs.last(101).text == "Muddat o'tsa — jarima bali?"
@@ -487,7 +491,9 @@ async def main():
     await msg(101, text="Stanokni tozalang")
     await cb(101, "vz:new:yes")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:emp:7")
+    await cb(101, "vz:empok")
     await cb(101, "vz:dl:0")
     await cb(101, "vz:pb:0")
     await cb(101, "vz:pa:0")
@@ -609,7 +615,9 @@ async def main():
     assert fs.texts(100).count("Bundan vazifa yaratamizmi?") == 1
     await cb(100, "vz:new:yes")
     await cb(100, "vz:dep:kroy")
+    await cb(100, "vz:depok")
     await cb(100, "vz:emp:5")
+    await cb(100, "vz:empok")
     await cb(100, "vz:dl:0")
     await cb(100, "vz:pb:0")
     await cb(100, "vz:pa:0")

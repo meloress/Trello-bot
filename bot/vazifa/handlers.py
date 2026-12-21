@@ -45,6 +45,8 @@ logger = logging.getLogger(__name__)
 NOT_REGISTERED = "Siz hali ro'yxatdan o'tmagansiz. /start bosing va telefon raqamingizni ulashing."
 NO_RIGHT = actions.NO_RIGHT
 STALE = "Bu qadam eskirgan — qaytadan boshlang."
+DEP_HINT = "Bir nechtasini belgilash mumkin, keyin «➡️ Keyingi»."
+EMP_HINT = "Bir nechta odamni belgilash mumkin (har biriga alohida vazifa), keyin «➡️ Keyingi»."
 CONTACT_KB = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="📱 Raqamni ulashish", request_contact=True)]],
                                  resize_keyboard=True, one_time_keyboard=True)
 PAGE = 8  # ijrochi tanlashda bir sahifada
@@ -406,8 +408,11 @@ async def on_title(message: Message, state: FSMContext) -> None:
 async def _ask_department(target, state: FSMContext, fresh: bool = False) -> None:
     """fresh=True — bosilgan xabar o'zgarmaydi, savol yangi xabar bo'lib keladi (da'vo kartasi qolsin)."""
     await state.set_state(NewTask.department)
-    rows = _pairs([_b(label, f"vz:dep:{key}") for key, label, _ in service.PICKER])
     data = await state.get_data()
+    sel = data.get("deps") or []
+    rows = _pairs([_b(("✅ " if key in sel else "") + label, f"vz:dep:{key}") for key, label, _ in service.PICKER])
+    if sel:
+        rows.append([_b(f"➡️ Keyingi ({len(sel)})", "vz:depok")])
     if data.get("mode") == "new" and not data.get("claim_id") \
             and (await _me(target.from_user.id)).role in logic.MANAGER_ROLES:
         rows = [[_b("📢 Barchaga", "vz:dep:all")]] + rows  # majlis va h.k. — har biriga alohida vazifa
@@ -415,6 +420,7 @@ async def _ask_department(target, state: FSMContext, fresh: bool = False) -> Non
     text = f"#{data['task_id']} — kimga beramiz? Qaysi bo'lim?" if data.get("mode") == "re" else "Qaysi bo'lim?"
     if data.get("claim_id"):
         text = f"Da'vo #{data['claim_id']} — aybdor qaysi bo'limda?"
+    text += "\n" + DEP_HINT
     if fresh:
         await target.message.answer(text, reply_markup=_kb(rows))
     elif isinstance(target, CallbackQuery):
@@ -477,52 +483,108 @@ async def on_back_to_deps(callback: CallbackQuery, state: FSMContext) -> None:
 
 @private.callback_query(F.data.startswith("vz:dep:"))
 async def on_department(callback: CallbackQuery, state: FSMContext) -> None:
+    """Bo'lim tugmasi belgini yoqadi/o'chiradi (bir nechta bo'lim, 2026-12-21); "Barchaga" — darhol muddatga."""
     key = callback.data.split(":", 2)[2]
     if await state.get_state() != NewTask.department.state or key not in service.PICKER_LABEL and key != "all":
         await callback.answer(STALE)
         await _drop_markup(callback)
         return
+    data = await state.get_data()
     if key == "all":
-        data = await state.get_data()
         if data.get("mode") != "new" or data.get("claim_id") \
                 or (await _me(callback.from_user.id)).role not in logic.MANAGER_ROLES:
             await callback.answer(NO_RIGHT, show_alert=True)
             return
-        await state.update_data(dep="all", assignee_id=None, kind="direct")
+        await state.update_data(dep="all", picked=[], assignee_id=None, kind="direct")
         await callback.answer()
         await _ask_deadline(callback, state)
         return
-    await state.update_data(dep=key, page=0)
+    deps = [k for k in data.get("deps") or [] if k != key]
+    if len(deps) == len(data.get("deps") or []):
+        deps.append(key)
+    await state.update_data(deps=deps)
+    await callback.answer()
+    await _ask_department(callback, state)
+
+
+@private.callback_query(F.data == "vz:depok")
+async def on_departments_done(callback: CallbackQuery, state: FSMContext) -> None:
+    if await state.get_state() != NewTask.department.state or not (await state.get_data()).get("deps"):
+        await callback.answer(STALE)
+        await _drop_markup(callback)
+        return
+    await state.update_data(dep=None, page=0)
     await state.set_state(NewTask.assignee)
     await callback.answer()
     await _show_assignees(callback, state)
 
 
+def _multi(data: dict) -> bool:
+    """Bir nechta ijrochi — faqat yangi vazifada; boshqaga berish va da'vo aybdori — bitta odam."""
+    return data.get("mode") == "new" and not data.get("claim_id")
+
+
+async def _candidates(session, keys: list[str]) -> list[tuple[str, int | None, Employee, str]]:
+    """Tanlangan bo'limlar xodimlari (bo'lim kaliti, vazifa bo'limi, xodim, kind) — PICKER tartibida,
+    har bo'limda avval brigadir(lar); ikki bo'limda chiqqan odam bir marta (birinchisida)."""
+    out, seen = [], set()
+    for key in [k for k, _, _ in service.PICKER if k in keys]:
+        dep_id, brigadiers, emps = await service.picker(session, key)
+        for e, kind in [(b, "brigadier") for b in brigadiers] + [(e, "direct") for e in emps]:
+            if e.id not in seen:
+                seen.add(e.id)
+                out.append((key, dep_id, e, kind))
+    return out
+
+
 async def _show_assignees(callback: CallbackQuery, state: FSMContext) -> None:
-    """Brigadir(lar) alohida qatorda, keyin qolganlar 8 tadan; ⚠️ — botni ochmagan (ro'yxat — service.picker)."""
+    """Tanlangan bo'limlar xodimlari 8 tadan; bir necha bo'lim bo'lsa — bo'lim nomi sarlavha qatori;
+    ✅ — belgilangan, ⚠️ — botni ochmagan (ro'yxat — service.picker)."""
     data = await state.get_data()
+    keys = data.get("deps") or []
     async with async_session() as session:
-        dep_id, brigadiers, emps = await service.picker(session, data["dep"])
+        cands = await _candidates(session, keys)
         members = await service.member_ids(session)
-    await state.update_data(dep_id=dep_id)
-    dep_name = service.PICKER_LABEL[data["dep"]]
+    ids = {e.id for _, _, e, _ in cands}
+    picked = [p for p in data.get("picked") or [] if p[0] in ids]  # o'chirilgan bo'lim odamlari tushib qoladi
+    await state.update_data(picked=picked)
+    chosen = {p[0] for p in picked}
+    multi = _multi(data)
 
     def label(e: Employee) -> str:
-        return e.full_name + ("" if e.id in members and e.telegram_id else " ⚠️")
+        return ("✅ " if e.id in chosen else "") + e.full_name + ("" if e.id in members and e.telegram_id else " ⚠️")
 
-    pages = max(1, -(-len(emps) // PAGE))
+    pages = max(1, -(-len(cands) // PAGE))
     page = min(max(data.get("page", 0), 0), pages - 1)
-    rows = [[_b(f"👷 Brigadir: {label(b)}", f"vz:brg:{b.id}")] for b in brigadiers]
-    rows += _pairs([_b(label(e), f"vz:emp:{e.id}") for e in emps[page * PAGE:(page + 1) * PAGE]])
+    rows, pair, last_key = [], [], None
+    for key, _, e, kind in cands[page * PAGE:(page + 1) * PAGE]:
+        if key != last_key and len(keys) > 1:
+            rows += [pair] if pair else []
+            pair = []
+            rows.append([_b(f"— {service.PICKER_LABEL[key]} —", "vz:noop")])
+        last_key = key
+        if kind == "brigadier":
+            rows.append([_b(f"👷 Brigadir: {label(e)}", f"vz:brg:{e.id}")])
+            continue
+        pair.append(_b(label(e), f"vz:emp:{e.id}"))
+        if len(pair) == 2:
+            rows.append(pair)
+            pair = []
+    rows += [pair] if pair else []
     if pages > 1:
         rows.append([_b("◀️", f"vz:pg:{page - 1}" if page else "vz:noop"), _b(f"{page + 1}/{pages}", "vz:noop"),
                      _b("▶️", f"vz:pg:{page + 1}" if page + 1 < pages else "vz:noop")])
+    if multi and picked:
+        rows.append([_b(f"➡️ Keyingi ({len(picked)})", "vz:empok")])
     rows.append([_b("⬅️ Bo'limga qaytish", "vz:deps"), _b("✖️ Bekor", "vz:x")])
-    text = f"Kimga? ({escape(dep_name)})"
-    if not brigadiers and not emps:
+    text = f"Kimga? ({escape(', '.join(service.PICKER_LABEL[k] for k, _, _ in service.PICKER if k in keys))})"
+    if not cands:
         text += "\nBu bo'limda faol xodim yo'q."
-    elif any(e.id not in members or not e.telegram_id for e in brigadiers + emps):
-        text += "\n⚠️ — botni hali ochmagan"
+    else:
+        if multi:
+            text += "\n" + EMP_HINT
+        if any(e.id not in members or not e.telegram_id for _, _, e, _ in cands):
+            text += "\n⚠️ — botni hali ochmagan"
     await _edit(callback, text, _kb(rows))
 
 
@@ -538,16 +600,41 @@ async def on_page(callback: CallbackQuery, state: FSMContext) -> None:
 
 @private.callback_query(F.data.startswith("vz:emp:") | F.data.startswith("vz:brg:"))
 async def on_assignee(callback: CallbackQuery, state: FSMContext) -> None:
+    """Yangi vazifada — belgini yoqadi/o'chiradi; boshqaga berish / da'vo aybdori — darhol keyingi qadam.
+    Faqat ro'yxatda turgan odam tanlanadi (eski/soxta id — eskirgan)."""
     if await state.get_state() != NewTask.assignee.state:
         await callback.answer(STALE)
         await _drop_markup(callback)
         return
-    kind = "brigadier" if callback.data.startswith("vz:brg:") else "direct"
-    await state.update_data(assignee_id=_tid(callback), kind=kind)
+    data = await state.get_data()
+    emp_id = _tid(callback)
+    async with async_session() as session:
+        found = next(([e.id, kind, dep_id] for _, dep_id, e, kind in await _candidates(session, data.get("deps") or [])
+                      if e.id == emp_id), None)
+    if found is None:
+        await callback.answer(STALE)
+        return
     await callback.answer()
-    if (await state.get_data()).get("mode") == "re":
+    if _multi(data):
+        picked = [p for p in data.get("picked") or [] if p[0] != emp_id]
+        await state.update_data(picked=picked if len(picked) < len(data.get("picked") or []) else picked + [found])
+        await _show_assignees(callback, state)
+        return
+    await state.update_data(picked=[found], assignee_id=found[0], kind=found[1], dep_id=found[2])
+    if data.get("mode") == "re":
         await _do_reassign(callback, state)
         return
+    await _ask_deadline(callback, state)
+
+
+@private.callback_query(F.data == "vz:empok")
+async def on_assignees_done(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    if await state.get_state() != NewTask.assignee.state or not _multi(data) or not data.get("picked"):
+        await callback.answer(STALE)
+        await _drop_markup(callback)
+        return
+    await callback.answer()
     await _ask_deadline(callback, state)
 
 
@@ -658,16 +745,24 @@ async def _show_confirm(target, state: FSMContext) -> None:
     await state.set_state(NewTask.confirm)
     data = await state.get_data()
     deadline = datetime.fromisoformat(data["deadline"])
-    everyone = data["dep"] == "all"
+    everyone = data.get("dep") == "all"
+    picked = [] if everyone else data["picked"]
     async with async_session() as session:
-        emp = await session.get(Employee, data["assignee_id"]) if not everyone else None
+        chosen = [(await session.get(Employee, i), kind) for i, kind, _ in picked]
+        emp = chosen[0][0] if len(chosen) == 1 else None
         people = await service.everyone(session, (await service.employee_by_tg(session, target.from_user.id)).id) \
-            if everyone else []
+            if everyone else [e for e, _ in chosen] if len(chosen) > 1 else []
         members = await service.member_ids(session)
+
+    def name(e: Employee, kind: str) -> str:
+        return escape(e.full_name) + (" (brigadir)" if kind == "brigadier" else "")
+
     who = (f"📢 Barchaga — {len(people)} kishi (har biriga alohida vazifa)" if everyone
-           else escape(emp.full_name) + (" (brigadir)" if data["kind"] == "brigadier" else ""))
+           else name(*chosen[0]) if emp is not None
+           else f"{len(chosen)} kishi (har biriga alohida vazifa) — " + ", ".join(name(e, k) for e, k in chosen))
     lines = ["📋 <b>Yangi vazifa</b>", f"Nomi: {escape(data['title'])}"]
-    lines += [] if everyone else [f"Bo'lim: {escape(service.PICKER_LABEL[data['dep']])}"]
+    lines += [] if everyone else [
+        f"Bo'lim: {escape(', '.join(service.PICKER_LABEL[k] for k, _, _ in service.PICKER if k in data['deps']))}"]
     lines += [f"Ijrochi: {who}",
               f"Muddat: {fmt_dt(deadline)} ({fmt_left(deadline, service.utcnow())})",
               f"Jarima (kechiksa): {logic.penalty_label(data['penalty_ball'], data['penalty_sum'])}"]
@@ -696,23 +791,37 @@ async def on_submit(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
     await _drop_markup(callback)
     deadline = datetime.fromisoformat(data["deadline"])
-    if data["dep"] == "all":
+    if data.get("dep") == "all":
         await _submit_all(callback, data, deadline)
         return
     creator = await _me(callback.from_user.id)
     if creator is None:
         await callback.message.answer("Vazifa yaratilmadi: ruxsat yo'q yoki xodim faol emas.")
         return
-    try:
-        task, name, _ = await actions.create_one(
-            callback.bot, creator, data.get("dep_id"), data["title"], data.get("text"), deadline, data["chat_id"],
-            data["message_ids"], data["media"], data["assignee_id"], data["kind"], data["penalty_ball"],
-            data["penalty_sum"], claim_id=data.get("claim_id"))
-    except actions.ActionError as exc:
-        await callback.message.answer(str(exc))
+    made, failed = [], []
+    for emp_id, kind, dep_id in data["picked"]:  # bir nechta ijrochi — har biriga alohida vazifa
+        try:
+            made.append(await actions.create_one(
+                callback.bot, creator, dep_id, data["title"], data.get("text"), deadline, data["chat_id"],
+                data["message_ids"], data["media"], emp_id, kind, data["penalty_ball"],
+                data["penalty_sum"], claim_id=data.get("claim_id")))
+        except actions.ActionError as exc:
+            failed.append(str(exc))
+    if len(data["picked"]) == 1:
+        if failed:
+            await callback.message.answer(failed[0])
+            return
+        task, name, _ = made[0]
+        await callback.message.answer(f"✅ Vazifa #{task.id} yuborildi — {escape(name)}. Muddat: {fmt_dt(deadline)}.",
+                                      parse_mode="HTML", reply_markup=controls_kb(task))
         return
-    await callback.message.answer(f"✅ Vazifa #{task.id} yuborildi — {escape(name)}. Muddat: {fmt_dt(deadline)}.",
-                                  parse_mode="HTML", reply_markup=controls_kb(task))
+    lines = [f"✅ {len(made)} ta vazifa yuborildi. Muddat: {fmt_dt(deadline)}."] if made else []
+    lines += [f"#{task.id} — {escape(name)}" + ("" if ok else " ⚠️ botni ochmagan") for task, name, ok in made]
+    lines += [f"✖️ {escape(x)}" for x in failed]
+    if made:
+        lines.append("Har biri alohida: ro'yxat — /vazifalar yoki Mini App.")
+    for part in logic.split_text("\n".join(lines)):
+        await callback.message.answer(part, parse_mode="HTML")
 
 
 async def _submit_all(callback: CallbackQuery, data: dict, deadline: datetime) -> None:

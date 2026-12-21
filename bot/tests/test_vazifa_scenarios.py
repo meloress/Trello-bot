@@ -136,11 +136,15 @@ async def main():
     await msg(101, text="x" * 201)
     assert fs.texts(101)[-1].startswith("Nomi 3–200 belgi")
     await msg(101, text="Stanok   moyini  almashtiring")
-    assert fs.texts(101)[-1] == "Qaysi bo'lim?"
+    assert fs.texts(101)[-1].startswith("Qaysi bo'lim?")
     await cb(101, "vz:dep:kroy")
+    assert "vz:depok" in fs.buttons(101) and "✅ Kroychi" in labels(101)  # belgi, keyin Keyingi
+    await cb(101, "vz:depok")
     await cb(101, "vz:deps")  # bo'limga qaytish
-    assert fs.texts(101)[-1] == "Qaysi bo'lim?"
+    assert fs.texts(101)[-1].startswith("Qaysi bo'lim?")
+    await cb(101, "vz:dep:kroy")  # belgini olib tashlash
     await cb(101, "vz:dep:raspil")
+    await cb(101, "vz:depok")
     assert fs.last(101).text.startswith("Kimga? (Raspil)")
     await cb(101, "vz:x")
     assert fs.texts(101)[-1] == "Bekor qilindi."
@@ -166,12 +170,18 @@ async def main():
     await msg(101, text="Sahifali")
     await cb(101, "vz:new:yes")
     await cb(101, "vz:dep:rest")
+    await cb(101, "vz:depok")
     assert sum(b.startswith("vz:emp:") for b in fs.buttons(101)) == 8 and "vz:pg:1" in fs.buttons(101)
     assert "1/2" in labels(101) and all("⚠️" in x for x in labels(101) if x.startswith("Ishchi"))
     await cb(101, "vz:pg:1")
     assert sum(b.startswith("vz:emp:") for b in fs.buttons(101)) == 7 and "vz:pg:0" in fs.buttons(101)
     await cb(101, "vz:noop")
-    await cb(101, "vz:emp:5")  # boshqa bo'lim xodimi ham id bo'yicha tanlansa — faqat o'zi (forge emas, oddiy)
+    await cb(101, "vz:emp:5")  # boshqa bo'lim xodimi (ro'yxatda yo'q) — soxta tugma, eskirgan
+    assert answers()[-1] == (handlers.STALE, False)
+    rest_pick = next(b for b in fs.buttons(101) if b.startswith("vz:emp:"))
+    rest_id = int(rest_pick.rsplit(":", 1)[1])
+    await cb(101, rest_pick)
+    await cb(101, "vz:empok")
     # o'tib ketgan "Bugun 18:00" ko'rinmaydi; eski tugmasi bosilsa — ogohlantirish
     assert "Bugun 18:00" not in labels(101) and "2 soat" in labels(101), labels(101)
     fs.clear()
@@ -189,10 +199,10 @@ async def main():
     await cb(101, "vz:pb:0")
     await cb(101, "vz:pa:0")
     assert fs.texts(101)[-1].startswith("📋 <b>Yangi vazifa</b>")
-    await sql("UPDATE employees SET is_active = false WHERE id = 5")  # tasdiq oldidan xodim bo'shatildi
+    await sql(f"UPDATE employees SET is_active = false WHERE id = {rest_id}")  # tasdiq oldidan xodim bo'shatildi
     await cb(101, "vz:ok")
     assert fs.texts(101)[-1] == "Vazifa yaratilmadi: ruxsat yo'q yoki xodim faol emas." and await ntasks() == 0
-    await sql("UPDATE employees SET is_active = true WHERE id = 5")
+    await sql(f"UPDATE employees SET is_active = true WHERE id = {rest_id}")
 
     # "⬅️ Orqaga" — har qadamda bir qadam orqaga, oxirida to'g'ri tanlov bilan yaratiladi
     await msg(101, photo=True)
@@ -202,20 +212,26 @@ async def main():
     assert fs.texts(101)[-1] == "Bundan vazifa yaratamizmi?"
     await cb(101, "vz:new:yes")
     await msg(101, text="Orqaga sinovi")
-    assert "vz:bk" in fs.buttons(101) and fs.texts(101)[-1] == "Qaysi bo'lim?"
+    assert "vz:bk" in fs.buttons(101) and fs.texts(101)[-1].startswith("Qaysi bo'lim?")
     await cb(101, "vz:bk")  # bo'limdan -> "yaratamizmi?"
     assert fs.texts(101)[-1] == "Bundan vazifa yaratamizmi?"
     await cb(101, "vz:new:yes")
     assert fs.texts(101)[-1] == "Vazifani qisqa yozing — nima qilish kerak?"  # matnsiz — nom qayta so'raladi
     await msg(101, text="Orqaga sinovi")
     await cb(101, "vz:dep:raspil")
+    await cb(101, "vz:depok")
     await cb(101, "vz:deps")  # ijrochidan -> bo'lim
+    await cb(101, "vz:dep:raspil")  # belgini olib tashlash
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:emp:5")
+    await cb(101, "vz:empok")
     assert fs.texts(101)[-1] == "Muddat?" and "vz:bk" in fs.buttons(101)
     await cb(101, "vz:bk")  # muddatdan -> ijrochi
-    assert fs.texts(101)[-1].startswith("Kimga? (Kroychi)")
+    assert fs.texts(101)[-1].startswith("Kimga? (Kroychi)") and "✅ Ali Valiyev" in labels(101)  # tanlov saqlangan
+    await cb(101, "vz:emp:5")  # belgini olish
     await cb(101, "vz:emp:6")
+    await cb(101, "vz:empok")
     await cb(101, "vz:dl:m")
     assert fs.buttons(101) == ["vz:bk", "vz:x"]
     await cb(101, "vz:bk")  # qo'lda yozishdan -> muddat tugmalari
@@ -261,10 +277,13 @@ async def main():
     await msg(101, text="Snab vazifa")
     await cb(101, "vz:new:yes")
     await cb(101, "vz:dep:snab")
+    await cb(101, "vz:depok")
     assert fs.last(101).text == "Kimga? (Snabjenes)" + chr(10) + "Bu bo'limda faol xodim yo'q.", fs.last(101).text
     await cb(101, "vz:deps")
     await cb(101, "vz:dep:nimadir")  # eski / soxta kalit
+    await cb(101, "vz:dep:snab")  # belgini olish
     await cb(101, "vz:dep:fasad")
+    await cb(101, "vz:depok")
     assert "👷 Brigadir: Ilhom Brigadir ⚠️" in labels(101) and "Jamshid Boshliq ⚠️" in labels(101)
     assert "Atham Fasad ⚠️" not in labels(101)
     await cb(101, "vz:x")
@@ -279,6 +298,38 @@ async def main():
             service.cancel_task(s, await service.lock_task(s, t.id), 2, "test", tf.NOW[0])
             await s.commit()
 
+    # bir nechta bo'lim + bir nechta odam (2026-12-21): ✅ belgilab «Keyingi»; har biriga alohida vazifa
+    n0 = await ntasks()
+    await msg(101, text="Ikki bo'limga vazifa")
+    await cb(101, "vz:new:yes")
+    await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:dep:raspil")
+    assert "✅ Kroychi" in labels(101) and "✅ Raspil" in labels(101) and "➡️ Keyingi (2)" in labels(101)
+    await cb(101, "vz:depok")
+    assert fs.last(101).text.startswith("Kimga? (Raspil, Kroychi)"), fs.last(101).text
+    assert "— Raspil —" in labels(101) and "— Kroychi —" in labels(101) and "vz:empok" not in fs.buttons(101)
+    for pick in ("vz:emp:5", "vz:emp:8", "vz:emp:6", "vz:emp:6"):  # 6 — belgilab, keyin olib tashlandi
+        await cb(101, pick)
+    assert "✅ Ali Valiyev" in labels(101) and "➡️ Keyingi (2)" in labels(101) and not any(
+        x.startswith("✅ Vali") for x in labels(101)), labels(101)
+    await cb(101, "vz:empok")
+    assert fs.texts(101)[-1] == "Muddat?"
+    for data in ("vz:dl:0", "vz:pb:0", "vz:pa:0"):
+        await cb(101, data)
+    conf = fs.texts(101)[-1]
+    assert "Bo'lim: Raspil, Kroychi" in conf and "Ijrochi: 2 kishi (har biriga alohida vazifa)" in conf, conf
+    await cb(101, "vz:ok")
+    await tf.settle()
+    assert await ntasks() == n0 + 2 and fs.texts(101)[-1].startswith("✅ 2 ta vazifa yuborildi"), fs.texts(101)[-1:]
+    made = await q(select(VazifaTask.id, VazifaTask.department_id, db.VazifaAssignee.employee_id)
+                   .join(db.VazifaAssignee, db.VazifaAssignee.task_id == VazifaTask.id)
+                   .order_by(VazifaTask.id.desc()).limit(2))
+    assert {r[2] for r in made} == {5, 8} and len({r[1] for r in made}) == 2 and None not in {r[1] for r in made}, made
+    async with async_session() as s:
+        for task_id, _, _ in made:
+            service.cancel_task(s, await service.lock_task(s, task_id), 2, "test", tf.NOW[0])
+        await s.commit()
+
     # video / hujjat / ovoz — asl xabar aynan nusxalanadi, media turi saqlanadi
     for field, obj, kind in (("video", Video(file_id="v1", file_unique_id="vu1", width=1, height=1, duration=1), "video"),
                              ("document", Document(file_id="d1", file_unique_id="du1"), "document"),
@@ -287,7 +338,9 @@ async def main():
         await raw(100, caption=f"{kind} vazifa", **{field: obj})
         await cb(100, "vz:new:yes")
         await cb(100, "vz:dep:kroy")
+        await cb(100, "vz:depok")
         await cb(100, "vz:emp:5")
+        await cb(100, "vz:empok")
         await cb(100, "vz:dl:0")
         await cb(100, "vz:pb:0")
         await cb(100, "vz:pa:0")
@@ -328,8 +381,9 @@ async def main():
     assert not has(104, f"#{tc} ") and not has(101, f"#{tc} muddati") and await kpi_for(5, tc) == []
     dl = (await one(VazifaTask, tc)).deadline
     await cb(101, f"vz:re:{tc}")
-    assert fs.texts(101)[-1] == f"#{tc} — kimga beramiz? Qaysi bo'lim?"
+    assert fs.texts(101)[-1].startswith(f"#{tc} — kimga beramiz? Qaysi bo'lim?")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:emp:6")
     await tf.settle()
     assert await status(tc) == "sent" and (await one(VazifaTask, tc)).deadline == dl  # muddat o'zgarmaydi
@@ -345,11 +399,13 @@ async def main():
     await cb(104, f"vz:acc:{td}")
     await cb(101, f"vz:re:{td}")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:emp:5")
     assert fs.last(101).text == f"Ali Valiyev allaqachon #{td} ijrochisi."
     fs.clear()
     await cb(101, f"vz:re:{td}")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:emp:6")
     await tf.settle()
     assert has(104, f"#{td} boshqa xodimga berildi — endi sizda emas.") == 1 and await status(td) == "sent"
@@ -358,6 +414,7 @@ async def main():
     assert answers()[-1] == (NO, True)
     await cb(101, f"vz:re:{td}")  # brigadirga ham berish mumkin -> unda [Ishchiga berish]
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     await cb(101, "vz:brg:4")
     await tf.settle()
     assert f"vz:dlg:{td}" in fs.buttons(103) and has(105, f"#{td} boshqa xodimga berildi")
@@ -482,6 +539,7 @@ async def main():
     await msg(101, text="Kimga?")
     await cb(101, "vz:new:yes")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     assert "Vali Sardorov ⚠️" in labels(101)
     await cb(101, "vz:x")
     tf.BLOCKED.discard(105)
@@ -489,6 +547,7 @@ async def main():
     await msg(101, text="Kimga?")
     await cb(101, "vz:new:yes")
     await cb(101, "vz:dep:kroy")
+    await cb(101, "vz:depok")
     assert "Vali Sardorov" in labels(101) and "Vali Sardorov ⚠️" not in labels(101)
     await cb(101, "vz:x")
 
@@ -722,7 +781,7 @@ async def main():
     await cb(101, "vz:dep:all")
     assert fs.texts(101)[-1] == "Muddat?"
     await cb(101, "vz:bk")  # muddatdan -> bo'lim (ijrochi qadami yo'q)
-    assert fs.texts(101)[-1] == "Qaysi bo'lim?"
+    assert fs.texts(101)[-1].startswith("Qaysi bo'lim?")
     await cb(101, "vz:dep:all")
     await cb(101, "vz:dl:0")
     await cb(101, "vz:pb:2")
@@ -799,6 +858,7 @@ async def main():
     await msg(104, text="Bu Kroychi ishi emas")
     await cb(108, f"vz:re:{tr2}")
     await cb(108, "vz:dep:kroy")
+    await cb(108, "vz:depok")
     await cb(108, "vz:emp:6")
     await cb(108, f"vz:chd:{tr2}")
     await cb(108, "vz:dl:1")  # +4 soat

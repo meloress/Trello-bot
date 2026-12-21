@@ -458,6 +458,7 @@ into `bot/vazifa/` and `bot/checklist/` (commit 3b125d9 = byte-for-byte copy, th
   the bot flag (`tests/test_bot_url.js`).
 - aiogram is pinned to **3.32.0** (Bot API 10.4): 3.33/3.34 crash on import under Python 3.11 (Railway).
   Vazifa buttons use `style` (Qabul = success, Rad/Bekor = danger).
+- **Vazifa chat «Kimga?» is multi-select (2026-12-21, user):** department buttons toggle ✅ → «➡️ Keyingi» (`vz:depok`), then the union of those departments' staff (a `— Bo'lim —` header row per department, a person in two departments shown once) toggles ✅ → «➡️ Keyingi» (`vz:empok`); each picked person gets their **own** task (`create_one` per person, task department = the button's). Only a new task is multi; reassign («Boshqaga berish») and a claim's culprit pick one person with one tap. An id not in the shown list is refused (`STALE`). Web panel / Mini App pickers are unchanged (one person).
 
 **Cutover — DONE 2026-12-12 ~02:40 Tashkent, both sections at once** (old bots: `redirect.py` in each repo, on while
 Railway variable `REDIRECT_TO=melorestrellobot` is set — removing it brings the old bot back as it was, the way to
