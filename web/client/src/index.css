@@ -160,26 +160,55 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme='light'])) { --mel: 255 92 82; } }
 :root[data-theme='dark'], .lg-night { --mel: 255 92 82; }
 
-/* Sahna: oldindan chizilgan xona va shkaf (components/film.js). Fon rangi — devorniki: kadrlar kelguncha ham shu. */
-.lg-night { --panel: 18 29 32; --line: 84 107 112; --soft: 193 206 208; --faint: 160 177 180; background: #15272a; overflow: hidden; }
-.lg-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; opacity: 0; transition: opacity 500ms ease; pointer-events: none; }
-.lg-scene-on { opacity: 1; }
-.lg-floor { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 61%, rgb(12 21 23 / 0.5) 82%); }
-@media (min-width: 1024px) { .lg-form { width: min(42%, 600px); } }
-@media (min-width: 1024px) and (max-width: 1365px) { .lg-night .lg-form { width: 38%; padding-right: 32px; } } /* osma chiroq (60% gacha) yozuv ostiga kirmasin */
-/* Kvadratga yaqin katta ekran: rasm eniga sig'adi, tepa-pasti devor rangiga singadi — shkaf forma ostiga kirmaydi */
-@media (min-width: 1024px) and (max-aspect-ratio: 3/2) {
-  .lg-scene { inset: 50% 0 auto; height: auto; aspect-ratio: 8 / 5; transform: translateY(-50%); mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+/* Sahna: oldindan chizilgan xona va shkaf (components/film.js). Foizlar scene.py kadridan (KADRDA qatori): keng 1920×1200,
+   telefon 1000×1300 — shkaf old yuzi kadrda aniq to'rtburchak, shuning uchun forma o'z bo'limiga aniq tushadi. */
+.lg-night {
+  --ink: 255 247 238; --soft: 243 224 203; --faint: 226 201 174; --line: 160 118 82; --sunken: 30 17 10; --bad: 255 150 138; --brand: 255 190 120;
+  position: relative; min-height: 100svh; overflow: hidden; color: rgb(var(--ink)); background: linear-gradient(#1b3035 72%, #140d09 88%);
 }
-/* Telefon: shkaf tepada, forma pastda (sahifa bilan birga suriladi — klaviatura ochilganda matn rasm ustiga chiqmaydi) */
-@media (max-width: 1023px) {
-  .lg-night { background: #0d1517; }
-  .lg-scene { height: 56svh; object-position: 50% 50%; transform-origin: 50% 0; mask-image: linear-gradient(#000 66%, rgb(0 0 0 / 0.25) 88%, transparent); mask-size: 100% 100%; mask-repeat: no-repeat; }
-  .lg-scene-open { transform: scale(1.9); mask-size: 100% 160%; transition: transform 1150ms cubic-bezier(.5, 0, .8, .6), mask-size 300ms 900ms ease; }
-  .lg-floor { display: none; }
+.lg-stage { container-type: inline-size; }
+.lg-scene { opacity: 0; transition: opacity 500ms ease; pointer-events: none; }
+.lg-stage-on .lg-scene { opacity: 1; }
+.lg-form { position: relative; background: #4f2f1a url('./assets/login-wood.webp') 50% 0 / cover; display: flex; flex-direction: column; justify-content: center; }
+/* Logo o'rnidagi yozuv: sahna 2,5 s da ochilmasa (yoki umuman ochilmasa) ko'rinadi */
+.lg-plate { background: #d9c3ab; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; box-shadow: inset 0 0 0 6px #5b371f, inset 0 14px 26px rgb(60 30 10 / 0.35); animation: lg-veil 400ms 2500ms ease both; }
+.lg-plate img { width: 66%; height: auto; }
+.lg-plate p { font-family: 'Times New Roman', serif; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: #a80707; }
+.lg-stage-on .lg-plate { opacity: 0; animation: none; }
+
+@media (min-width: 1180px) and (min-height: 560px) {
+  .lg-stage { position: absolute; left: 50%; top: 50%; width: min(100vw, 205svh); aspect-ratio: 8 / 5; transform: translate(-50%, -50%); }
+  .lg-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lg-plate { position: absolute; left: 51.16%; width: 30.4%; top: 13.35%; height: 14.2%; }
+  .lg-form { position: absolute; left: 51.16%; width: 30.4%; top: 27.6%; height: 53.65%; padding: 0 2.2cqw 7.7cqw; background-image: none; }
+  .lg-stage-on .lg-form, .lg-stage-on .lg-submit { background: none; }
+  .lg-form .lg-submit { height: 22.8%; padding-top: 1.7cqw; }
 }
-/* Yotqizilgan telefon: shkafga joy yo'q — faqat forma */
-@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) { .lg-scene { display: none; } .lg-form { padding-top: 76px; } }
+/* Ekran 8:5 dan tor yoki juda enli — rasm cheti devor rangiga singadi */
+@media (min-width: 1180px) and (max-aspect-ratio: 159/100) { .lg-scene { mask-image: linear-gradient(transparent, #000 12%, #000 90%, transparent); } }
+@media (min-width: 1180px) and (min-aspect-ratio: 41/20) { .lg-scene { mask-image: linear-gradient(90deg, transparent, #000 10%, #000 92%, transparent); } }
+
+/* Telefon va planshet: film — shkafning yuqorisi, forma — davomi. Bo'y yetmasa film tepasidan qirqiladi. */
+@media (max-width: 1179px), (max-height: 559px) {
+  .lg-night { display: flex; flex-direction: column; background: #140d09; }
+  .lg-stage { flex: 1; width: min(100%, 540px); margin: 0 auto; display: flex; flex-direction: column; }
+  .lg-view { position: relative; flex: 1 1 0; min-height: 48cqw; }
+  .lg-view::before { content: ''; position: absolute; inset: 0 -50vw; background: linear-gradient(#1b3035 60%, #10191a 90%, #140d09 97%); }
+  .lg-scene { position: absolute; left: 0; bottom: 0; width: 100%; height: 130cqw; mask-image: linear-gradient(transparent, #000 9%); }
+  .lg-plate { position: absolute; bottom: 0; left: 4%; width: 92%; height: 27cqw; }
+  .lg-form { margin: 0 4% 14px; padding: 16px 18px 88px; box-shadow: 0 10px 0 -2px #0a0605; }
+  .lg-form .lg-submit { height: 76px; padding-top: 18px; }
+  /* Belgi (film pastidan 62cqw) ekran o'rtasiga kelib kattalashadi; 388px — formaning bo'yi */
+  .lg-stage-open .lg-scene { mask-image: linear-gradient(#000 88%, transparent); transform-origin: 50% calc(100% - 62cqw); transform: translateY(calc(388px - 50svh + 62cqw)) scale(2.6); transition: transform 800ms cubic-bezier(.4, 0, .5, 1); }
+}
+@media (min-width: 560px) and (max-width: 1179px) and (min-height: 560px) { .lg-scene { mask-image: linear-gradient(transparent, #000 9%), linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-composite: intersect; } }
+@media (max-width: 1179px) and (max-height: 620px) { .lg-sub { display: none; } }
+/* Yotqizilgan telefon: shkafga joy yo'q — logo va forma */
+@media (min-width: 560px) and (max-height: 559px) {
+  .lg-night { padding: 14px 0; }
+  .lg-view { flex: none; min-height: 0; } .lg-scene, .lg-view::before { display: none; }
+  .lg-plate { position: static; margin: 0 4%; width: auto; height: 112px; animation: none; } .lg-plate img { width: 260px; }
+}
 .lg-away { opacity: 0; transition: opacity 420ms ease; }
 .lg-veil { position: fixed; inset: 0; z-index: 20; background: rgb(var(--canvas)); animation: lg-veil 480ms 1260ms ease-in both; }
 @keyframes lg-veil { from { opacity: 0; } }
@@ -222,21 +251,36 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 .lg-pop-in { animation: lg-rise 320ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes lg-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* Tugma: qizil gradient, ustidan yaltiroq; tekshirayotganda chiziqlar yuguradi, kirganda yashil */
+/* Forma ichi: maydonlar — yog'ochga o'yilgan uyalar */
+.lg-title { font-family: Unbounded, sans-serif; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; font-size: clamp(21px, 1.6cqw, 44px); }
+.lg-sub { margin-top: 6px; font-size: clamp(13.5px, .82cqw, 20px); line-height: 1.4; color: rgb(var(--soft)); }
+.lg-step { margin-top: clamp(10px, 1.1cqw, 28px); display: flex; flex-direction: column; gap: clamp(8px, .7cqw, 16px); }
+.lg-note { margin-top: 8px; display: flex; gap: 8px; border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: rgb(var(--soft)); background: rgb(var(--sunken) / 0.72); }
+.lg-step .lg-note { margin-top: 0; }
+.lg-msg { min-height: 26px; padding: 6px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; line-height: 1.35; }
+.lg-err { border-radius: 4px; padding: 3px 8px; color: rgb(var(--bad)); background: rgb(28 8 5 / 0.82); }
+.lg-hint { margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: rgb(var(--faint)); }
+.lg-night .lg-box { border-radius: 4px; border: 1px solid rgb(20 9 3 / 0.7); background: rgb(24 13 7 / 0.8); box-shadow: inset 0 3px 7px rgb(0 0 0 / 0.55), 0 1px 0 rgb(255 214 170 / 0.22); }
+.lg-night .lg-box:focus-within { border-color: #ffbe78; box-shadow: inset 0 3px 7px rgb(0 0 0 / 0.55), 0 0 0 3px rgb(255 190 120 / 0.22); }
+.lg-night .lg-box-bad { border-color: rgb(var(--bad)); }
+
+/* «Kirish» — shkafning qizil tortmasi: login-parol yozilganda yorishadi, tekshirayotganda chiziqlar yuguradi, kirganda yashil */
 .lg-submit {
-  background: linear-gradient(135deg, #d81414, #a60606); box-shadow: 0 14px 28px -14px rgb(199 9 9 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.18);
-  transition: transform 160ms, box-shadow 220ms, opacity 200ms, background 300ms;
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; place-items: center; overflow: hidden; color: #fff;
+  font-weight: 600; font-size: clamp(16px, 1.15cqw, 28px); background: url('./assets/login-drawer.webp') 0 0 / 100% 100%;
 }
-.lg-submit::before {
-  content: ''; position: absolute; inset: 0; transform: translateX(-120%);
-  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.3) 50%, transparent 70%);
-}
-.lg-submit:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 18px 32px -14px rgb(199 9 9 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.18); }
-.lg-submit:not(:disabled):hover::before { transition: transform 750ms ease; transform: translateX(120%); }
-.lg-submit:not(:disabled):active { transform: scale(.985); }
-.lg-submit:disabled { opacity: .45; box-shadow: none; }
-.lg-submit-busy:disabled { opacity: 1; background: repeating-linear-gradient(-45deg, #c70909 0 14px, #ab0707 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
-.lg-submit-ok:disabled { opacity: 1; background: linear-gradient(135deg, #12a33a, #067a22); }
+.lg-submit > span { position: relative; text-shadow: 0 1px 3px rgb(60 0 0 / 0.7); }
+.lg-submit::before, .lg-submit::after { content: ''; position: absolute; inset: 0; }
+.lg-submit::before { background: linear-gradient(rgb(255 40 24 / 0.42), rgb(226 14 10 / 0.4)); transition: opacity 350ms; }
+.lg-submit::after { transform: translateX(-120%); background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%); }
+.lg-submit:not(:disabled):hover::after { transition: transform 750ms ease; transform: translateX(120%); }
+.lg-submit:not(:disabled):active::before { opacity: .55; }
+.lg-submit:disabled::before { opacity: 0; }
+.lg-submit:disabled > span { opacity: .72; }
+.lg-submit:focus-visible { outline: 3px solid #ffbe78; outline-offset: -5px; border-radius: 0; }
+.lg-submit-busy:disabled > span, .lg-submit-ok:disabled > span { opacity: 1; }
+.lg-submit-busy:disabled::before { opacity: 1; background: repeating-linear-gradient(-45deg, rgb(235 24 16 / 0.6) 0 14px, rgb(150 4 4 / 0.6) 14px 28px); background-size: 40px 40px; animation: lg-stripes 700ms linear infinite; }
+.lg-submit-ok:disabled::before { opacity: 1; background: rgb(10 140 40 / 0.86); }
 @keyframes lg-stripes { to { background-position: 40px 0; } }
 
 /* ---------- 3-bosqich: jonli sxema, kichik grafik, shohsupa, vaqt chizig'i, bo'sh holat, mavzu doirasi ---------- */

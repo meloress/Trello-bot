@@ -7,20 +7,23 @@ import { cx, useRevealGuard } from '../components/ui';
 import { playFilm } from '../components/film';
 import wideFilm from '../assets/login-wide.film?url';
 import phoneFilm from '../assets/login-phone.film?url';
+import logo from '../assets/melores-logo.webp';
 
 // Sahifa hammaga ochiq (www.meloreswork.uz, 2026-12-15, user): kirishdan oldin ichki tuzilish — botlar, bo'limlar,
 // sahifa nomlari — yozilmaydi.
 /*
  * Kirish sahifasi (2026-12-22, user: "kirish qismini maksimal darajada chiroyli, kreativ qil") — butun ekran bitta
- * kechki xona: shkaf (oldindan chizilgan kadrlar, components/film.js) va devorda forma.
+ * kechki xona: shkaf (oldindan chizilgan kadrlar, components/film.js). Forma — shkafning o'z bo'limi: tepasidagi tokchada
+ * qizil logo va «since 2010», login-parol yong'oq eshik ustida, «Kirish» — pastdagi qizil tortma. Telefonda film shkafning
+ * yuqorisi, pastini (forma) shu yog'och rasmi bilan sahifaning o'zi davom ettiradi. O'lchamlar: index.css `.lg-form`.
  * Yozilgan sari kech kirib, osma chiroq va shkaf ichi yonadi, xatoda eshik qaltiraydi, kirganda eshiklar va belgi (diafragmadek)
  * ochilib, kamera o'rtasidan yorug'likka o'tadi.
  * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). Kadrlar yuklanmasa forma o'zi ishlayveradi.
  * Parol harflari — belgidagi oltiburchaklar. Harakat prefers-reduced-motion'da o'chadi.
  */
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const WIDE = '(min-width: 1024px)';
-const LYING = '(max-width: 1023px) and (max-height: 520px) and (orientation: landscape)'; // yotqizilgan telefon — faqat forma
+const WIDE = '(min-width: 1180px) and (min-height: 560px)'; // index.css'dagi bilan bir xil
+const LYING = '(min-width: 560px) and (max-height: 559px)'; // yotqizilgan telefon — faqat forma
 const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
@@ -60,15 +63,15 @@ function TwoFactor({ step, onDone, onBack }) {
     }
   };
   return (
-    <form onSubmit={submit} className="mt-6 space-y-3.5" noValidate>
-      <p className="flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13.5px] leading-relaxed text-soft" role="status">
+    <form onSubmit={submit} className="lg-step" noValidate>
+      <p className="lg-note" role="status">
         <ShieldCheck size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
         {backup
           ? (step.sent ? 'Zaxira kodlardan birini yozing (masalan abcde-fghjk). Har biri bir marta ishlaydi.'
             : "Kod Telegram'ga yuborilmadi. Zaxira kodlardan birini yozing (masalan abcde-fghjk).")
           : "Telegram'ga 6 xonali kod yuborildi. 5 daqiqa ichida shu yerga yozing."}
       </p>
-      <p className="text-[12.5px] text-faint">
+      <p className="text-[12.5px] leading-snug text-faint">
         Bu brauzer eslab qolinadi: «Chiqish» bosmaguningizcha kod qayta so'ralmaydi.
       </p>
       <Field id="code" label={backup ? 'Zaxira kod' : 'Telegram kodi'} icon={KeyRound} invalid={Boolean(error)} filled={Boolean(code)}>
@@ -77,11 +80,11 @@ function TwoFactor({ step, onDone, onBack }) {
           onChange={(e) => { setCode(backup ? e.target.value : e.target.value.replace(/\D/g, '')); setError(null); }}
           aria-invalid={Boolean(error)} aria-describedby="code-msg" className={cx(inputCls, !backup && 'tracking-[0.4em] tabular-nums')} />
       </Field>
-      <div id="code-msg" className="min-h-[20px] text-[13px]" aria-live="polite">
-        {error && <p className="lg-pop-in text-bad" role="alert">{error}</p>}
+      <div id="code-msg" className="lg-msg" aria-live="polite">
+        {error && <p className="lg-pop-in lg-err" role="alert">{error}</p>}
       </div>
       <button disabled={busy || (backup ? code.trim().length < 10 : code.length !== 6)}
-        className={cx('lg-submit relative w-full overflow-hidden rounded-xl py-3.5 text-[15.5px] font-semibold text-white', busy && 'lg-submit-busy')}>
+        className={cx('lg-submit', busy && 'lg-submit-busy')}>
         <span className="relative">{busy ? 'Tekshirilmoqda…' : 'Tasdiqlash'}</span>
       </button>
       <div className="flex flex-wrap justify-between gap-2 text-[13px]">
@@ -184,26 +187,22 @@ export default function Login({ onDone, expired }) {
 
   return (
     <>
-      <div className="lg-night relative min-h-[100svh] text-ink">
-        <canvas ref={canvas} className={cx('lg-scene', ready && 'lg-scene-on', ok && 'lg-scene-open')} aria-hidden />
-        <div className={cx('lg-floor', ok && 'lg-away')} aria-hidden />
-
-        <div className={cx('absolute left-5 top-5 z-10 flex items-center gap-3 lg:left-12 lg:top-10', ok && 'lg-away')}>
-          <img src="/mark-white.png" alt="" className="lg-logo-in h-8 w-auto lg:h-10" draggable={false} />
-          <p className="lg-pop-in font-display text-[18px] font-semibold lg:text-[21px]">Melores</p>
-        </div>
-
-        <main className={cx('lg-form relative z-10 flex min-h-[100svh] flex-col justify-end px-5 pb-6 pt-[45svh] lg:ml-auto lg:justify-center lg:px-0 lg:py-12 lg:pr-[max(48px,7vw)]', ok && 'lg-away')}>
-          <div className="mx-auto w-full max-w-[420px] lg:mx-0 lg:ml-auto">
-            <h1 className="font-display text-[27px] font-semibold leading-[1.12] tracking-tight lg:text-[40px]">
-              {ok ? 'Xush kelibsiz' : 'Panelga kirish'}
-            </h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-soft lg:mt-3 lg:text-[17px]">
-              {step ? "Parol to'g'ri. Eshik ochilishiga bir qadam qoldi." : 'Login va parolingizni yozing, eshik ochiladi.'}
-            </p>
+      <div className="lg-night">
+        <div className={cx('lg-stage', ready && 'lg-stage-on', ok && 'lg-stage-open')}>
+          <div className="lg-view">
+            <canvas ref={canvas} className="lg-scene" aria-hidden />
+            {/* Kadrda logo chizilgan; bu — ekran o'quvchi uchun va sahna ochilmasa ko'rinadigani */}
+            <div className="lg-plate">
+              <img src={logo} alt="Melores — mebel va eshiklar" width="900" height="215" draggable={false} />
+              <p>Since 2010</p>
+            </div>
+          </div>
+          <main className={cx('lg-form', ok && 'lg-away')}>
+            <h1 className="lg-title">{ok ? 'Xush kelibsiz' : 'Panelga kirish'}</h1>
+            {!step && !forgot && !expired && <p className="lg-sub">Login va parolingizni yozing, eshik ochiladi.</p>}
 
             {expired && !error && (
-              <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
+              <p className="lg-note" role="status">
                 <Clock size={16} className="mt-px shrink-0 text-faint" aria-hidden />
                 Sessiya muddati tugadi. Davom etish uchun qayta kiring — ochiq sahifangiz saqlanadi.
               </p>
@@ -213,7 +212,7 @@ export default function Login({ onDone, expired }) {
               <TwoFactor step={step} onDone={(user) => { setStep(null); finish(user); }}
                 onBack={(message) => { setStep(null); if (message) setError({ message }); }} />
             ) : (
-            <form onSubmit={submit} className="mt-5 space-y-3 lg:mt-8" noValidate>
+            <form onSubmit={submit} className="lg-step" noValidate>
               <Field id="login" label="Login" icon={User} filled={Boolean(login)}>
                 <input
                   id="login"
@@ -280,9 +279,9 @@ export default function Login({ onDone, expired }) {
                   )}
                 </Field>
 
-                <div id="pw-msg" className="min-h-[20px] space-y-1 pt-2 text-[13px]" aria-live="polite">
+                <div id="pw-msg" className="lg-msg" aria-live="polite">
                   {locked ? (
-                    <p className="lg-pop-in flex items-center gap-1.5 text-bad" role="alert">
+                    <p className="lg-pop-in lg-err flex items-center gap-1.5" role="alert">
                       <AlertTriangle size={14} className="shrink-0" aria-hidden />
                       {/* sanoq har soniya o'zgaradi — ekran o'quvchi uni har soniya o'qimasin */}
                       <span>
@@ -291,7 +290,7 @@ export default function Login({ onDone, expired }) {
                       </span>
                     </p>
                   ) : error ? (
-                    <p className="lg-pop-in text-bad" role="alert">
+                    <p className="lg-pop-in lg-err" role="alert">
                       {error.message}{error.left > 0 && error.left <= 3 && `. Yana ${error.left} ta urinish qoldi`}
                     </p>
                   ) : null}
@@ -305,8 +304,7 @@ export default function Login({ onDone, expired }) {
 
               <button
                 disabled={busy || ok || !login.trim() || !password || Boolean(locked)}
-                className={cx('lg-submit relative w-full overflow-hidden rounded-xl py-3.5 text-[15.5px] font-semibold text-white',
-                  busy && 'lg-submit-busy', ok && 'lg-submit-ok')}
+                className={cx('lg-submit', busy && 'lg-submit-busy', ok && 'lg-submit-ok')}
               >
                 <span className="relative">{ok ? 'Kirdingiz' : busy ? 'Tekshirilmoqda…' : locked ? 'Biroz kuting' : 'Kirish'}</span>
               </button>
@@ -314,28 +312,23 @@ export default function Login({ onDone, expired }) {
             )}
 
             {!step && (
-              <>
-                <div className="mt-4">
-                  <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
-                    className="text-[13px] text-soft underline decoration-line underline-offset-4 hover:text-ink">
-                    Parolni unutdingizmi?
-                  </button>
-                </div>
-                {forgot && (
-                  <div id="forgot" className="lg-pop-in mt-3 flex gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-relaxed text-soft">
+              <div className="lg-foot">
+                <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
+                  className="text-[13px] text-soft underline decoration-line underline-offset-4 hover:text-ink">
+                  Parolni unutdingizmi?
+                </button>
+                {forgot ? (
+                  <p id="forgot" className="lg-pop-in lg-note">
                     <KeyRound size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
-                    <p>
-                      Adminga ayting — u sizga yangi vaqtinchalik parol beradi. Shu bilan kirib, o'zingizga yangisini qo'yasiz.
-                    </p>
-                  </div>
+                    Adminga ayting — u sizga yangi vaqtinchalik parol beradi. Shu bilan kirib, o'zingizga yangisini qo'yasiz.
+                  </p>
+                ) : (
+                  <p className="lg-hint">Begona kompyuter yoki telefonda ishlagach, «Chiqish»ni bosing.</p>
                 )}
-                <p className="mt-4 text-[12.5px] leading-relaxed text-faint">
-                  Begona kompyuter yoki telefonda ishlagach, «Chiqish»ni bosing.
-                </p>
-              </>
+              </div>
             )}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
       {ok && <div className="lg-veil" aria-hidden />}
     </>
