@@ -96,7 +96,7 @@ const FILTERS = [
 ];
 
 export default function Orders({ period }) {
-  const { data, error, loading, reload } = useApi(`/api/a/orders?${qs(period)}`);
+  const { data, error, loading, reload } = useApi(`/api/a/orders?${qs(period)}`, { live: true });
   const [filter, setFilter] = useState('open');
   const [view, setView] = useState(() => { try { return localStorage.getItem('orders.view') === 'table' ? 'table' : 'cal'; } catch (e) { return 'cal'; } });
   const pickView = (v) => { setView(v); try { localStorage.setItem('orders.view', v); } catch (e) { /* bo'sh */ } };
@@ -124,7 +124,7 @@ export default function Orders({ period }) {
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Metric label="Ishlab chiqarishda" value={o.open} tone={o.states.late ? 'bad' : null}
-              sub={`${o.states.late} kechikmoqda · ${o.states.stopped} stopda · ${o.states.kontrol} kontrolda · ${o.states.ontime} vaqtida`}
+              sub={`${o.states.late} kechikmoqda · ${o.list.filter((v) => v.stopped).length} stopda · ${o.list.filter((v) => v.current === 'KONTROL').length} kontrolda · ${o.states.ontime} vaqtida`}
               onClick={() => setFilter('open')} />
             <Metric label="Davrda topshirildi" value={o.delivered.count}
               sub={o.delivered.count ? `o'rtacha ${days(o.delivered.avg_lead_days)}da (zakazdan yopilguncha)` : "bu davrda topshirilgan zakaz yo'q"}
@@ -177,13 +177,12 @@ export default function Orders({ period }) {
           <Pipeline o={o} />
         </>
       ) : (
-        <Card title="Zakazlar"><p className="text-[13.5px] text-faint">Botning zakaz tahlili hali yig'ilmagan — ertalabki hisobotdan keyin paydo bo'ladi.</p></Card>
+        <Card title="Zakazlar"><p className="text-[13.5px] text-faint">Botning zakaz tahlili hali yig'ilmagan — birinchi zakaz tushganda paydo bo'ladi.</p></Card>
       )}
 
       <Holds data={data} period={period} />
       <p className="text-[12.5px] leading-relaxed text-faint">
-        Zakazlar bo'limi — botning ertalabki zakaz tahlilidan (har kuni {o?.updated_at ? `yangilangan: ${fmtDt(o.updated_at)}` : 'ertalab yangilanadi'}); "bugun"ga bog'liq
-        qiymatlar (qolgan kun, hozirgi bosqich kechikishi) sahifa ochilganda qayta hisoblanadi. "Yoshi" — zakaz tushganidan beri (topshirilganda — yopilguncha) o'tgan kun.
+        Zakazlar bo'limi — Trello'dan: karta ko'chsa yoki nomi o'zgarsa, bir daqiqacha ichida shu yerda ham o'zgaradi{o?.updated_at ? ` (oxirgi yangilanish: ${fmtDt(o.updated_at)})` : ''}. "Yoshi" — zakaz tushganidan beri (topshirilganda — yopilguncha) o'tgan kun.
       </p>
       <OrderDialog order={order} onClose={closeOrder} />
     </div>

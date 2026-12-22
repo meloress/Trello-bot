@@ -41,8 +41,10 @@ export const getMe = () => me;
 /** right = sahifa id'si ('orders') yoki amal ('employee.add', 'penalty.cancel', ...). */
 export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.includes(right) || me.rights.actions.includes(right)));
 
-/** GET + loading/error holati; `deps` o'zgarsa qayta yuklaydi. */
-export function useApi(path) {
+const LIVE_MS = 30e3;
+
+/** GET + loading/error holati; `path` o'zgarsa qayta yuklaydi. live — sahifa ochiq turganda jimgina yangilanib turadi. */
+export function useApi(path, { live = false } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const load = useCallback(() => {
     let alive = true;
@@ -55,6 +57,19 @@ export function useApi(path) {
     };
   }, [path]);
   useEffect(load, [load]);
+  useEffect(() => {
+    if (!live) return undefined;
+    let alive = true;
+    const pull = () => {
+      if (document.hidden) return;
+      // o'zgarmagan bo'lsa ekran qayta chizilmaydi; xato bo'lsa eski ma'lumot turaveradi
+      api(path).then((data) => alive && setState((s) => (s.loading || JSON.stringify(s.data) === JSON.stringify(data) ? s : { data, error: null, loading: false })))
+        .catch(() => {});
+    };
+    const t = setInterval(pull, LIVE_MS);
+    document.addEventListener('visibilitychange', pull); // boshqa oynadan qaytganda darhol
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', pull); };
+  }, [path, live]);
   return { ...state, reload: load };
 }
 

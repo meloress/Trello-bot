@@ -327,7 +327,7 @@ def _job():
     rows, calls = [], []
     card = {"id": cid(now - timedelta(minutes=10)), "name": "2700 Ali aka Chilonzor kuxnya ( Jasur ) 03.11 - 03.12",
             "labels": [], "closed": False, "idList": "L1"}
-    history_calls, photos, dms = [], [], []
+    history_calls, photos, dms, board_actions = [], [], [], []
     trello_down, down_calls = False, []
     moves = [{"date": (now - timedelta(minutes=9)).isoformat(), "data": {"list": {"name": "KANTROLNIY AVAZ AKA"}}}]
 
@@ -344,6 +344,8 @@ def _job():
                 raise RuntimeError("Trello javob bermadi")
             if path.endswith("/cards/all"):
                 return list(board)
+            if path == "/boards/B/actions":
+                return [a for a in board_actions if a["date"] >= params["since"]]
             if path.endswith("/lists"):
                 return [{"id": "L1", "name": "KANTROLNIY AVAZ AKA"}, {"id": "L2", "name": "yopilgan zakazlar(punkti kop zakazlar)"},
                         {"id": "L3", "name": "13 DEKABR"}]
@@ -496,6 +498,49 @@ def _job():
         assert run() == 1 and calls == [("send", 500), ("close", 500)], calls
         assert all(r.finished_at for r in rows)
         assert dms == []                                        # kamchilik yo'q — nazoratchiga xabar ham yo'q
+
+        # web panel: karta ko'chdi — tahlil darhol yangilanadi, guruhga xabar YO'Q; o'zgarmasa tarix so'ralmaydi
+        def stamp(sec):
+            return (now + timedelta(seconds=sec)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        live = lambda: asyncio.run(job.run_live(Bot(), Trello))
+        rows.clear()
+        calls.clear()
+        job._live_since = None
+        job._dirty.clear()
+        moves[:] = moves[:1]
+        order = dict(korpus, id=cid(now - timedelta(minutes=10), 40), idList="L1",
+                     name="2706 Olim aka Sergili shkaf ( Jasur ) 03.11 - 10.12")
+        board[:] = [order]
+        assert run() == 1 and rows[0].view["current"] == "KONTROL", rows
+        calls.clear()
+        history_calls.clear()
+        assert live() == 0 and history_calls == [] and calls == []
+        moves.append({"date": stamp(-60), "data": {"listAfter": {"name": "Abdulloh kroy chizish 24 soat"}}})
+        board_actions.append({"date": stamp(-60), "data": {"card": {"id": order["id"]}}})
+        assert live() == 1 and rows[0].view["current"] == "KROY", rows[0].view["current"]
+        assert calls == [], calls
+        history_calls.clear()
+        assert live() == 0 and history_calls == [] and not job._dirty  # bir hodisa ikki marta hisoblanmaydi
+        # bitta zakaz xatosi yo'qolmaydi: keyingi 5 daqiqalik yurishda qayta hisoblanadi
+        good_history = job._history
+
+        async def bad_history(*_a):
+            raise RuntimeError("Trello 429")
+        job._history = bad_history
+        moves.append({"date": stamp(-30), "data": {"listAfter": {"name": "material kegan ishlab chiqarish 72"}}})
+        board_actions.append({"date": stamp(-30), "data": {"card": {"id": order["id"]}}})
+        try:
+            assert live() == 1 and rows[0].view["current"] == "KROY" and job._dirty == {order["id"]}
+        finally:
+            job._history = good_history
+        assert run() == 0 and rows[0].view["current"] == "RASPIL" and not job._dirty and calls == []
+        # Trello javob bermadi — hodisa o'tkazib yuborilmaydi
+        board_actions.append({"date": stamp(-10), "data": {"card": {"id": order["id"]}}})
+        trello_down = True
+        assert live() is None
+        trello_down = False
+        down_calls.clear()
+        assert live() == 1
 
         # nazoratchiga: formati buzuq karta (topic ochilmaydi), botda yo'q Trello odami; sana listidagi nusxa — zakaz emas
         rows.clear()

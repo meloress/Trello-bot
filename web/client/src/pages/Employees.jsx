@@ -469,7 +469,7 @@ export default function Employees({ period }) {
         />
       </Card>
       <p className="text-[12.5px] leading-relaxed text-faint">
-        "Zakaz bosqichlari" — botning ertalabki zakaz tahlilida shu xodim "Kim" deb yozilgan bosqichlar (zakaz rasmlaridagi bilan bir xil).
+        "Zakaz bosqichlari" — botning zakaz tahlilida shu xodim "Kim" deb yozilgan bosqichlar (zakaz rasmlaridagi bilan bir xil).
         "Rejada" — tugatgan bosqichlarining rejadagi sanagacha yopilgan ulushi. Ball — Trello, Checklist va Vazifa botlari hamda panelda qo'lda yozilgan jarima va bonuslar.
       </p>
       {adding && <EmployeeForm onClose={() => setAdding(false)} onSaved={reload} />}

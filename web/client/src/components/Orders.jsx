@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Clock, Flag, PauseCircle, Truck, X } from 'lucide
 import { fmtDt, fmtNum, fmtPct } from '../lib';
 import { Card, Status, cx, useCountUp } from './ui';
 
-/* Zakazlar — botning ertalabki tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
+/* Zakazlar — botning zakaz tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
 export const STAGE = { KONTROL: 'Kontrol', KROY: 'Kroy', RASPIL: 'Raspil', SEH: 'Seh', UST: 'Ustanovka' };
 const STATES = [
@@ -19,8 +19,8 @@ const days = (n) => `${n} kun`;
 /** Taxtadagi filtrlar: holat tugmalari va o'ngdagi sonlar. */
 const FOCUS = {
   late: { title: 'Kechikmoqda', test: (v) => v.state === 'late' },
-  stopped: { title: 'Stopda', test: (v) => v.state === 'stopped' },
-  kontrol: { title: 'Kontrolda', test: (v) => v.state === 'kontrol' },
+  stopped: { title: 'Stopda', test: (v) => v.stopped },
+  kontrol: { title: 'Kontrolda', test: (v) => v.current === 'KONTROL' },
   ontime: { title: 'Vaqtida', test: (v) => v.state === 'ontime' },
   overdue: { title: "Topshirish muddati o'tgan", test: (v) => v.left !== null && v.left < 0 },
   due: { title: '7 kun ichida topshiriladi', test: (v) => v.left !== null && v.left >= 0 && v.left <= 7 },
@@ -125,11 +125,14 @@ export function Board({ o, onOpen }) {
             ))}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {STATES.map((s) => (
-              <button key={s.key} onClick={() => pick(s.key)} aria-pressed={focus === s.key} title={s.hint} disabled={!o.states[s.key]} className="bd-pick">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />{s.label} <b className="num">{o.states[s.key]}</b>
-              </button>
-            ))}
+            {STATES.map((s) => {
+              const n = o.list.filter(FOCUS[s.key].test).length; // stopdagi zakaz kechikkan bo'lsa ham stopda sanaladi (chiziqda — bir marta)
+              return (
+                <button key={s.key} onClick={() => pick(s.key)} aria-pressed={focus === s.key} title={s.hint} disabled={!n} className="bd-pick">
+                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />{s.label} <b className="num">{n}</b>
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="flex gap-1.5">

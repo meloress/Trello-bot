@@ -76,7 +76,7 @@ function SectionTitle({ children, sub }) {
 }
 
 export default function Overview({ period }) {
-  const { data, error, loading, reload } = useApi(`/api/a/overview?${qs(period)}`);
+  const { data, error, loading, reload } = useApi(`/api/a/overview?${qs(period)}`, { live: true });
   const [order, openOrder, closeOrder] = useOrderDialog();
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -87,7 +87,7 @@ export default function Overview({ period }) {
     <div className={cx('space-y-5 transition-opacity', loading && 'opacity-60')}>
       <PageHeader
         title="Umumiy holat"
-        sub={orders?.updated_at ? `Zakazlar holati bot tahlilidan, ${fmtDt(orders.updated_at)}` : null}
+        sub={orders?.updated_at ? `Zakazlar Trello bilan birga yangilanadi, oxirgisi ${fmtDt(orders.updated_at)}` : null}
       />
 
       {/* 1. Zakazlar — ishxonaning asosiy ishi */}
@@ -96,7 +96,7 @@ export default function Overview({ period }) {
       ) : (
         <p className="flex items-start gap-2 rounded-card border border-line bg-panel px-5 py-4 text-[14px] text-soft">
           <Info size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden />
-          Zakazlar tahlili hali yig'ilmagan. Bot uni har kuni ertalab zakaz rasmlari bilan birga yangilaydi.
+          Zakazlar tahlili hali yig'ilmagan. Birinchi zakaz tushganda paydo bo'ladi.
         </p>
       )}
 
@@ -211,7 +211,7 @@ export default function Overview({ period }) {
 
       <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-faint">
         <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
-        Zakazlar bo'limi botning ertalabki tahlilidan (zakaz rasmlari bilan bir xil hisob, "qolgan kun" hozirgi vaqtga qayta hisoblanadi).
+        Zakazlar bo'limi Trello'dan, bir daqiqacha ichida yangilanadi (zakaz rasmlari bilan bir xil hisob, "qolgan kun" hozirgi vaqtga qayta hisoblanadi).
         Xodim bosqichlari: muddatsiz yoki 10 daqiqadan qisqa bosqichlar baholanmaydi — bot ham ularga ball yozmaydi.
       </p>
 

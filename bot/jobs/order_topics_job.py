@@ -9,6 +9,8 @@ shablonini (`services/order_template.py`) o'sha topicga yuborib turadi
   - shablon HAR KUNI ertalab 09:00 da har bir ochiq zakaz topiciga yuboriladi
     (`run_daily`); topic ochilganda birinchi xabar darhol, zakaz tugaganda
     oxirgi holat yuboriladi va topic yopiladi (5 daqiqalik `run`);
+  - web panel (`order_topics.view`): Trello'da karta o'zgarsa ~20 soniyada qayta
+    hisoblanadi (`run_live`, 2026-12-22) — guruhga xabar ketmaydi;
   - karta nomi o'zgarsa — topic nomi ham; zakaz ustanovkadan chiqib yopilsa — topic yopiladi.
 
 Bot Trello'ga HECH NARSA yozmaydi. `ORDER_GROUP_CHAT_ID` yoki
@@ -52,6 +54,12 @@ SEND_GAP_SECONDS = 3.5
 _lock = asyncio.Lock()
 # ertalab Trello/Telegram javob bermasa: 6 marta, 5 daqiqadan — 30 daqiqa
 DAILY_ATTEMPTS, DAILY_RETRY_SECONDS = 6, 300
+# web panel uchun: shu hodisalar zakaz tahlilini o'zgartiradi (nom — muddat va mijoz shu yerda)
+_LIVE_FILTER = ("updateCard:idList,updateCard:closed,updateCard:name,addMemberToCard,"
+                "createCard,copyCard,deleteCard,moveCardToBoard,moveCardFromBoard")
+LIVE_CATCH_UP = timedelta(hours=24)  # deploydan keyin shu vaqt ichidagi o'zgarishlar qayta hisoblanadi
+_live_since: str | None = None  # oxirgi ko'rilgan hodisa vaqti (Trello yozuvi)
+_dirty: set[str] = set()  # o'zgargan, tahlili hali yangilanmagan kartalar (xato bersa — 5 daqiqalik yurishda qayta)
 _HISTORY = "updateCard:idList,createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem"
 
 
@@ -281,7 +289,7 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
         card = cards_by_id.get(row.card_id)
         number = (order_template.order_number(card["name"]) if card else None) or row.order_number
         groups.setdefault((row.thread_id, number), []).append((row, card))
-    cache, people, sent, finished_threads = {}, None, 0, set()
+    cache, people, sent, finished_threads, failed = {}, None, 0, set(), set()
     for (thread_id, number), members in groups.items():
         changes = {row.id: {} for row, _ in members}
         for row, card in members:
@@ -291,8 +299,9 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                 changes[row.id]["order_number"] = number
         live = [(row, card) for row, card in members if card is not None]
         try:
-            # tarix (Trello so'rovi) faqat kerak bo'lganda: ertalab, yangi karta, hamma kartasi yopilgan listda bo'lsa
-            if live and (daily or any(row.signature is None for row, _ in live) or all(
+            # tarix (Trello so'rovi) faqat kerak bo'lganda: ertalab, yangi karta, Trello'da o'zgargan
+            # karta (web panel uchun, xabarsiz), hamma kartasi yopilgan listda bo'lsa
+            if live and (daily or any(row.card_id in _dirty for row, _ in members) or any(row.signature is None for row, _ in live) or all(
                     order_template.stage_kind(list_names.get(card.get("idList"))) in order_template.FINISH_KINDS
                     for _, card in live)):
                 if people is None:
@@ -337,6 +346,7 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                         changes[row.id]["finished_at"] = now
         except Exception:
             logger.exception("order_topics: zakaz %s yangilanmadi", number)
+            failed.update(row.card_id for row, _ in live)
             if report is not None:
                 report.setdefault("failed", []).append(str(number))
         for row, card in live:
@@ -355,9 +365,13 @@ async def _update(bot: Bot, chat_id: int, trello, cards_by_id: dict, list_names:
                         await session.commit()
                 except Exception:
                     logger.exception("order_topics: zakaz %s holati saqlanmadi", number)
+                    failed.add(row.card_id)
                     continue
                 if "finished_at" in changes[row.id]:
                     finished_threads.add(row.thread_id)
+
+    _dirty.clear()
+    _dirty.update(failed)
 
     # topicdagi hamma zakaz tugagan bo'lsa — yopiladi (o'chirilmaydi, tarix qoladi)
     if finished_threads:
@@ -408,6 +422,36 @@ async def run(bot: Bot, trello_factory=_trello, daily: bool = False, report: dic
         return 0
     async with _lock:
         return await _run(bot, chat_id, trello_factory, daily, report)
+
+
+async def run_live(bot: Bot, trello_factory=_trello) -> int | None:
+    """Web panel Trello bilan birga yursin (2026-12-22): doskada karta o'zgargan bo'lsagina o'sha
+    zakazlar qayta hisoblanadi. O'zgarish yo'q — bitta yengil so'rov. Qaytaradi: o'zgargan kartalar soni."""
+    global _live_since
+    chat_id = settings.order_group_chat_id
+    if not chat_id or _since() is None or _lock.locked():  # band — hodisalar keyingi yurishda o'qiladi
+        return 0
+    async with _lock:
+        since = _live_since or (datetime.now(timezone.utc) - LIVE_CATCH_UP).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        try:
+            async with trello_factory() as trello:
+                board_id = (nazorat_trello_watch_job._board_id
+                            or await nazorat_trello_watch_job._resolve_board_id(trello))
+                if not board_id:
+                    return 0
+                actions = await trello._request("GET", f"/boards/{board_id}/actions", params={
+                    "filter": _LIVE_FILTER, "since": since, "limit": 1000, "fields": "date,data",
+                    "member": "false", "memberCreator": "false"})
+        except Exception as exc:  # keyingi yurishda shu joydan qayta o'qiladi
+            logger.warning("order_topics: Trello hodisalari o'qilmadi: %s", exc)
+            return None
+        new = [a for a in actions or [] if a["date"] > since]
+        _live_since = max((a["date"] for a in new), default=since)
+        changed = {(a.get("data") or {}).get("card", {}).get("id") for a in new} - {None}
+        if changed:
+            _dirty.update(changed)
+            await _run(bot, chat_id, trello_factory, daily=False)
+        return len(changed)
 
 
 async def _run(bot: Bot, chat_id: int, trello_factory, daily: bool, report: dict | None = None) -> int | None:

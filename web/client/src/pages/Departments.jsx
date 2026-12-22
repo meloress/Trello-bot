@@ -167,7 +167,7 @@ function WorkVsSla({ rows }) {
 }
 
 export default function Departments({ period }) {
-  const { data, error, loading, reload } = useApi(`/api/a/departments?${qs(period)}`);
+  const { data, error, loading, reload } = useApi(`/api/a/departments?${qs(period)}`, { live: true });
   const [picked, setPicked] = useState(null);
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -243,7 +243,7 @@ export default function Departments({ period }) {
         />
       </Card>
       <p className="text-[12.5px] leading-relaxed text-faint">
-        "Ishlab chiqarish oqimi" — botning ertalabki zakaz tahlili (zakaz rasmlari bilan bir xil). Bo'lim kartalari va jadval — Trello'da kartaga
+        "Ishlab chiqarish oqimi" — botning zakaz tahlili (Trello bilan birga yangilanadi, zakaz rasmlari bilan bir xil). Bo'lim kartalari va jadval — Trello'da kartaga
         a'zo qilingan xodimlarning bosqichlari: o'z vaqtida foizi faqat muddati bor va 10 daqiqadan uzoq bosqichlardan hisoblanadi.
         Ball — bo'lim xodimlariga uchala botdan va qo'lda yozilgan jarima va bonuslar yig'indisi.
       </p>

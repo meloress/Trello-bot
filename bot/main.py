@@ -173,6 +173,9 @@ async def main() -> None:
     scheduler.add_job(
         order_topics_job.run, "interval", minutes=5, args=[bot], id="order_topics_job"
     )
+    scheduler.add_job(  # web panel: Trello'dagi o'zgarish ~20 soniyada ko'rinsin
+        order_topics_job.run_live, "interval", seconds=20, args=[bot], id="order_topics_live_job"
+    )
     order_topics_job.schedule_daily(bot, app_settings.order_topics_time)
 
     scheduler.start()
