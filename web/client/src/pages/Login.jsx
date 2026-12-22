@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle, Check, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, ShieldCheck, User,
+  AlertTriangle, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, ShieldCheck, User,
 } from 'lucide-react';
 import { api, fmtWait } from '../lib';
 import { cx, useRevealGuard } from '../components/ui';
@@ -8,30 +8,14 @@ import { cx, useRevealGuard } from '../components/ui';
 // Sahifa hammaga ochiq (www.meloreswork.uz, 2026-12-15, user): kirishdan oldin ichki tuzilish — botlar, bo'limlar,
 // sahifa nomlari — yozilmaydi.
 /*
- * Kirish formasi (2026-12-12, user: chap tomon eski holida, o'ng tomon animatsiyali premium).
- * Orqada sekin suzuvchi oltiburchak to'r va yorug'lik dog'lari, shisha karta (sichqoncha ortidan yorug'lik),
- * avatar: login yozilsa bosh harfi chiqadi, parol yozilgan sari halqasi to'ladi; tekshirayotganda aylanadi,
- * xatoda qizarib silkinadi, kirganda yashil belgi. Maydon fokusda — aylanuvchi rangli hoshiya.
- * Parol harflari — oltiburchaklar. Harakat — index.css `.lg-*`, prefers-reduced-motion'da o'chadi.
+ * Kirish sahifasi (2026-12-22, user: "kirish qismini maksimal darajada chiroyli, kreativ qil") — butun ekran bitta
+ * kechki sahna: 3D shkaf (components/cabinet3d.js, faqat shu yerda dinamik yuklanadi) va devorda forma.
+ * Yozilgan sari shkaf ichi yorishadi, xatoda eshik qaltiraydi, kirganda eshiklar ochilib kamera ichkariga kiradi.
+ * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). WebGL bo'lmasa forma o'zi ishlayveradi.
+ * Parol harflari — belgidagi oltiburchaklar. Harakat prefers-reduced-motion'da o'chadi.
  */
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const RING = 2 * Math.PI * 34; // avatar halqasi uzunligi (r = 34)
-
-function Avatar({ login, progress, state }) {
-  const initial = login.trim().charAt(0).toUpperCase();
-  return (
-    <div className={cx('lg-avatar', `lg-av-${state}`)} aria-hidden>
-      <svg viewBox="0 0 80 80" className="lg-ring">
-        <circle cx="40" cy="40" r="34" className="lg-ring-track" />
-        <circle cx="40" cy="40" r="34" className="lg-ring-fill"
-          style={{ strokeDasharray: RING, strokeDashoffset: RING * (1 - (state === 'busy' ? 0.28 : state === 'ok' ? 1 : progress)) }} />
-      </svg>
-      <span key={state === 'ok' ? 'ok' : initial || 'none'} className="lg-av-face">
-        {state === 'ok' ? <Check size={28} strokeWidth={2.6} /> : initial || <User size={26} />}
-      </span>
-    </div>
-  );
-}
+const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
   return (
@@ -108,7 +92,9 @@ function TwoFactor({ step, onDone, onBack }) {
 }
 
 export default function Login({ onDone, expired }) {
-  const card = useRef(null);
+  const canvas = useRef(null);
+  const scene = useRef(null);
+  const [ready, setReady] = useState(false);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
   const guard = useRevealGuard(password); // brauzer qo'ygan parolni ko'z tugmasi ochmaydi
@@ -118,7 +104,6 @@ export default function Login({ onDone, expired }) {
   const [forgot, setForgot] = useState(false);
   const [caps, setCaps] = useState(false);
   const [error, setError] = useState(null); // { message, left }
-  const [shake, setShake] = useState(0); // xato soni — silkinish har safar qayta o'ynasin
   const [lockedUntil, setLockedUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
@@ -138,12 +123,18 @@ export default function Login({ onDone, expired }) {
   const change = (set) => (e) => { set(e.target.value); if (!locked) setError(null); };
   const keys = (e) => { setCaps(Boolean(e.getModifierState?.('CapsLock'))); if (e.type === 'keydown') guard.check(); };
   const visible = show && !guard.locked;
-  // kartadagi yorug'lik sichqoncha ortidan yuradi
-  const spot = (e) => {
-    const r = card.current.getBoundingClientRect();
-    card.current.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    card.current.style.setProperty('--my', `${e.clientY - r.top}px`);
-  };
+  useEffect(() => {
+    let gone = false;
+    import('../components/cabinet3d').then(({ createCabinet }) => {
+      if (gone) return;
+      scene.current = createCabinet(canvas.current, { still: reduced() });
+      setReady(true);
+    }).catch(() => { /* WebGL yo'q yoki fayl yuklanmadi — forma sahnasiz ishlaydi */ });
+    return () => { gone = true; scene.current?.destroy(); scene.current = null; };
+  }, []);
+  // kod so'ralayotganda parol allaqachon to'g'ri — chiroq yoniq turadi
+  const glow = locked ? 0 : step ? 0.9 : (login.trim() ? 0.25 : 0) + 0.75 * Math.min(password.length / FULL_PASSWORD, 1);
+  useEffect(() => { if (!ok) scene.current?.light(glow); }, [glow, ready, ok]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -162,7 +153,8 @@ export default function Login({ onDone, expired }) {
   const finish = (user) => {
     if (reduced()) return onDone(user);
     setOk(true);
-    setTimeout(() => onDone(user), 750);
+    scene.current?.open();
+    setTimeout(() => onDone(user), scene.current ? 1500 : 300);
   };
   const fail = (err) => {
     if (err.status === 429) {
@@ -170,49 +162,32 @@ export default function Login({ onDone, expired }) {
       setNow(Date.now());
     }
     setError({ message: err.message, left: err.data?.attempts_left });
-    setShake((n) => n + 1);
+    scene.current?.knock();
     setPassword('');
     input.current?.focus();
     setBusy(false);
   };
   const invalid = Boolean(error) && !locked;
-  const state = ok ? 'ok' : busy ? 'busy' : invalid || locked ? 'bad' : 'idle';
 
   return (
-    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.1fr_1fr]">
-      <aside className="lg-aside hidden flex-col justify-between bg-rail p-12 text-rail-ink lg:flex">
-        <span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden /><span className="lg-fhex" aria-hidden />
-        <div className="flex items-center gap-3">
-          <img src="/mark-white.png" alt="" className="lg-logo-in h-9 w-auto" draggable={false} />
-          <p className="lg-pop-in font-display text-[19px] font-semibold">Melores</p>
+    <>
+      <div className="lg-night relative min-h-[100svh] text-ink">
+        <canvas ref={canvas} className={cx('lg-scene', ready && 'lg-scene-on')} aria-hidden />
+        <div className="lg-floor lg:hidden" aria-hidden />
+
+        <div className={cx('absolute left-5 top-5 z-10 flex items-center gap-3 lg:left-12 lg:top-10', ok && 'lg-away')}>
+          <img src="/mark-white.png" alt="" className="lg-logo-in h-8 w-auto lg:h-10" draggable={false} />
+          <p className="lg-pop-in font-display text-[18px] font-semibold lg:text-[21px]">Melores</p>
         </div>
-        <h2 className="font-display text-[40px] font-semibold leading-[1.1] tracking-tight">
-          <span className="lg-line"><span>Har bir zakaz,</span></span>
-          <span className="lg-line"><span>har bir bosqich,</span></span>
-          <span className="lg-line"><span>har bir xodim.</span></span>
-        </h2>
-        <span aria-hidden />
-      </aside>
 
-      <main className="lg-stage relative flex flex-col items-center justify-center overflow-hidden px-4 py-10">
-        <div className="lg-mesh" aria-hidden />
-        <div className="lg-blob lg-blob-a" aria-hidden />
-        <div className="lg-blob lg-blob-b" aria-hidden />
-
-        <div className="relative z-10 w-full max-w-[400px]">
-          <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <img src="/mark-red.png" alt="" className="lg-logo-in h-8 w-auto" draggable={false} />
-            <p className="font-display text-[17px] font-semibold leading-tight text-ink">Melores</p>
-          </div>
-
-          <div ref={card} onPointerMove={spot} className={cx('lg-card', ok && 'lg-card-ok')}>
-            <div key={shake} className={cx('flex justify-center', shake > 0 && 'lg-shake')}>
-              <Avatar login={login} progress={Math.min(password.length / 8, 1)} state={state} />
-            </div>
-            <h1 className="mt-4 text-center font-display text-[24px] font-semibold tracking-tight text-ink">
+        <main className={cx('lg-form relative z-10 flex min-h-[100svh] flex-col justify-end px-5 pb-6 pt-[45svh] lg:ml-auto lg:justify-center lg:px-0 lg:py-12 lg:pr-[max(48px,7vw)]', ok && 'lg-away')}>
+          <div className="mx-auto w-full max-w-[420px] lg:mx-0 lg:ml-auto">
+            <h1 className="font-display text-[27px] font-semibold leading-[1.12] tracking-tight lg:text-[40px]">
               {ok ? 'Xush kelibsiz' : 'Panelga kirish'}
             </h1>
-            <p className="mt-1 text-center text-[14px] text-soft">Sizga berilgan login va parolni yozing.</p>
+            <p className="mt-2 text-[15px] leading-relaxed text-soft lg:mt-3 lg:text-[17px]">
+              {step ? "Parol to'g'ri. Eshik ochilishiga bir qadam qoldi." : 'Login va parolingizni yozing, eshik ochiladi.'}
+            </p>
 
             {expired && !error && (
               <p className="mt-5 flex gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] text-soft" role="status">
@@ -225,7 +200,7 @@ export default function Login({ onDone, expired }) {
               <TwoFactor step={step} onDone={(user) => { setStep(null); finish(user); }}
                 onBack={(message) => { setStep(null); if (message) setError({ message }); }} />
             ) : (
-            <form onSubmit={submit} className="mt-6 space-y-3.5" noValidate>
+            <form onSubmit={submit} className="mt-5 space-y-3 lg:mt-8" noValidate>
               <Field id="login" label="Login" icon={User} filled={Boolean(login)}>
                 <input
                   id="login"
@@ -325,27 +300,31 @@ export default function Login({ onDone, expired }) {
             </form>
             )}
 
-            <div className="mt-4 text-center">
-              <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
-                className="text-[13px] text-soft underline decoration-line underline-offset-4 hover:text-ink">
-                Parolni unutdingizmi?
-              </button>
-            </div>
-            {forgot && (
-              <div id="forgot" className="lg-pop-in mt-3 flex gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-relaxed text-soft">
-                <KeyRound size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
-                <p>
-                  Adminga ayting — u sizga yangi vaqtinchalik parol beradi. Shu bilan kirib, o'zingizga yangisini qo'yasiz.
+            {!step && (
+              <>
+                <div className="mt-4">
+                  <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} aria-controls="forgot"
+                    className="text-[13px] text-soft underline decoration-line underline-offset-4 hover:text-ink">
+                    Parolni unutdingizmi?
+                  </button>
+                </div>
+                {forgot && (
+                  <div id="forgot" className="lg-pop-in mt-3 flex gap-2.5 rounded-lg bg-sunken px-3 py-2.5 text-[13px] leading-relaxed text-soft">
+                    <KeyRound size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
+                    <p>
+                      Adminga ayting — u sizga yangi vaqtinchalik parol beradi. Shu bilan kirib, o'zingizga yangisini qo'yasiz.
+                    </p>
+                  </div>
+                )}
+                <p className="mt-4 text-[12.5px] leading-relaxed text-faint">
+                  Begona kompyuter yoki telefonda ishlagach, «Chiqish»ni bosing.
                 </p>
-              </div>
+              </>
             )}
           </div>
-
-          <p className="mt-5 px-2 text-center text-[12.5px] leading-relaxed text-faint">
-            Begona kompyuter yoki telefonda ishlagach, «Chiqish»ni bosing.
-          </p>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+      {ok && <div className="lg-veil" aria-hidden />}
+    </>
   );
 }
