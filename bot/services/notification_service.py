@@ -470,9 +470,10 @@ async def notify_packing_done(bot: Bot, order_id: int, *, scanner_ids: list[int]
     if manual_n:
         minutes = max(1, round((last - first).total_seconds() / 60))
         text += f"\n✍️ Qo'lda belgilangan: {manual_n} dona, {minutes} daqiqada"
-    # ponytail: vaqtinchalik (2026-12-15) — sinov zakazi 9901: video rahbarlarga emas, sinovchining o'ziga qaytadi.
+    # ponytail: vaqtinchalik (2026-12-15) — sinov zakazlari 9901 (korpus), 9902 (fasad): video rahbarlarga emas,
+    # sinovchining o'ziga qaytadi.
     # Sinov tugagach («tozala») shu ikki qator o'chiriladi.
-    if order.order_number == "9901":
+    if order.order_number in ("9901", "9902"):
         bosses, workers = dict(workers), {}
     for employee_id, telegram_id in workers.items():
         if employee_id not in bosses:
