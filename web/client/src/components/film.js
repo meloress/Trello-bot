@@ -4,11 +4,12 @@
  * WebP kadrlar ko'rsatiladi: rasm asosiy oqimdan tashqarida ochiladi, telefon ulgurmasa kadr tashlab ketiladi.
  *
  * .film = ketma-ket yopishtirilgan WebP fayllar (har birining uzunligi o'z RIFF sarlavhasida). Yuklanishi bilan o'ynaydi.
- * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, o'rtasidan ichkariga kiriladi.
+ * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, o'rtasidan ichkariga kiriladi;
+ * END dan keyingi DENIED ta kadr — xato parol: eshiklar yopilib uriladi, chiroq lipillab o'chadi, javonlar qizil yonib so'nadi.
  */
-export const BUILT = 44, LIT = 60, END = 96;
+export const BUILT = 44, LIT = 60, END = 96, DENIED = 32;
 const TICK = 1000 / 24;
-const SLAM = [6, 1, 3, 0, 2, 0, 1, 0]; // noto'g'ri parol: eshik yopilib qaltiraydi (BUILT dan surilish)
+const SLAM = 6; // xato parol kadrlari ichida eshik urilgan payt
 
 /** Oqimdagi baytlardan to'liq WebP'larni ajratadi; qolgan qismini qaytaradi. */
 export function takeFrames(buf, onFrame) {
@@ -34,12 +35,27 @@ export function nextFrame(pos, goal, n) {
  */
 export const canStart = (n, ms) => n > BUILT || (n >= 4 && ((BUILT + 1 - n) * ms) / n < BUILT * TICK * 0.8);
 
-/** Birinchi kadr chizilganda `onReady`, hammasi kelganda `onLoaded`. Yuklanmasa yoki WebP ochilmasa `onFail` — forma sahnasiz ishlayveradi. */
+/**
+ * Xato parol: ko'rsatiladigan kadrlar ro'yxati. Eshik hozir qancha ochiq bo'lsa, yopilish o'sha joyidan boshlanadi
+ * (scene.py `swing`: ochiqlik = 1 − t²). Kadrlar hali kelmagan bo'lsa — yorishish shunchaki teskari o'ynaydi.
+ */
+export function denyFrames(pos, loaded) {
+  const at = Math.min(pos, LIT), list = [];
+  if (loaded <= END + DENIED) {
+    for (let i = at - 2; i > BUILT - 2; i -= 2) list.push(Math.max(BUILT, i));
+    return list;
+  }
+  const from = Math.max(0, Math.round((SLAM + 1) * Math.sqrt(1 - (at - BUILT) / (LIT - BUILT))) - 1);
+  for (let i = END + 1 + from; i <= END + DENIED; i += 1) list.push(i);
+  return list;
+}
+
+/** Birinchi kadr chizilganda `onReady`, kirish uchun keragi kelganda `onLoaded`. Yuklanmasa yoki WebP ochilmasa `onFail` — forma sahnasiz ishlayveradi. */
 export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail }) {
   const ctx = canvas.getContext('2d');
   const stop = new AbortController();
   const frames = [];
-  let pos = -1, goal = BUILT, slam = [], last = 0, started = still, awake = false;
+  let pos = -1, goal = BUILT, slam = [], onSlam = null, last = 0, started = still, awake = false, loaded = false;
 
   const load = async () => {
     const res = await fetch(url, { signal: stop.signal });
@@ -54,25 +70,29 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
       buf.set(rest); buf.set(value, rest.length);
       rest = takeFrames(buf, (f) => frames.push(new Blob([f], { type: 'image/webp' })));
       started ||= canStart(frames.length, performance.now() - t0);
+      if (!loaded && frames.length > END) { loaded = true; onLoaded?.(); } // xato parol kadrlari fonda kelaveradi
       wake();
     }
     reader.cancel();
-    onLoaded?.();
+    if (!loaded) onLoaded?.();
   };
   const show = async (i) => {
     const bmp = await createImageBitmap(frames[i]);
     if (stop.signal.aborted) return;
     if (canvas.width !== bmp.width) { canvas.width = bmp.width; canvas.height = bmp.height; }
+    ctx.globalAlpha = i > END && pos <= END ? 0.5 : 1; // yopilish boshi: chiroq kuchi sal farq qilsa ham sakramaydi
     ctx.drawImage(bmp, 0, 0);
     bmp.close();
     if (pos < 0) onReady();
     pos = i;
+    if (onSlam && (i >= END + 1 + SLAM || i === BUILT)) { onSlam(); onSlam = null; }
   };
   /** Keyingi ko'rsatiladigan kadr; hozircha qiladigan ish bo'lmasa -1 */
   const pick = (late) => {
     if (still) return frames[goal] && goal !== pos ? goal : -1;
     if (pos < 0) return frames.length ? 0 : -1;
-    if (slam.length) return Math.min(BUILT + slam[0], frames.length - 1); // film hali to'liq kelmagan bo'lishi mumkin
+    if (slam.length) { slam.splice(0, Math.min(late, 3, slam.length) - 1); return slam.shift(); }
+    if (pos > END) pos = BUILT; // xato parol tugadi: oxirgi kadr = yopiq shkaf
     if (pos === goal || !(started || goal === END)) return -1;
     const want = Math.min(nextFrame(pos, goal, Math.min(late, 3)), frames.length - 1);
     return want === pos ? -1 : want;
@@ -84,7 +104,6 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
       const want = pick(late);
       if (want < 0) { awake = false; return; } // turibdi — sikl ham to'xtaydi (batareya); wake() uyg'otadi
       last = late > 3 ? now : last + late * TICK;
-      slam.shift();
       if (want !== pos) await show(want);
     }
     requestAnimationFrame(run);
@@ -97,13 +116,14 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
     requestAnimationFrame(run);
   };
   const fail = (e) => { if (!stop.signal.aborted) { stop.abort(); onFail(e); } };
-  load().catch(fail);
+  load().catch((e) => loaded || fail(e)); // kirishga keragi keldi — xato parol kadrlari kelmasa ham sahna qoladi
 
   return {
     /** 0..1 — ichkaridagi chiroq va eshik tirqishi */
     light(v) { goal = BUILT + Math.round(Math.min(1, Math.max(0, v)) * (LIT - BUILT)); wake(); },
-    knock() { if (!still && pos >= BUILT) { slam = [...SLAM]; wake(); } },
-    open() { slam = []; goal = END; wake(); },
+    /** Xato parol; `hit` — eshik urilgan payt */
+    knock(hit) { if (!still && pos >= BUILT) { slam = denyFrames(pos > END ? BUILT : pos, frames.length); onSlam = slam.length ? hit : null; wake(); } },
+    open() { slam = []; onSlam = null; if (pos > END) pos = BUILT; goal = END; wake(); },
     destroy() { stop.abort(); },
   };
 }

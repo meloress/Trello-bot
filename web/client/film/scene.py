@@ -2,7 +2,7 @@
 Kirish sahifasidagi shkaf sahnasi — kadrlar shu yerdan chiziladi (serverda emas, qo'lda, videokartali kompyuterda).
   1) vaqtinchalik papkada: py -3.11 -m venv v; pip install bpy==4.5.9 --extra-index-url https://download.blender.org/pypi/
   2) python textures.py                        — Poly Haven (CC0) teksturalari va buyumlari: tex/, mod/
-  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-96 fw 64; python scene.py phone 0-96 fp 72   (RTX 3050: ~30 daqiqa)
+  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-96 fw 64; python scene.py phone 0-96 fp 72   (RTX 3050: ~30 daqiqa); so'ng ikkalasini 100-131 bilan (xato parol)
      python scene.py skin 60 sk 64 200     — telefon formasining yog'ochi va tortmasi (assets/login-wood.webp, login-drawer.webp shundan qirqilgan)
   4) python pack.py fp ../src/assets/login-phone.film 780 62; python pack.py fw ../src/assets/login-wide.film 0 70
 Sinov: python scene.py wide 0,44,60,74 t 40 40    (MODE KADRLAR PAPKA NAMUNA FOIZ)
@@ -14,6 +14,7 @@ from mathutils import Vector
 mode, fr, out = sys.argv[1:4]; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 96; pct = int(sys.argv[5]) if len(sys.argv) > 5 else 100
 HERE = os.path.abspath('.').replace('\\', '/')
 A, B, C = 44, 60, 96            # yig'ildi | chiroq to'liq, eshik qiya | ichkarida
+N0, NN = 100, 32                # xato parol: 32 kadr, 60-kadr holatidan boshlanib 44-kadr holatida tugaydi
 skin = mode == 'skin'; wide = mode == 'wide' or skin   # phone: shkafning yuqorisi, pastini (forma) sahifaning o'zi davom ettiradi
 W, H, D, T = (1.95, 2.35, 0.58, 0.028) if wide else (1.45, 1.54, 0.58, 0.028)
 BASE, SPLIT, AJAR = 0.52, 0.36 if wide else 0.27, 0.46
@@ -282,8 +283,8 @@ def solid(op, at, mat, **k):
     for p in o.data.polygons: p.use_smooth = True
     return o
 globe = solid(bpy.ops.mesh.primitive_uv_sphere_add, (LX, LY, LZ), glass, radius=0.135, segments=64, ring_count=32); globe.visible_shadow = False
-solid(bpy.ops.mesh.primitive_cylinder_add, (LX, LY, LZ + 0.145), brass, radius=0.034, depth=0.05, vertices=48)
-solid(bpy.ops.mesh.primitive_cylinder_add, (LX, LY, LZ + 2.2), black, radius=0.0035, depth=4.1, vertices=12)
+cap = solid(bpy.ops.mesh.primitive_cylinder_add, (LX, LY, LZ + 0.145), brass, radius=0.034, depth=0.05, vertices=48)
+cord = solid(bpy.ops.mesh.primitive_cylinder_add, (LX, LY, LZ + 2.2), black, radius=0.0035, depth=4.1, vertices=12)
 
 # ---------- yorug'lik
 def area(at, to, sx, sy, power, color, gloss=True):
@@ -292,12 +293,12 @@ def area(at, to, sx, sy, power, color, gloss=True):
 def akey(l, pts, path='energy'):
     for f, v in pts: setattr(l, path, v); l.keyframe_insert(path, frame=f)
     for k in (l.animation_data or l.id_data.animation_data).action.fcurves[-1].keyframe_points: k.interpolation = 'LINEAR'
-area((2.7, -3.3, 3.5), (-0.1, 0, 1.1), 1.7, 1.7, 72, (1.0, 0.90, 0.78), False)
-area((-3.8, -1.6, 2.6), (-0.6, 0, 1.2), 0.8, 2.6, 26, (0.55, 0.82, 0.95))
-area((FX + 0.2, -2.6, NZ1 + 0.5), (FX, NY, (NZ0 + NZ1) / 2), 0.9, 0.3, 5, (1.0, 0.92, 0.82), False)      # logo old tomondan
-if wide: area((4.6, -3.6, 1.5), (FX, -0.3, 0.7), 0.7, 2.4, 22, (1.0, 0.86, 0.72))
+room = [area((2.7, -3.3, 3.5), (-0.1, 0, 1.1), 1.7, 1.7, 72, (1.0, 0.90, 0.78), False),
+        area((-3.8, -1.6, 2.6), (-0.6, 0, 1.2), 0.8, 2.6, 26, (0.55, 0.82, 0.95)),
+        area((FX + 0.2, -2.6, NZ1 + 0.5), (FX, NY, (NZ0 + NZ1) / 2), 0.9, 0.3, 5, (1.0, 0.92, 0.82), False)]     # logo old tomondan
+if wide: room.append(area((4.6, -3.6, 1.5), (FX, -0.3, 0.7), 0.7, 2.4, 22, (1.0, 0.86, 0.72)))
 w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.30, 0.45, 0.50, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.10
-area((-2.6, -6.5, 1.0), (-0.2, 0, 0.5), 1.2, 2.2, 5, (1.0, 0.93, 0.85))
+room.append(area((-2.6, -6.5, 1.0), (-0.2, 0, 0.5), 1.2, 2.2, 5, (1.0, 0.93, 0.85)))
 # derazadan tushgan kechki quyosh: panjara va barg soyasi (o'zi kadrda ko'rinmaydi)
 sl = bpy.data.lights.new('sun', 'SPOT'); sl.color = (1.0, 0.50, 0.24); sl.spot_size = 0.62; sl.spot_blend = 0.2; sl.shadow_soft_size = 0.05
 so = bpy.data.objects.new('sun', sl); col.objects.link(so); SP, ST = Vector((-5.5, -9.0, 4.3)), Vector((-0.62 if wide else -0.40, -D / 2, 1.42 if wide else MZ + 0.06)); so.location = SP; so.rotation_euler = (ST - SP).to_track_quat('-Z', 'Y').to_euler()
@@ -316,7 +317,7 @@ for sk, pts in ((endE, ((A, 0), (B, 5), (B + 14, 6), (C, 5))), (ringE, ((A, 0), 
     sk.inputs[1].default_value = 0
     for f, v in pts: sk.inputs[1].default_value = v; sk.inputs[1].keyframe_insert('default_value', frame=f)
 beam = area((MX, 0.18, MZ), (MX, -5, MZ - 1.1), 0.5, 1.2 if wide else 0.7, 0, WARM)
-area((FX, -D / 2 + 0.035, NZ1 - 0.012), (FX, NY + 0.02, NZ0), X1 - X0 - 0.14, 0.05, 2.6, (1.0, 0.84, 0.66), False)
+room.append(area((FX, -D / 2 + 0.035, NZ1 - 0.012), (FX, NY + 0.02, NZ0), X1 - X0 - 0.14, 0.05, 2.6, (1.0, 0.84, 0.66), False))
 top = area((MX, -0.10, H - T - 0.02), (MX, 0.06, 0), dw * 1.7, 0.05, 0, WARM)
 low = area((MX, -0.12, LS - 0.02), (MX, 0.05, 0), dw * 1.6, 0.04, 0, WARM)
 niche = [area((nX, -D / 2 + 0.07, BASE + step * (i + 1) - (0.05 if i == ROWS - 1 else 0.024)), (nX, 0.06, 0), nW * 0.86, 0.02, 0, WARM) for i in range(ROWS)]
@@ -344,6 +345,42 @@ for f in range(B, C + 1):
     px = min(1, p * 2.2); px = px * (2 - px); st = pos0
     co.location = (st.x + (MX - st.x) * px, st.y + (MY + 1.0 - st.y) * p, st.z + (MZ - st.z) * px); cam.shift_y = shift0[1] * (1 - p)
     co.keyframe_insert('location', frame=f); cam.keyframe_insert('shift_y', frame=f)
+
+# ---------- xato parol (N0..): eshiklar tezlashib yopilib uriladi, osma chiroq tebranib lipillab o'chadi, xona qorayib javonlar
+# ikki marta qizil yonadi va so'nadi, so'ng kechki yorug'lik qaytadi. Avval hamma narsa 60-kadr holatiga qaytariladi.
+hang = empty((LX, LY, LZ + 4.25))
+for o in (globe, cap, cord, lo2): o.parent = hang; o.location -= hang.location
+for bag in [b for act in bpy.data.actions for ly in act.layers for st in ly.strips for b in st.channelbags]:   # act.fcurves faqat birinchi slotni beradi
+    for fc in bag.fcurves:
+        v = fc.evaluate(B)
+        for k in fc.keyframe_points:
+            if k.co[0] == max(q.co[0] for q in fc.keyframe_points): k.interpolation = 'CONSTANT'
+        fc.keyframe_points.insert(N0 - 1, v).interpolation = 'LINEAR'
+def lerp(pts, i):
+    for (a, u), (b2, v) in zip(pts, pts[1:]):
+        if i <= b2: return u + (v - u) * max(0, i - a) / (b2 - a)
+    return pts[-1][1]
+def deny(put, fn):
+    for i in range(-1, NN + 1): put(fn(i), N0 + i)
+def prop(o, path):
+    def put(v, f): setattr(o, path, v); o.keyframe_insert(path, frame=f)
+    return put
+def swing(i): return AJAR * (1 - ((max(i, -1) + 1) / 7) ** 2) if i < 6 else lerp([(6, 0), (7, .045), (8, .066), (9, .05), (10, 0), (11, .016), (12, .012), (13, 0)], i)
+for d, s, lag in ((dL, -1, 0), (dR, 1, 1)): deny(prop(d, 'rotation_euler'), lambda i: (0, 0, s * swing(i - lag)))
+BULB = [(6, 1), (7, .12), (8, .75), (9, .08), (10, .4), (11, .5), (12, .06), (13, .2), (14, .05), (16, 0)]
+deny(prop(lp, 'energy'), lambda i: 30 * lerp(BULB, i)); deny(prop(globeE, 'default_value'), lambda i: 5 * lerp(BULB, i))
+deny(prop(hang, 'rotation_euler'), lambda i: (0, 0.02 * math.exp(-max(0, i - 6) / 10) * math.sin(max(0, i - 6) * math.tau / 13) * lerp([(24, 1), (31, 0)], i), 0))
+DARK = [(6, 1), (9, .16), (19, .16), (31, 1)]
+for l in room: e0 = l.energy; deny(prop(l, 'energy'), lambda i: e0 * lerp(DARK, i))
+deny(prop(sl, 'energy'), lambda i: lerp([(6, 2600), (9, 260), (19, 260), (31, 5200)], i))
+RED = [(6, 0), (7, .3), (8, .9), (9, 1), (11, .7), (13, .3), (14, .3), (16, .9), (17, 1), (19, .7), (22, .25), (25, 0)]
+back0, ALARM = [(6, 1), (7, 0), (24, 0), (31, 1)], (1.0, 0.03, 0.015)
+def glow(put, putc, warm, end, hot):               # iliq -> qizil (ikki marta) -> yana iliq (44-kadrdagi kuchi)
+    deny(put, lambda i: (warm if i < 7 else end) * lerp(back0, i) + hot * lerp(RED, i)); deny(putc, lambda i: ALARM if 6 < i < 25 else WARM)
+for l in niche: glow(prop(l, 'energy'), prop(l, 'color'), 4.2, 3.2, 6.5)
+glow(prop(ledE.inputs[1], 'default_value'), lambda v, f: prop(ledE.inputs[0], 'default_value')((*v, 1), f), 12, 9, 14)
+for l, e0, hot in ((beam, 30 if wide else 12, 60 if wide else 26), (top, 15 if wide else 6, 40), (low, 4, 20)): glow(prop(l, 'energy'), prop(l, 'color'), e0, 0, hot)
+for e, e0 in ((endE, 5), (ringE, 1.8)): deny(prop(e.inputs[1], 'default_value'), lambda i: e0 * lerp([(6, 1), (8, 0)], i))
 
 # ---------- render
 p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()

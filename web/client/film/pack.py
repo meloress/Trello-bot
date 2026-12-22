@@ -10,6 +10,6 @@ def enc(p):
     im = Image.open(p).convert('RGB')
     if width: im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
     b = io.BytesIO(); im.save(b, 'WEBP', quality=q + 8 if i in STILL else q if i in REST else q - 13, method=6); return b.getvalue()
-fs = sorted(glob.glob(src + '/[0-9][0-9][0-9].png')); assert len(fs) == 97, len(fs)
+fs = sorted(glob.glob(src + '/[0-9][0-9][0-9].png')); assert len(fs) == 97 + 32, len(fs)  # 000-096 va xato parol 100-131
 with ThreadPoolExecutor(8) as t: parts = list(t.map(enc, fs))
 open(out, 'wb').write(b''.join(parts)); print(out, len(parts), round(sum(map(len, parts)) / 1e6, 2), 'MB')

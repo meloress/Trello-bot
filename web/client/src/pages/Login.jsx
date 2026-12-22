@@ -16,7 +16,7 @@ import logo from '../assets/melores-logo.webp';
  * kechki xona: shkaf (oldindan chizilgan kadrlar, components/film.js). Forma — shkafning o'z bo'limi: tepasidagi tokchada
  * qizil logo va «since 2010», login-parol yong'oq eshik ustida, «Kirish» — pastdagi qizil tortma. Telefonda film shkafning
  * yuqorisi, pastini (forma) shu yog'och rasmi bilan sahifaning o'zi davom ettiradi. O'lchamlar: index.css `.lg-form`.
- * Yozilgan sari kech kirib, osma chiroq va shkaf ichi yonadi, xatoda eshik qaltiraydi, kirganda eshiklar va belgi (diafragmadek)
+ * Yozilgan sari kech kirib, osma chiroq va shkaf ichi yonadi; xatoda eshik yopilib uriladi, chiroq o'chib, javonlar qizil yonadi; kirganda eshiklar va belgi (diafragmadek)
  * ochilib, kamera o'rtasidan yorug'likka o'tadi.
  * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). Kadrlar yuklanmasa forma o'zi ishlayveradi.
  * Parol harflari — belgidagi oltiburchaklar. Harakat prefers-reduced-motion'da o'chadi.
@@ -24,6 +24,15 @@ import logo from '../assets/melores-logo.webp';
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const WIDE = '(min-width: 1180px) and (min-height: 560px)'; // index.css'dagi bilan bir xil
 const LYING = '(min-width: 560px) and (max-height: 559px)'; // yotqizilgan telefon — faqat forma
+/** Xato parolda eshik urilgan payt: sahna bir silkinadi, filmdan tashqaridagi qism (telefonda forma, devor) ham u bilan qorayib-yorishadi. */
+const DARK = { duration: 1040, easing: 'linear' }; // scene.py DARK: 6-kadrdan 31-kadrgacha
+const dim = (values, key = 'opacity') => ({ [key]: values, offset: [0, 0.12, 0.52, 1] });
+function slam(stage) {
+  stage.animate({ translate: ['0 0', '0 5px', '0 -3px', '0 1px', '0 0'] }, 280);
+  stage.querySelector('.lg-view').animate(dim([1, 0.2, 0.2, 1]), { ...DARK, pseudoElement: '::before' });
+  stage.querySelector('.lg-form').animate(dim([0, 0.66, 0.66, 0]), { ...DARK, pseudoElement: '::before' });
+  stage.querySelector('.lg-submit')?.animate(dim(['none', 'brightness(.4)', 'brightness(.4)', 'none'], 'filter'), DARK);
+}
 const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
@@ -104,6 +113,7 @@ function TwoFactor({ step, onDone, onBack }) {
 export default function Login({ onDone, expired, preload }) {
   const canvas = useRef(null);
   const scene = useRef(null);
+  const stage = useRef(null);
   const [ready, setReady] = useState(false);
   const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
@@ -182,7 +192,7 @@ export default function Login({ onDone, expired, preload }) {
       setNow(Date.now());
     }
     setError({ message: err.message, left: err.data?.attempts_left });
-    scene.current?.knock();
+    scene.current?.knock(() => slam(stage.current));
     setPassword('');
     input.current?.focus();
     setBusy(false);
@@ -192,7 +202,7 @@ export default function Login({ onDone, expired, preload }) {
   return (
     <>
       <div className="lg-night">
-        <div className={cx('lg-stage', ready && 'lg-stage-on', ok && 'lg-stage-open')}>
+        <div ref={stage} className={cx('lg-stage', ready && 'lg-stage-on', ok && 'lg-stage-open')}>
           <div className="lg-view">
             <canvas ref={canvas} className="lg-scene" aria-hidden />
             {/* Kadrda logo chizilgan; bu — ekran o'quvchi uchun va sahna ochilmasa ko'rinadigani */}
