@@ -43,11 +43,11 @@ for (const name of ['login-wide', 'login-phone']) {
 }
 console.log('OK');
 
-// kirish yorug'ligi: boshida yopiq (teshik nuqta), nuqtalar soni doim bir xil — aks holda brauzer orasini chizmaydi
+// shkaf ichidan panelga: teshik nuqtalari soni doim bir xil — aks holda brauzer orasini chizmaydi
 {
   const { hexHole } = await import('../client/src/components/light.js');
   const points = (s) => s.split(',').length;
-  assert.equal(points(hexHole(390, 664, 0, -60)), points(hexHole(390, 664, 500, 0)));
-  assert.ok(hexHole(390, 664, 0, 0).endsWith('195.0px 332.0px)'));
-  assert.ok(hexHole(100, 100, 50, 0).includes('50.0px 0.0px')); // uchi tepada — belgidagidek
+  assert.equal(points(hexHole(390, 664, 20)), points(hexHole(390, 664, 500)));
+  assert.ok(hexHole(390, 664, 0).endsWith('195.0px 332.0px)'));
+  assert.ok(hexHole(100, 100, 50).includes('50.0px 0.0px')); // uchi tepada — belgidagidek
 }

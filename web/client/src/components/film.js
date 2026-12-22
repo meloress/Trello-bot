@@ -4,11 +4,11 @@
  * WebP kadrlar ko'rsatiladi: rasm asosiy oqimdan tashqarida ochiladi, telefon ulgurmasa kadr tashlab ketiladi.
  *
  * .film = ketma-ket yopishtirilgan WebP fayllar (har birining uzunligi o'z RIFF sarlavhasida). Yuklanishi bilan o'ynaydi.
- * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, yo'lakdan yorug'likka uchib o'tiladi
- * (kamera tez yuradi — shu qismi sekundiga 48 kadr, qolgani 24);
+ * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar ochilib, kamera shkaf ichiga kiradi va belgi
+ * qarshisida to'xtaydi (kamera tez yuradi — shu qismi sekundiga 48 kadr, qolgani 24);
  * END dan keyingi DENIED ta kadr — xato parol: eshiklar yopilib uriladi, chiroq lipillab o'chadi, javonlar qizil yonib so'nadi.
  */
-export const BUILT = 44, LIT = 60, END = 140, DENIED = 32;
+export const BUILT = 44, LIT = 60, END = 120, DENIED = 32;
 const TICK = 1000 / 24;
 const SLAM = 6; // xato parol kadrlari ichida eshik urilgan payt
 
@@ -56,7 +56,7 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
   const ctx = canvas.getContext('2d');
   const stop = new AbortController();
   const frames = [];
-  let pos = -1, goal = BUILT, slam = [], onSlam = null, last = 0, started = still, awake = false, loaded = false;
+  let pos = -1, goal = BUILT, slam = [], onSlam = null, onEnd = null, last = 0, started = still, awake = false, loaded = false;
 
   const load = async () => {
     const res = await fetch(url, { signal: stop.signal });
@@ -86,6 +86,7 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
     bmp.close();
     if (pos < 0) onReady();
     pos = i;
+    if (i === END) onEnd?.();
     if (onSlam && (i >= END + 1 + SLAM || i === BUILT)) { onSlam(); onSlam = null; }
   };
   /** Keyingi ko'rsatiladigan kadr; hozircha qiladigan ish bo'lmasa -1 */
@@ -100,7 +101,7 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
   };
   const tick = async (now) => {
     if (stop.signal.aborted) return;
-    const k = goal === END && pos >= LIT && pos < END ? 2 : 1; // yo'lak — 48 kadr/s
+    const k = goal === END && pos >= LIT && pos < END ? 2 : 1; // kirish — 48 kadr/s
     const late = Math.floor(((now - last) * k) / TICK + 0.1);
     if (late >= 1) {
       const want = pick(Math.min(late, 3 * k)); // ulgurmagan telefon kadr tashlaydi, vaqti cho'zilmaydi
@@ -125,7 +126,11 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
     light(v) { goal = BUILT + Math.round(Math.min(1, Math.max(0, v)) * (LIT - BUILT)); wake(); },
     /** Xato parol; `hit` — eshik urilgan payt */
     knock(hit) { if (!still && pos >= BUILT) { slam = denyFrames(pos > END ? BUILT : pos, frames.length); onSlam = slam.length ? hit : null; wake(); } },
-    open() { slam = []; onSlam = null; if (pos > END) pos = BUILT; goal = END; wake(); },
+    /** Shkaf ichiga kirish; qaytgan promise — kamera to'xtaganda */
+    open() {
+      slam = []; onSlam = null; if (pos > END) pos = BUILT; goal = END; wake();
+      return new Promise((done) => { onEnd = done; });
+    },
     destroy() { stop.abort(); },
   };
 }

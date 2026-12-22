@@ -2,7 +2,7 @@
 Kirish sahifasidagi shkaf sahnasi — kadrlar shu yerdan chiziladi (serverda emas, qo'lda, videokartali kompyuterda).
   1) vaqtinchalik papkada: py -3.11 -m venv v; pip install bpy==4.5.9 --extra-index-url https://download.blender.org/pypi/
   2) python textures.py                        — Poly Haven (CC0) teksturalari va buyumlari: tex/, mod/
-  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-140 fw 64; python scene.py phone 0-140 fp 72   (RTX 3050: ~50 daqiqa); so'ng ikkalasini 150-181 bilan (xato parol)
+  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-120 fw 64; python scene.py phone 0-119 fp 72; python scene.py phone 120 fp 96 200 — turib qoladigan kadr, 2 barobar aniq   (RTX 3050: ~45 daqiqa); so'ng ikkalasini 150-181 bilan (xato parol)
      python scene.py skin 60 sk 64 200     — telefon formasining yog'ochi va tortmasi (assets/login-wood.webp, login-drawer.webp shundan qirqilgan)
   4) python pack.py fp ../src/assets/login-phone.film 780 62; python pack.py fw ../src/assets/login-wide.film 0 70
 Sinov: python scene.py wide 0,44,60,74 t 40 40    (MODE KADRLAR PAPKA NAMUNA FOIZ)
@@ -13,7 +13,7 @@ import bpy, sys, math, os, random, json
 from mathutils import Vector
 mode, fr, out = sys.argv[1:4]; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 96; pct = int(sys.argv[5]) if len(sys.argv) > 5 else 100
 HERE = os.path.abspath('.').replace('\\', '/')
-A, B, C = 44, 60, 140           # yig'ildi | chiroq to'liq, eshik qiya | ichkarida (B..C sekundiga 48 kadr, qolgani 24)
+A, B, C = 44, 60, 120           # yig'ildi | chiroq to'liq, eshik qiya | shkaf ichida, belgi qarshisida to'xtadi (B..C sekundiga 48 kadr, qolgani 24)
 N0, NN = 150, 32                # xato parol: 32 kadr, 60-kadr holatidan boshlanib 44-kadr holatida tugaydi
 skin = mode == 'skin'; wide = mode == 'wide' or skin   # phone: shkafning yuqorisi, pastini (forma) sahifaning o'zi davom ettiradi
 W, H, D, T = (1.95, 2.35, 0.58, 0.028) if wide else (1.45, 1.54, 0.58, 0.028)
@@ -204,7 +204,7 @@ for d, s, f0 in ((dL, -1, 24), (dR, 1, 26)):
     for f in range(0, A): d.rotation_euler = (0, 0, s * shut((f - f0) / (A - 1 - f0))); d.keyframe_insert('rotation_euler', frame=f)
 OPEN = 1.95
 for f in range(A, C + 1):
-    l = min(1, (f - A) / (B - A)); o = max(0, min(1, (f - B) / 38)); sw = o * o * (3 - 2 * o); g = l * AJAR + sw * OPEN
+    l = min(1, (f - A) / (B - A)); o = max(0, min(1, (f - B) / 40)); sw = o * o * (3 - 2 * o); g = l * AJAR + sw * OPEN
     for d, s in ((dL, -1), (dR, 1)):
         d.rotation_euler = (0, 0, s * g); d.keyframe_insert('rotation_euler', frame=f)
 for d in (dL, dR):
@@ -237,8 +237,8 @@ p4 = group(load('potted_plant_04'), (nX + (0.10 if wide else 0), -0.02, sh(ROWS 
 if wide: fp = group(load('potted_plant_02'), (-W / 2 - 0.42, -0.12, 0), 1.15, 0.9)
 for g, s, fr0 in ((v4, 27, (0, -1.5, 0)), (p4, 28, (0, -1.5, 0.08))): part(g, s, fr0, dur=15)
 
-# belgi: oltita qizil lak bo'lak (public/mark-red.png konturi, piksel). Orqasida olti qirrali yo'lak — kirganda bo'laklar
-# diafragmadek ochiladi va kamera o'rtasidan yorug'likka o'tadi.
+# belgi: oltita qizil lak bo'lak (public/mark-red.png konturi, piksel). Orqasida yoritilgan olti qirrali chuqurcha; kirganda
+# yorug'lik oldinga kelib belgining o'rtasini to'ldiradi — panel shu yerdan ochiladi (components/light.js). Belgi butun qoladi.
 MX, MZ, MY = SPLIT - dw, LS + (0.76 if wide else 0.42), D / 2 - 0.016; MD = 0.50 if wide else 0.42
 BLADES = [[(368, 260.5), (245.8, 330.2), (121.5, 260.5), (121.5, 317.5), (245.5, 388), (368, 317.8)],
           [(111.6, 182.8), (62, 211.8), (62, 351.8), (186, 423.8), (234.6, 395.2), (111.6, 324.5)],
@@ -262,9 +262,6 @@ for k, pts in enumerate(BLADES):
     for p in o.data.polygons: p.use_smooth = True
     d = Vector((cx, 0, cz)).normalized()
     part(o, 10 + k * 1.5, d * 1.1 + Vector((0, -1.7, 0)), (0, 2.6, 0), 17)
-    for f, m2 in ((B + 20, 0), (B + 34, 0.10), (B + 52, 0.44)):
-        o.location = Vector((cx, 0, cz)) + d * m2; o.keyframe_insert('location', frame=f)
-for f, a in ((B + 14, 0), (B + 34, 1.05), (B + 52, 2.3)): piv.rotation_euler = (0, a, 0); piv.keyframe_insert('rotation_euler', frame=f)
 cut = prism('cut', hexa(MR), -0.4, 1.0, oak); cut.location = (MX, MY, MZ); cut.hide_render = True; cut.display_type = 'BOUNDS'
 for o in (back, wall):
     m = o.modifiers.new('hole', 'BOOLEAN'); m.object = cut; m.solver = 'EXACT'
@@ -277,6 +274,7 @@ satinW = tex('satinW', 'walnut_veneer', 0.9, 'h', rough=(0.22, 0.42), tint=(1.0,
 tun = prism('tunnel', hexa(MR + 0.001)[::-1], 0.02, TL, satinW, False); tun.location = (MX, MY, MZ)
 endM, endE = emit('end', (1.0, 0.70, 0.40), 0); ringM, ringE = emit('ring', (1.0, 0.55, 0.22), 0)
 e = prism('end', hexa(MR + 0.01), TL, TL + 0.01, endM); e.location = (MX, MY, MZ); e.visible_glossy = False   # lak va yog'ochda oq aks bermasin
+for f, y in ((B, 0), (B + 12, 0.03 - TL)): e.location.y = MY + y; e.keyframe_insert('location', frame=f)   # eshik hali to'sib turganda
 hall, satin = [], plain('satin', (0.50, 0.004, 0.006), 0.42)
 for y in [0.34 + (TL - 0.6) * i / (RINGS - 1) for i in range(RINGS)]:
     rim = prism('rim', hexa(MR + 0.0005)[::-1], y - 0.16, y + 0.004, satin, False); rim.location = (MX, MY, MZ)
@@ -353,12 +351,13 @@ S.render.resolution_x, S.render.resolution_y = RX, RY
 cam.sensor_fit = 'HORIZONTAL'; cam.sensor_width = 36; cam.lens = 36 * DIST / (RX / PPM)
 pos0 = Vector((CX, fy - 0.011 - DIST, EYE)); shift0 = (0, (CZ - EYE) / (RX / PPM)); co.rotation_euler = (math.pi / 2, 0, 0)
 print('KADRDA', *(f'{n}={(x - CX) * PPM + RX / 2:.1f}' for n, x in (('x0', X0), ('x1', X1))), *(f'{n}={RY / 2 - (z - CZ) * PPM:.1f}' for n, z in (('tepa', H), ('tokcha', NZ0), ('tortma', BASE), ('ost', ply + T))))
+STOP, LENS = (1.25, cam.lens) if wide else (0.5, 28)  # shkaf old yuzigacha masofa | telefonda ichkarida kengroq ko'radi (ekran tor)
+lens0 = cam.lens
 for f in range(B, C + 1):
-    p = max(0, min(1, (f - B - 6) / (C - B - 6))); p = (p * p * (3 - 2 * p)) ** 1.35
-    px = min(1, p * 2.2); px = px * (2 - px); st = pos0; y = st.y + (MY + TL - 0.32 - st.y) * p
-    r1 = max(0, min(1, (y - MY + 0.9) / (TL + 0.5))); r1 = r1 * r1 * (3 - 2 * r1)      # yo'lakda 60 gradus buriladi: oltiburchak o'z o'rniga tushadi
-    co.location = (st.x + (MX - st.x) * px, y, st.z + (MZ - st.z) * px); cam.shift_y = shift0[1] * (1 - px); co.rotation_euler = (math.pi / 2, r1 * math.pi / 3, 0)
-    co.keyframe_insert('location', frame=f); co.keyframe_insert('rotation_euler', frame=f); cam.keyframe_insert('shift_y', frame=f)
+    p = max(0, min(1, (f - B - 4) / (C - B - 4))); p = (p * p * (3 - 2 * p)) ** 1.2
+    px = min(1, p * 1.6); px = px * (2 - px); st = pos0
+    co.location = (st.x + (MX - st.x) * px, st.y + (DIST - STOP) * p, st.z + (MZ - st.z) * px); cam.shift_y = shift0[1] * (1 - px); cam.lens = lens0 + (LENS - lens0) * p
+    co.keyframe_insert('location', frame=f); cam.keyframe_insert('shift_y', frame=f); cam.keyframe_insert('lens', frame=f)
 
 # ---------- xato parol (N0..): eshiklar tezlashib yopilib uriladi, osma chiroq tebranib lipillab o'chadi, xona qorayib javonlar
 # ikki marta qizil yonadi va so'nadi, so'ng kechki yorug'lik qaytadi. Avval hamma narsa 60-kadr holatiga qaytariladi.
@@ -409,7 +408,6 @@ S.render.use_persistent_data = True; S.render.fps = 24; S.render.resolution_perc
 S.use_nodes = True; ct = S.node_tree; rl = ct.nodes.new('CompositorNodeRLayers'); gl = ct.nodes.new('CompositorNodeGlare'); cp = ct.nodes.new('CompositorNodeComposite')
 gl.glare_type = 'BLOOM'; gl.quality = 'HIGH'
 for k, v in (('Threshold', 1.6), ('Strength', 0.35), ('Size', 0.55)): gl.inputs[k].default_value = v
-for f, v in ((B + 34, 0.35), (B + 50, 1.0), (C, 1.0), (C + 1, 0.35)): gl.inputs['Strength'].default_value = v; gl.inputs['Strength'].keyframe_insert('default_value', frame=f)   # yo'lakda nur kuchliroq yoyiladi
 ct.links.new(rl.outputs['Image'], gl.inputs['Image']); ct.links.new(gl.outputs['Image'], cp.inputs[0])
 S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Medium High Contrast'; S.view_settings.exposure = 0.35
 S.render.image_settings.file_format = 'PNG'; S.render.image_settings.color_mode = 'RGB'

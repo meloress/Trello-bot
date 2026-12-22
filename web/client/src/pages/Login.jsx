@@ -5,7 +5,7 @@ import {
 import { api, fmtWait } from '../lib';
 import { cx, useRevealGuard } from '../components/ui';
 import { playFilm } from '../components/film';
-import { throughLight } from '../components/light';
+import { throughMark } from '../components/light';
 import wideFilm from '../assets/login-wide.film?url';
 import phoneFilm from '../assets/login-phone.film?url';
 import logo from '../assets/melores-logo.webp';
@@ -216,8 +216,10 @@ export default function Login({ onDone, expired, preload }) {
     setOk(true);
     preload?.(user);
     if (!scene.current) { setTimeout(() => onDone(user), 300); return; }
-    scene.current.open();
-    setTimeout(() => throughLight(() => onDone(user)), 1650); // film yorug'likka yetdi, `.lg-veil` ham to'ldi
+    const el = canvas.current, r = el.getBoundingClientRect();
+    // kadr o'rtasi (belgi) ekran o'rtasiga kelib, butun ekranni qoplaydi
+    stage.current.style.setProperty('--in', `translateY(${window.innerHeight / 2 - r.top - r.height / 2}px) scale(${Math.max(1, (1.04 * window.innerHeight) / r.height, (1.04 * window.innerWidth) / r.width)})`);
+    Promise.race([scene.current.open(), wait(2500)]).then(() => throughMark(el, () => onDone(user)));
   };
   const fail = (err, refocus) => {
     if (err.status === 429) {
@@ -384,7 +386,6 @@ export default function Login({ onDone, expired, preload }) {
           </main>
         </div>
       </div>
-      {ok && <div className="lg-veil" aria-hidden />}
     </>
   );
 }
