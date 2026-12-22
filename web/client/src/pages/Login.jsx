@@ -32,6 +32,7 @@ function slam(stage) {
   stage.animate({ translate: ['0 0', '0 5px', '0 -3px', '0 1px', '0 0'] }, 280);
   stage.querySelector('.lg-view').animate(dim([1, 0.2, 0.2, 1]), { ...DARK, pseudoElement: '::before' });
   stage.querySelector('.lg-form').animate(dim([0, 0.66, 0.66, 0]), { ...DARK, pseudoElement: '::before' });
+  stage.querySelector('.lg-dust')?.animate(dim([1, 0, 0, 1]), DARK);
   stage.querySelector('.lg-submit')?.animate(dim(['none', 'brightness(.4)', 'brightness(.4)', 'none'], 'filter'), DARK);
 }
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -56,6 +57,8 @@ async function lookUp(stage) {
   ], 1800);
   await wait(200); // eshik kamera yetib kelganda yopilsin
 }
+// quyosh nurida suzuvchi chang: [chapdan %, tepadan %, radius px, davomiyligi s, boshlanishi s]
+const DUST = [[8, 62, 3, 13, 0], [17, 30, 2, 16, 4], [24, 74, 2, 12, 7], [31, 46, 4, 17, 2], [38, 24, 2, 14, 9], [12, 44, 2, 15, 11], [28, 58, 3, 18, 6], [42, 66, 2, 13, 3], [21, 18, 3, 16, 10], [35, 80, 2, 15, 1]];
 const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
@@ -214,7 +217,7 @@ export default function Login({ onDone, expired, preload }) {
     preload?.(user);
     if (!scene.current) { setTimeout(() => onDone(user), 300); return; }
     scene.current.open();
-    setTimeout(() => throughLight(() => onDone(user)), 1500); // film yorug'likka yetdi, `.lg-veil` ham to'ldi
+    setTimeout(() => throughLight(() => onDone(user)), 1650); // film yorug'likka yetdi, `.lg-veil` ham to'ldi
   };
   const fail = (err, refocus) => {
     if (err.status === 429) {
@@ -235,6 +238,13 @@ export default function Login({ onDone, expired, preload }) {
         <div ref={stage} className={cx('lg-stage', ready && 'lg-stage-on', ok && 'lg-stage-open')}>
           <div className="lg-view">
             <canvas ref={canvas} className="lg-scene" aria-hidden />
+            {ready && !ok && (
+              <div className="lg-dust" aria-hidden>
+                {DUST.map(([x, y, size, s, at]) => (
+                  <i key={x} style={{ left: `${x}%`, top: `${y}%`, width: size * 2, height: size * 2, animationDuration: `${s}s`, animationDelay: `${at + 2}s` }} />
+                ))}
+              </div>
+            )}
             {/* Kadrda logo chizilgan; bu — ekran o'quvchi uchun va sahna ochilmasa ko'rinadigani */}
             <div className="lg-plate">
               <img src={logo} alt="Melores — mebel va eshiklar" width="640" height="153" draggable={false} />

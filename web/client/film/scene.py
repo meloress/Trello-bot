@@ -2,7 +2,7 @@
 Kirish sahifasidagi shkaf sahnasi — kadrlar shu yerdan chiziladi (serverda emas, qo'lda, videokartali kompyuterda).
   1) vaqtinchalik papkada: py -3.11 -m venv v; pip install bpy==4.5.9 --extra-index-url https://download.blender.org/pypi/
   2) python textures.py                        — Poly Haven (CC0) teksturalari va buyumlari: tex/, mod/
-  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-96 fw 64; python scene.py phone 0-96 fp 72   (RTX 3050: ~30 daqiqa); so'ng ikkalasini 100-131 bilan (xato parol)
+  3) word.json'ni yoniga qo'ying (logo yozuvining konturi); python scene.py wide 0-140 fw 64; python scene.py phone 0-140 fp 72   (RTX 3050: ~50 daqiqa); so'ng ikkalasini 150-181 bilan (xato parol)
      python scene.py skin 60 sk 64 200     — telefon formasining yog'ochi va tortmasi (assets/login-wood.webp, login-drawer.webp shundan qirqilgan)
   4) python pack.py fp ../src/assets/login-phone.film 780 62; python pack.py fw ../src/assets/login-wide.film 0 70
 Sinov: python scene.py wide 0,44,60,74 t 40 40    (MODE KADRLAR PAPKA NAMUNA FOIZ)
@@ -13,8 +13,8 @@ import bpy, sys, math, os, random, json
 from mathutils import Vector
 mode, fr, out = sys.argv[1:4]; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 96; pct = int(sys.argv[5]) if len(sys.argv) > 5 else 100
 HERE = os.path.abspath('.').replace('\\', '/')
-A, B, C = 44, 60, 96            # yig'ildi | chiroq to'liq, eshik qiya | ichkarida
-N0, NN = 100, 32                # xato parol: 32 kadr, 60-kadr holatidan boshlanib 44-kadr holatida tugaydi
+A, B, C = 44, 60, 140           # yig'ildi | chiroq to'liq, eshik qiya | ichkarida (B..C sekundiga 48 kadr, qolgani 24)
+N0, NN = 150, 32                # xato parol: 32 kadr, 60-kadr holatidan boshlanib 44-kadr holatida tugaydi
 skin = mode == 'skin'; wide = mode == 'wide' or skin   # phone: shkafning yuqorisi, pastini (forma) sahifaning o'zi davom ettiradi
 W, H, D, T = (1.95, 2.35, 0.58, 0.028) if wide else (1.45, 1.54, 0.58, 0.028)
 BASE, SPLIT, AJAR = 0.52, 0.36 if wide else 0.27, 0.46
@@ -101,7 +101,8 @@ def ease(o):
         for k in fc.keyframe_points: k.interpolation = 'QUINT'; k.easing = 'EASE_OUT'
 def part(o, start, frm, spin=(0, 0, 0), dur=24):
     """uy o'rni = hozirgi joyi; start-kadrda `frm` siljishdan uchib keladi"""
-    home = o.location.copy(); rot = Vector(o.rotation_euler)
+    home = o.location.copy(); rot = Vector(o.rotation_euler); frm = Vector(frm)
+    if not wide: frm.y *= 0.5                           # telefonda kamera yaqin — detal ekranni to'sib o'tmasin
     key(o, 'location', start, home + Vector(frm)); key(o, 'rotation_euler', start, rot + Vector(spin))
     key(o, 'location', start + dur, home); key(o, 'rotation_euler', start + dur, rot)
     ease(o)
@@ -115,19 +116,19 @@ floor = box(24, 0.1, 14, floorM, (0, -5, -0.05), bevel=0)
 box(24, 0.09, 0.018, plain('skirt', (0.03, 0.055, 0.06), 0.5), (0, D / 2 - 0.004, 0.045), bevel=0.003)
 
 ply = 0.09; inH = H - BASE; mid = BASE + inH / 2
-part(box(W - 0.08, ply, D - 0.1, black, (0, 0.03, ply / 2)), 2, (0, -2.6, 0))
-if wide: part(box(W, T, D, walnutH, (0, 0, ply + T / 2)), 3, (-3.2, -0.6, 0.25), (0, 0.3, 0))
-back = part(box(W - 0.01, H - ply, 0.012, oak, (0, D / 2 - 0.008, (H + ply) / 2)), 5, (0, 0, 3.0))
-part(box(T, H - ply, D, walnut, (-W / 2 + T / 2, 0, (H + ply) / 2)), 7, (-3.0, -0.5, 0), (0, 0, 0.9))
-part(box(T, H - ply, D, walnut, (W / 2 - T / 2, 0, (H + ply) / 2)), 8, (3.4, -0.5, 0), (0, 0, -0.9))
-part(box(W - 2 * T, T, D - 0.03, oakH, (0, 0.01, BASE)), 9, (0, -3.0, 0.4), (0.7, 0, 0))
-part(box(T, inH - T, D - 0.03, oak, (SPLIT, 0.01, mid)), 10, (0, -0.4, 3.0))
+part(box(W - 0.08, ply, D - 0.1, black, (0, 0.03, ply / 2)), 1, (0, -1.6, 0))
+if wide: part(box(W, T, D, walnutH, (0, 0, ply + T / 2)), 2, (-2.6, -0.3, 0.1), (0, 0.12, 0))
+back = part(box(W - 0.01, H - ply, 0.012, oak, (0, D / 2 - 0.008, (H + ply) / 2)), 3, (0, 0, 2.6))
+part(box(T, H - ply, D, walnut, (-W / 2 + T / 2, 0, (H + ply) / 2)), 5, (-2.4, -0.3, 0), (0, 0, 0.7))
+part(box(T, H - ply, D, walnut, (W / 2 - T / 2, 0, (H + ply) / 2)), 7, (0, -0.25, 2.5), (0.12, 0, 0))
+part(box(W - 2 * T, T, D - 0.03, oakH, (0, 0.01, BASE)), 8, (0, -1.8, 0.05), (0.25, 0, 0))
+part(box(T, inH - T, D - 0.03, oak, (SPLIT, 0.01, mid)), 10, (0, -0.2, 2.4))
 nW = W / 2 - T - SPLIT - T / 2; nX = SPLIT + T / 2 + nW / 2; step = inH / ROWS
-for i in range(1, ROWS): part(box(nW, 0.022, D - 0.05, oakH, (nX, 0.015, BASE + step * i)), 12 + i * 1.5, (2.8, -0.9, 0.3 * i), (0, 0.5, 0.4))
+for i in range(1, ROWS): part(box(nW, 0.022, D - 0.05, oakH, (nX, 0.015, BASE + step * i)), 17 - i * 1.5, (0, -1.7, 0.03), (0.3, 0, 0), 18)
 lW = SPLIT + W / 2 - 1.5 * T; lX = (SPLIT - W / 2 + T / 2) / 2
 LS = BASE + (0.46 if wide else 0.17)
-part(box(lW, 0.022, D - 0.08, oakH, (lX, 0.03, LS)), 14, (-2.8, -0.9, 0.2), (0, -0.5, -0.4))
-part(box(W, T, D, walnutH, (0, 0, H - T / 2)), 18, (0, -0.5, 2.0), (0.6, 0, 0))
+part(box(lW, 0.022, D - 0.08, oakH, (lX, 0.03, LS)), 13, (0, -1.7, 0.05), (0.3, 0, 0), 20)
+part(box(W, T, D, walnutH, (0, 0, H - T / 2)), 15, (0, -0.2, 1.3), (0.2, 0, 0), 20)
 
 dw = (SPLIT + W / 2) / 2; fy = -D / 2 - 0.012
 def drawer(w, mat, x):
@@ -136,8 +137,8 @@ def drawer(w, mat, x):
     for s in (-1, 1): box(0.009, 0.009, 0.026, brass, (s * min(w * 0.15, 0.17), -0.022, h / 2 - 0.075), g, 0.002)
     return g
 if wide:
-    part(drawer(dw * 2, red, SPLIT - dw), 21, (-0.3, -3.4, 0.1))
-    part(drawer(W / 2 - SPLIT, walnut, (W / 2 + SPLIT) / 2), 23, (0.6, -3.4, 0.1))
+    part(drawer(dw * 2, red, SPLIT - dw), 20, (0, -1.5, 0), dur=20)
+    part(drawer(W / 2 - SPLIT, walnut, (W / 2 + SPLIT) / 2), 22, (0, -1.5, 0), dur=20)
 
 # forma bo'limi: tepada yoritilgan tokchada logo, o'rtada tekis eshik (ustida login-parol), pastda qizil tortma («Kirish»).
 # Boshidan joyida turadi — odam shkaf yig'ilishini kutmay yoza oladi. Koordinatalar index.css `.lg-form`/`.lg-submit` bilan bir xil.
@@ -195,16 +196,21 @@ def door(side, hx):
     box(0.013, 0.62, 0.013, brass, (hxs, -0.058, 0), piv, 0.004)
     for z in (-0.25, 0.25): box(0.009, 0.009, 0.04, brass, (hxs, -0.036, z), piv, 0.002)
     return piv
-dL = part(door(-1, -W / 2), 24, (-1.2, -3.2, 0), (0, 0, 0.5), 20); dR = part(door(1, SPLIT - 0.0), 26, (0.6, -3.6, 0), (0, 0, -0.5), 18)
+# eshik ochiq holda oshiq-moshig'iga o'tiradi, keyin sekin yopiladi — ichidagi qizil belgi bir ko'rinib qoladi
+dL = part(door(-1, -W / 2), 15, (-0.9, -0.5, 0), dur=12); dR = part(door(1, SPLIT - 0.0), 17, (0.2, -0.9, 0.5), dur=12)
+def shut(t): t = max(0, min(1, t)); return 1.75 * (1 - t * t * (3 - 2 * t)) ** 1.25
+for d, s, f0 in ((dL, -1, 24), (dR, 1, 26)):
+    for fc in [fc for fc in d.animation_data.action.fcurves if fc.data_path == 'rotation_euler']: d.animation_data.action.fcurves.remove(fc)
+    for f in range(0, A): d.rotation_euler = (0, 0, s * shut((f - f0) / (A - 1 - f0))); d.keyframe_insert('rotation_euler', frame=f)
 OPEN = 1.95
 for f in range(A, C + 1):
-    l = min(1, (f - A) / (B - A)); o = max(0, min(1, (f - B) / 20)); sw = o * o * (3 - 2 * o); g = l * AJAR + sw * OPEN
+    l = min(1, (f - A) / (B - A)); o = max(0, min(1, (f - B) / 38)); sw = o * o * (3 - 2 * o); g = l * AJAR + sw * OPEN
     for d, s in ((dL, -1), (dR, 1)):
         d.rotation_euler = (0, 0, s * g); d.keyframe_insert('rotation_euler', frame=f)
 for d in (dL, dR):
     for fc in d.animation_data.action.fcurves:
         for k in fc.keyframe_points:
-            if k.co[0] >= A: k.interpolation = 'LINEAR'
+            if k.co[0] >= A or 'rot' in fc.data_path: k.interpolation = 'LINEAR'
 
 # ---------- buyumlar
 def load(asset, pick=None):
@@ -225,11 +231,11 @@ if wide:
     for o in books[:6]:
         o.parent = bk; o.matrix_parent_inverse.identity(); o.location = (x + o.dimensions.x / 2, 0, 0); bpy.context.view_layer.update()
         lo = [min(c[k] for c in o.bound_box) for k in range(3)]; o.location = (x - lo[0], 0, -lo[2]); x += o.dimensions.x + 0.001
-    for g, s, fr0 in ((v1, 27, (0.5, -2.8, 0.2)), (bk, 28, (0.3, -2.8, 0))): part(g, s, fr0, dur=15)
+    for g, s, fr0 in ((v1, 25, (0, -1.5, 0.05)), (bk, 26, (0, -1.5, 0))): part(g, s, fr0, dur=15)
 v4 = group(load('ceramic_vase_04'), (nX - (0.12 if wide else 0), 0.0, sh(0) + 0.004), 0.82, 2.6)
 p4 = group(load('potted_plant_04'), (nX + (0.10 if wide else 0), -0.02, sh(ROWS - 1)), 0.95, 0.4)
 if wide: fp = group(load('potted_plant_02'), (-W / 2 - 0.42, -0.12, 0), 1.15, 0.9)
-for g, s, fr0 in ((v4, 28, (0.6, -2.8, 0)), (p4, 29, (0.5, -2.8, 0.5))): part(g, s, fr0, dur=15)
+for g, s, fr0 in ((v4, 27, (0, -1.5, 0)), (p4, 28, (0, -1.5, 0.08))): part(g, s, fr0, dur=15)
 
 # belgi: oltita qizil lak bo'lak (public/mark-red.png konturi, piksel). Orqasida olti qirrali yo'lak — kirganda bo'laklar
 # diafragmadek ochiladi va kamera o'rtasidan yorug'likka o'tadi.
@@ -255,10 +261,10 @@ for k, pts in enumerate(BLADES):
     m = o.modifiers.new('bv', 'BEVEL'); m.width = 0.0035; m.segments = 3; m.limit_method = 'ANGLE'; m.harden_normals = True
     for p in o.data.polygons: p.use_smooth = True
     d = Vector((cx, 0, cz)).normalized()
-    part(o, 11 + k * 1.6, d * 1.5 + Vector((0, -2.0, 0)), (0, 2.6, 0), 17)
-    for f, m2 in ((B + 9, 0), (B + 25, 0.42)):
+    part(o, 10 + k * 1.5, d * 1.1 + Vector((0, -1.7, 0)), (0, 2.6, 0), 17)
+    for f, m2 in ((B + 20, 0), (B + 34, 0.10), (B + 52, 0.44)):
         o.location = Vector((cx, 0, cz)) + d * m2; o.keyframe_insert('location', frame=f)
-for f, a in ((B + 7, 0), (B + 25, 1.9)): piv.rotation_euler = (0, a, 0); piv.keyframe_insert('rotation_euler', frame=f)
+for f, a in ((B + 14, 0), (B + 34, 1.05), (B + 52, 2.3)): piv.rotation_euler = (0, a, 0); piv.keyframe_insert('rotation_euler', frame=f)
 cut = prism('cut', hexa(MR), -0.4, 1.0, oak); cut.location = (MX, MY, MZ); cut.hide_render = True; cut.display_type = 'BOUNDS'
 for o in (back, wall):
     m = o.modifiers.new('hole', 'BOOLEAN'); m.object = cut; m.solver = 'EXACT'
@@ -266,12 +272,17 @@ for o in (back, wall):
         for f, v in ((0, False), (34, True)): m.show_render = m.show_viewport = v; m.keyframe_insert('show_render', frame=f); m.keyframe_insert('show_viewport', frame=f)
     else:
         o.modifiers.move(1, 0)
-TL = 1.7
-tun = prism('tunnel', hexa(MR + 0.001)[::-1], 0.02, TL, oak, False); tun.location = (MX, MY, MZ)
-endM, endE = emit('end', (1.0, 0.70, 0.40), 0); ringM, ringE = emit('ring', (1.0, 0.62, 0.32), 0)
-e = prism('end', hexa(MR + 0.01), TL, TL + 0.01, endM); e.location = (MX, MY, MZ)
-for y in (0.45, 0.85, 1.25):
-    a, b3 = hexa(MR), hexa(MR - 0.012); v = [(x, y, z) for x, z in a + b3]
+TL, RINGS = 3.0, 6             # uzunligi | yorug' halqalar
+satinW = tex('satinW', 'walnut_veneer', 0.9, 'h', rough=(0.22, 0.42), tint=(1.0, 0.72, 0.52), val=1.1)
+tun = prism('tunnel', hexa(MR + 0.001)[::-1], 0.02, TL, satinW, False); tun.location = (MX, MY, MZ)
+endM, endE = emit('end', (1.0, 0.70, 0.40), 0); ringM, ringE = emit('ring', (1.0, 0.55, 0.22), 0)
+e = prism('end', hexa(MR + 0.01), TL, TL + 0.01, endM); e.location = (MX, MY, MZ); e.visible_glossy = False   # lak va yog'ochda oq aks bermasin
+hall, satin = [], plain('satin', (0.50, 0.004, 0.006), 0.42)
+for y in [0.34 + (TL - 0.6) * i / (RINGS - 1) for i in range(RINGS)]:
+    rim = prism('rim', hexa(MR + 0.0005)[::-1], y - 0.16, y + 0.004, satin, False); rim.location = (MX, MY, MZ)
+    a, b3 = hexa(MR), hexa(MR - 0.0035); v = [(x, y, z) for x, z in a + b3]
+    q = bpy.data.lights.new('q', 'POINT'); q.energy, q.color, q.shadow_soft_size = 0.5, (1.0, 0.62, 0.34), 0.05; qo = bpy.data.objects.new('q', q); col.objects.link(qo)
+    qo.location = (MX, MY + y - 0.2, MZ); qo.visible_camera = qo.visible_glossy = False; hall.append(q)
     o = mesh('ring', v, [(k, (k + 1) % 6, (k + 1) % 6 + 6, k + 6) for k in range(6)], ringM); o.location = (MX, MY, MZ)
 for x in (tun, e): x.hide_render = True; x.keyframe_insert('hide_render', frame=33); x.hide_render = False; x.keyframe_insert('hide_render', frame=34)
 
@@ -313,7 +324,8 @@ for o in win + list(leaf.children_recursive): o.visible_camera = o.visible_gloss
 lp = bpy.data.lights.new('lamp', 'POINT'); lp.color = (1.0, 0.57, 0.29); lp.shadow_soft_size = 0.13; lo2 = bpy.data.objects.new('lamp', lp); col.objects.link(lo2); lo2.location = (LX, LY, LZ); lo2.visible_camera = False; lo2.visible_glossy = False
 akey(lp, [(0, 0), (A, 0), (A + 2, 10), (A + 3, 6), (A + 5, 22), (B, 30), (C, 30)])
 for f, v in ((A, 0), (A + 2, 2.2), (A + 3, 1.4), (A + 5, 4), (B, 5)): globeE.default_value = v; globeE.keyframe_insert('default_value', frame=f)
-for sk, pts in ((endE, ((A, 0), (B, 5), (B + 14, 6), (C, 5))), (ringE, ((A, 0), (B, 1.8), (C, 2.4)))):
+for q in hall: akey(q, [(0, 0), (A, 0), (B, 0.5), (C, 0.5)])
+for sk, pts in ((endE, ((A, 0), (B, 5), (C, 5))), (ringE, ((A, 0), (B, 9), (C, 12)))):
     sk.inputs[1].default_value = 0
     for f, v in pts: sk.inputs[1].default_value = v; sk.inputs[1].keyframe_insert('default_value', frame=f)
 beam = area((MX, 0.18, MZ), (MX, -5, MZ - 1.1), 0.5, 1.2 if wide else 0.7, 0, WARM)
@@ -323,11 +335,12 @@ low = area((MX, -0.12, LS - 0.02), (MX, 0.05, 0), dw * 1.6, 0.04, 0, WARM)
 niche = [area((nX, -D / 2 + 0.07, BASE + step * (i + 1) - (0.05 if i == ROWS - 1 else 0.024)), (nX, 0.06, 0), nW * 0.86, 0.02, 0, WARM) for i in range(ROWS)]
 for i in range(ROWS): box(nW * 0.9, 0.004, 0.012, ledM, (nX, -D / 2 + 0.05, BASE + step * (i + 1) - 0.0135 - (0.018 if i == ROWS - 1 else 0)), bevel=0)
 for o in [o for o in col.objects if o.data and o.data.name.startswith('b') and o.active_material == ledM]:
-    o.hide_render = True; o.keyframe_insert('hide_render', frame=30); o.hide_render = False; o.keyframe_insert('hide_render', frame=33)
-for l in niche: akey(l, [(0, 0), (33, 0), (A, 3.2), (B, 4.2), (C, 4.2)])
+    on = 32 + round((o.location.z - BASE) / step - 1) * 2.5
+    o.hide_render = True; o.keyframe_insert('hide_render', frame=30); o.hide_render = False; o.keyframe_insert('hide_render', frame=math.ceil(on))
+for i, l in enumerate(niche): akey(l, [(0, 0), (31 + i * 2.5, 0), (32 + i * 2.5, 4.6), (33 + i * 2.5, 1.2), (35 + i * 2.5, 3.2), (A, 3.2), (B, 4.2), (C, 4.2)])
 ledE.inputs[1].default_value = 0
-for f, v in ((33, 0), (A, 9), (B, 12)): ledE.inputs[1].default_value = v; ledE.inputs[1].keyframe_insert('default_value', frame=f)
-akey(beam, [(0, 0), (A, 0), (B, 30 if wide else 12), (B + 8, 14 if wide else 8), (C, 6)]); akey(top, [(0, 0), (A, 0), (A + 1, 1), (B, 15 if wide else 6), (C, 15 if wide else 8)]); akey(low, [(0, 0), (A, 0), (B, 4), (C, 5)])
+for f, v in ((31, 0), (32, 9), (A, 9), (B, 12)): ledE.inputs[1].default_value = v; ledE.inputs[1].keyframe_insert('default_value', frame=f)
+akey(beam, [(0, 0), (A, 0), (B, 30 if wide else 12), (B + 16, 14 if wide else 8), (C, 6)]); akey(top, [(0, 0), (A, 0), (A + 1, 1), (B, 15 if wide else 6), (C, 15 if wide else 8)]); akey(low, [(0, 0), (A, 0), (B, 4), (C, 5)])
 
 # ---------- kamera
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); col.objects.link(co); S.camera = co
@@ -341,10 +354,11 @@ cam.sensor_fit = 'HORIZONTAL'; cam.sensor_width = 36; cam.lens = 36 * DIST / (RX
 pos0 = Vector((CX, fy - 0.011 - DIST, EYE)); shift0 = (0, (CZ - EYE) / (RX / PPM)); co.rotation_euler = (math.pi / 2, 0, 0)
 print('KADRDA', *(f'{n}={(x - CX) * PPM + RX / 2:.1f}' for n, x in (('x0', X0), ('x1', X1))), *(f'{n}={RY / 2 - (z - CZ) * PPM:.1f}' for n, z in (('tepa', H), ('tokcha', NZ0), ('tortma', BASE), ('ost', ply + T))))
 for f in range(B, C + 1):
-    p = max(0, min(1, (f - B - 4) / (C - B - 4))); p = p * p * (3 - 2 * p); p = p ** 1.4
-    px = min(1, p * 2.2); px = px * (2 - px); st = pos0
-    co.location = (st.x + (MX - st.x) * px, st.y + (MY + 1.0 - st.y) * p, st.z + (MZ - st.z) * px); cam.shift_y = shift0[1] * (1 - p)
-    co.keyframe_insert('location', frame=f); cam.keyframe_insert('shift_y', frame=f)
+    p = max(0, min(1, (f - B - 6) / (C - B - 6))); p = (p * p * (3 - 2 * p)) ** 1.35
+    px = min(1, p * 2.2); px = px * (2 - px); st = pos0; y = st.y + (MY + TL - 0.32 - st.y) * p
+    r1 = max(0, min(1, (y - MY + 0.9) / (TL + 0.5))); r1 = r1 * r1 * (3 - 2 * r1)      # yo'lakda 60 gradus buriladi: oltiburchak o'z o'rniga tushadi
+    co.location = (st.x + (MX - st.x) * px, y, st.z + (MZ - st.z) * px); cam.shift_y = shift0[1] * (1 - px); co.rotation_euler = (math.pi / 2, r1 * math.pi / 3, 0)
+    co.keyframe_insert('location', frame=f); co.keyframe_insert('rotation_euler', frame=f); cam.keyframe_insert('shift_y', frame=f)
 
 # ---------- xato parol (N0..): eshiklar tezlashib yopilib uriladi, osma chiroq tebranib lipillab o'chadi, xona qorayib javonlar
 # ikki marta qizil yonadi va so'nadi, so'ng kechki yorug'lik qaytadi. Avval hamma narsa 60-kadr holatiga qaytariladi.
@@ -380,7 +394,8 @@ def glow(put, putc, warm, end, hot):               # iliq -> qizil (ikki marta) 
 for l in niche: glow(prop(l, 'energy'), prop(l, 'color'), 4.2, 3.2, 6.5)
 glow(prop(ledE.inputs[1], 'default_value'), lambda v, f: prop(ledE.inputs[0], 'default_value')((*v, 1), f), 12, 9, 14)
 for l, e0, hot in ((beam, 30 if wide else 12, 60 if wide else 26), (top, 15 if wide else 6, 40), (low, 4, 20)): glow(prop(l, 'energy'), prop(l, 'color'), e0, 0, hot)
-for e, e0 in ((endE, 5), (ringE, 1.8)): deny(prop(e.inputs[1], 'default_value'), lambda i: e0 * lerp([(6, 1), (8, 0)], i))
+for q in hall: deny(prop(q, 'energy'), lambda i: 0.5 * lerp([(6, 1), (8, 0)], i))
+for e, e0 in ((endE, 5), (ringE, 9)): deny(prop(e.inputs[1], 'default_value'), lambda i: e0 * lerp([(6, 1), (8, 0)], i))
 
 # ---------- render
 p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
@@ -394,6 +409,7 @@ S.render.use_persistent_data = True; S.render.fps = 24; S.render.resolution_perc
 S.use_nodes = True; ct = S.node_tree; rl = ct.nodes.new('CompositorNodeRLayers'); gl = ct.nodes.new('CompositorNodeGlare'); cp = ct.nodes.new('CompositorNodeComposite')
 gl.glare_type = 'BLOOM'; gl.quality = 'HIGH'
 for k, v in (('Threshold', 1.6), ('Strength', 0.35), ('Size', 0.55)): gl.inputs[k].default_value = v
+for f, v in ((B + 34, 0.35), (B + 50, 1.0), (C, 1.0), (C + 1, 0.35)): gl.inputs['Strength'].default_value = v; gl.inputs['Strength'].keyframe_insert('default_value', frame=f)   # yo'lakda nur kuchliroq yoyiladi
 ct.links.new(rl.outputs['Image'], gl.inputs['Image']); ct.links.new(gl.outputs['Image'], cp.inputs[0])
 S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Medium High Contrast'; S.view_settings.exposure = 0.35
 S.render.image_settings.file_format = 'PNG'; S.render.image_settings.color_mode = 'RGB'
@@ -403,5 +419,5 @@ import time
 for f in fs:
     fn = f'{HERE}/{out}/{f:03d}.png'
     if os.path.exists(fn) and '-' in fr: continue
-    t0 = time.time(); S.frame_set(f); S.render.use_motion_blur = f < A or f > B
+    t0 = time.time(); S.frame_set(f); S.render.use_motion_blur = f < A or f > B; S.render.motion_blur_shutter = 0.8 if B < f <= C else 0.5
     S.render.filepath = fn; bpy.ops.render.render(write_still=True); print('KADR', f, round(time.time() - t0, 1), flush=True)

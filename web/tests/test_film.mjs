@@ -16,6 +16,7 @@ assert.equal(nextFrame(BUILT - 1, BUILT, 3), BUILT); // oshib ketmaydi
 assert.equal(nextFrame(LIT, BUILT, 1), LIT - 1); // harf o'chirilsa eshik yopiladi
 assert.equal(nextFrame(0, END, 1), 4); // parol tez kirsa yig'ilish kutdirmaydi
 assert.equal(nextFrame(LIT, END, 1), LIT + 1);
+assert.equal(nextFrame(END - 2, END, 6), END);
 
 // sekin tarmoq: qolgani o'ynab bo'lguncha yetib kelmasa yig'ilish boshlanmaydi (aks holda bo'lak-bo'lak o'ynaydi)
 assert.equal(canStart(4, 50), true); // tez tarmoq — darhol

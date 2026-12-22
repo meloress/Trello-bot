@@ -114,6 +114,7 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 /* Sahifa ochilganda bloklar ketma-ket chiqadi (faqat mount'da — ma'lumot yangilanganda takrorlanmaydi) */
 /* :where() — selektor kuchi 0: elementning o'z animatsiyasi (.skel, animate-spin) ustun turadi; <dialog> o'z animatsiyasida.
    Fill mode backwards: tugagach animatsiya ta'siri yo'qoladi — hover transform, opacity-50, z-index buzilmaydi. */
+#main { overflow-x: clip; } /* 3D burilayotgan karta ekrandan chiqsa telefon butun sahifani kengaytirib yuborardi */
 :where(#main > * > *):not(dialog) { animation: ui-rise3d 560ms var(--ease-3d) backwards; transform-origin: 50% 0; }
 :where(#main > * > *):not(dialog):nth-child(2) { animation-delay: 80ms; } :where(#main > * > *):not(dialog):nth-child(3) { animation-delay: 160ms; }
 :where(#main > * > *):not(dialog):nth-child(4) { animation-delay: 230ms; } :where(#main > * > *):not(dialog):nth-child(5) { animation-delay: 290ms; }
@@ -220,13 +221,21 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
   .lg-view { flex: none; min-height: 0; } .lg-scene, .lg-view::before { display: none; }
   .lg-plate { position: static; margin: 0 4%; width: auto; height: 112px; animation: none; } .lg-plate img { width: 260px; }
 }
+/* Quyosh nuridagi chang — sahna tinch turganda ham jonli (faqat transform/opacity: telefonni band qilmaydi) */
+.lg-dust { position: absolute; inset: 0; pointer-events: none; }
+.lg-dust i { position: absolute; border-radius: 50%; background: radial-gradient(rgb(255 222 178), rgb(255 200 140 / 0)); opacity: 0; animation: lg-dust linear infinite; }
+@keyframes lg-dust { 0% { transform: none; opacity: 0; } 20% { opacity: .75; } 50% { transform: translate(26px, -34px); opacity: .4; } 75% { opacity: .8; } 100% { transform: translate(8px, -84px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lg-dust { display: none; } }
 .lg-away { opacity: 0; transition: opacity 420ms ease; }
-.lg-veil { position: fixed; inset: 0; z-index: 20; background: #fdf6ed; animation: lg-veil 380ms 1100ms ease-in both; }
+.lg-veil { position: fixed; inset: 0; z-index: 20; background: #fdf6ed; animation: lg-veil 200ms 1440ms ease-in both; }
 @keyframes lg-veil { from { opacity: 0; } }
 /* Yorug'likdan panelga (components/light.js): `entering` — panel yorug'lik ostida, animatsiyalari kutib turadi;
    `arriving` — oltiburchak ochilyapti: menyu, tepa qator va pastki menyu joyiga keladi, bloklar odatdagidek ketma-ket chiqadi. */
 .lg-light { position: fixed; inset: 0; z-index: 60; pointer-events: none; background: #fdf6ed; }
 .lg-light-red { background: #c90809; }
+.lg-light-dot { position: fixed; z-index: 61; left: calc(50% - 15px); top: calc(50% - 15px); width: 30px; height: 30px; background: #c90809; clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); animation: lg-dot-in 260ms cubic-bezier(.34, 1.5, .64, 1) backwards, lg-dot 700ms 260ms ease-in-out infinite alternate; }
+@keyframes lg-dot-in { from { transform: scale(0) rotate(-120deg); } }
+@keyframes lg-dot { to { transform: scale(.72); } }
 html.entering :is(#main, #main *) { animation-play-state: paused !important; }
 html.entering :is(.app-rail, .app-header, .tabbar) { visibility: hidden; }
 html.arriving .app-rail { animation: in-left 800ms 60ms var(--ease-out) backwards; }

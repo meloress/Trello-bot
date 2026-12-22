@@ -4,10 +4,11 @@
  * WebP kadrlar ko'rsatiladi: rasm asosiy oqimdan tashqarida ochiladi, telefon ulgurmasa kadr tashlab ketiladi.
  *
  * .film = ketma-ket yopishtirilgan WebP fayllar (har birining uzunligi o'z RIFF sarlavhasida). Yuklanishi bilan o'ynaydi.
- * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, o'rtasidan ichkariga kiriladi;
+ * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, yo'lakdan yorug'likka uchib o'tiladi
+ * (kamera tez yuradi — shu qismi sekundiga 48 kadr, qolgani 24);
  * END dan keyingi DENIED ta kadr — xato parol: eshiklar yopilib uriladi, chiroq lipillab o'chadi, javonlar qizil yonib so'nadi.
  */
-export const BUILT = 44, LIT = 60, END = 96, DENIED = 32;
+export const BUILT = 44, LIT = 60, END = 140, DENIED = 32;
 const TICK = 1000 / 24;
 const SLAM = 6; // xato parol kadrlari ichida eshik urilgan payt
 
@@ -91,19 +92,20 @@ export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail
   const pick = (late) => {
     if (still) return frames[goal] && goal !== pos ? goal : -1;
     if (pos < 0) return frames.length ? 0 : -1;
-    if (slam.length) { slam.splice(0, Math.min(late, 3, slam.length) - 1); return slam.shift(); }
+    if (slam.length) { slam.splice(0, Math.min(late, slam.length) - 1); return slam.shift(); }
     if (pos > END) pos = BUILT; // xato parol tugadi: oxirgi kadr = yopiq shkaf
     if (pos === goal || !(started || goal === END)) return -1;
-    const want = Math.min(nextFrame(pos, goal, Math.min(late, 3)), frames.length - 1);
+    const want = Math.min(nextFrame(pos, goal, late), frames.length - 1);
     return want === pos ? -1 : want;
   };
   const tick = async (now) => {
     if (stop.signal.aborted) return;
-    const late = Math.floor((now - last) / TICK + 0.1);
+    const k = goal === END && pos >= LIT && pos < END ? 2 : 1; // yo'lak — 48 kadr/s
+    const late = Math.floor(((now - last) * k) / TICK + 0.1);
     if (late >= 1) {
-      const want = pick(late);
+      const want = pick(Math.min(late, 3 * k)); // ulgurmagan telefon kadr tashlaydi, vaqti cho'zilmaydi
       if (want < 0) { awake = false; return; } // turibdi — sikl ham to'xtaydi (batareya); wake() uyg'otadi
-      last = late > 3 ? now : last + late * TICK;
+      last = late > 3 * k ? now : last + (late * TICK) / k;
       if (want !== pos) await show(want);
     }
     requestAnimationFrame(run);
