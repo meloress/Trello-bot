@@ -43,13 +43,22 @@ export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.i
 
 const LIVE_MS = 30e3;
 
+let warmed = null; // { path, data } — kirish animatsiyasi paytida oldindan so'ralgan bitta javob
+export const warmUp = (path) => { const data = api(path); data.catch(() => {}); warmed = { path, data }; };
+/** Oldindan so'ralgan bo'lsa — o'shani (bir marta), bo'lmasa yangi so'rov */
+const fresh = (path) => {
+  const w = warmed;
+  warmed = null;
+  return w?.path === path ? w.data : api(path);
+};
+
 /** GET + loading/error holati; `path` o'zgarsa qayta yuklaydi. live — sahifa ochiq turganda jimgina yangilanib turadi. */
 export function useApi(path, { live = false } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const load = useCallback(() => {
     let alive = true;
     setState((s) => ({ ...s, loading: true, error: null }));
-    api(path)
+    fresh(path)
       .then((data) => alive && setState({ data, error: null, loading: false }))
       .catch((err) => alive && !(err instanceof Unauthorized) && setState({ data: null, error: err.message, loading: false }));
     return () => {

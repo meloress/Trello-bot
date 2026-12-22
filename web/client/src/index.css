@@ -221,8 +221,20 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
   .lg-plate { position: static; margin: 0 4%; width: auto; height: 112px; animation: none; } .lg-plate img { width: 260px; }
 }
 .lg-away { opacity: 0; transition: opacity 420ms ease; }
-.lg-veil { position: fixed; inset: 0; z-index: 20; background: rgb(var(--canvas)); animation: lg-veil 480ms 1260ms ease-in both; }
+.lg-veil { position: fixed; inset: 0; z-index: 20; background: #fdf6ed; animation: lg-veil 380ms 1100ms ease-in both; }
 @keyframes lg-veil { from { opacity: 0; } }
+/* Yorug'likdan panelga (components/light.js): `entering` — panel yorug'lik ostida, animatsiyalari kutib turadi;
+   `arriving` — oltiburchak ochilyapti: menyu, tepa qator va pastki menyu joyiga keladi, bloklar odatdagidek ketma-ket chiqadi. */
+.lg-light { position: fixed; inset: 0; z-index: 60; pointer-events: none; background: #fdf6ed; }
+.lg-light-red { background: #c90809; }
+html.entering :is(#main, #main *) { animation-play-state: paused !important; }
+html.entering :is(.app-rail, .app-header, .tabbar) { visibility: hidden; }
+html.arriving .app-rail { animation: in-left 800ms 60ms var(--ease-out) backwards; }
+html.arriving .app-header { animation: in-top 700ms 150ms var(--ease-out) backwards; }
+html.arriving .tabbar { animation: in-bottom 700ms 200ms var(--ease-out) backwards; }
+@keyframes in-left { from { transform: translateX(-100%); } }
+@keyframes in-top { from { transform: translateY(-100%); } }
+@keyframes in-bottom { from { transform: translateY(100%); } }
 
 /* Maydon */
 .lg-box {
@@ -547,8 +559,10 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 .pf-chip.is-warn { color: rgb(var(--warn)); background: rgb(var(--warn) / 0.12); }
 
 /* ---------- Chap menyu (main.jsx) — menyu foni har ikki mavzuda to'q, shuning uchun aksent rangi o'zgarmas ---------- */
-.app-rail {
-  --rail-accent: 110 236 214;
+.app-rail { /* kirish sahifasidagi shkafning yoni: o'sha yong'oq yog'och, chiroq rangidagi belgi */
+  --rail-accent: 255 190 120; --rail: 30 17 10; --rail-ink: 255 247 238; --rail-soft: 214 192 170;
+  background-image: linear-gradient(rgb(26 14 8 / 0.72), rgb(18 9 5 / 0.88)), url('./assets/login-wood.webp'); background-size: cover;
+  box-shadow: inset -1px 0 0 rgb(255 214 170 / 0.10);
 }
 .rail-accent { color: rgb(var(--rail-accent)); }
 .rail-mark { transition: transform 700ms var(--ease-spring); }
@@ -556,14 +570,14 @@ a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga bor
 .boot-mark { animation: boot-mark 1.4s ease-in-out infinite; }
 @keyframes boot-mark { 50% { transform: scale(.9); opacity: .55; } }
 .nav-pill {
-  background: rgb(255 255 255 / 0.09);
+  background: rgb(255 200 140 / 0.14);
 }
 .nav-pill::before { /* chap chetdagi yorug' chiziq */
   content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
   background: rgb(var(--rail-accent));
 }
 .rail-user { background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
-.rail-av { color: #fff; background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55)); box-shadow: 0 0 0 2px rgb(var(--rail)); }
+.rail-av { color: #fff; background: radial-gradient(circle at 30% 22%, rgb(255 92 70), rgb(201 8 9) 62%, rgb(120 4 4)); box-shadow: 0 0 0 2px rgb(var(--rail)); }
 
 /* ---------- Jadval (components/DataTable.jsx) ---------- */
 .dt-count { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; color: rgb(var(--soft)); background: rgb(var(--sunken)); box-shadow: inset 0 0 0 1px rgb(var(--line)); }

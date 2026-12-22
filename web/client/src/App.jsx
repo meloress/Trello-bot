@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
-import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, setMe, tashkentToday, useRoute } from './lib';
+import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, qs, setMe, tashkentToday, useRoute, warmUp } from './lib';
 import { askSudo } from './components/SudoDialog';
 import Palette from './components/Palette';
 import { OrderDialog } from './components/Orders';
@@ -205,6 +205,13 @@ function Badge({ n, text }) {
 
 onSudo(askSudo);
 
+/** Kirish animatsiyasi ketayotganda bosh sahifa ma'lumotini oldindan so'raydi — panel bo'sh kartalarsiz ochiladi. */
+export function warm(user) {
+  setMe(user);
+  const page = window.location.hash.replace(/^#\/?/, '').split('/')[0];
+  if ((!page || page === 'overview') && !user.must_change_password && can('overview')) warmUp(`/api/a/overview?${qs(storedPeriod())}`);
+}
+
 /** `first` — kirgan foydalanuvchi (main.jsx sessiyani tekshirib bo'lgan). */
 export default function App({ first }) {
   const [authed, setAuthedState] = useState(true); // true | false | 'expired'
@@ -270,7 +277,7 @@ export default function App({ first }) {
     try { localStorage.setItem('period', JSON.stringify(p)); } catch (e) { /* bo'sh */ }
   };
 
-  if (authed !== true) return <Login expired={authed === 'expired'} onDone={(u) => setAuthed(true, u)} />;
+  if (authed !== true) return <Login expired={authed === 'expired'} preload={(u) => u && warm(u)} onDone={(u) => setAuthed(true, u)} />;
   const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
   const signOut = async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});

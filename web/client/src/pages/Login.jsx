@@ -5,6 +5,7 @@ import {
 import { api, fmtWait } from '../lib';
 import { cx, useRevealGuard } from '../components/ui';
 import { playFilm } from '../components/film';
+import { throughLight } from '../components/light';
 import wideFilm from '../assets/login-wide.film?url';
 import phoneFilm from '../assets/login-phone.film?url';
 import logo from '../assets/melores-logo.webp';
@@ -210,8 +211,10 @@ export default function Login({ onDone, expired, preload }) {
   const finish = (user) => {
     if (reduced()) return onDone(user);
     setOk(true);
-    scene.current?.open();
-    setTimeout(() => onDone(user), scene.current ? 1750 : 300);
+    preload?.(user);
+    if (!scene.current) { setTimeout(() => onDone(user), 300); return; }
+    scene.current.open();
+    setTimeout(() => throughLight(() => onDone(user)), 1500); // film yorug'likka yetdi, `.lg-veil` ham to'ldi
   };
   const fail = (err, refocus) => {
     if (err.status === 429) {

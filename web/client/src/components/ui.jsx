@@ -19,10 +19,11 @@ export function useCountUp(value) {
     if (target === undefined) return undefined;
     if (reduceMotion()) { last.current = target; setX(target); return undefined; }
     const from = last.current;
-    const t0 = performance.now();
+    let t0 = performance.now();
     let raf;
     const step = (t) => {
-      const k = Math.min(1, (t - t0) / 380);
+      if (document.documentElement.classList.contains('entering')) t0 = t; // kirish yorug'ligi ostida sanab yubormasin
+      const k = Math.max(0, Math.min(1, (t - t0) / 380));
       const v = from + (target - from) * (1 - (1 - k) ** 3);
       last.current = v;
       setX(k < 1 ? v : target);

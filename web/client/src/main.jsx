@@ -9,7 +9,7 @@ import Login from './pages/Login';
 const loadApp = () => import('./App');
 // Yangi versiya chiqqan bo'lsa eski fayl topilmaydi — sahifa yangilanadi (cookie bor, qayta kirish so'ralmaydi)
 const App = lazy(() => loadApp().catch(() => { window.location.reload(); return new Promise(() => {}); }));
-const preload = () => { loadApp().catch(() => {}); };
+const preload = (user) => { loadApp().then((m) => user && m.warm(user)).catch(() => {}); };
 const GUEST = 'guest' in document.documentElement.dataset; // server: cookie yo'q, so'rab o'tirmaymiz
 const BOOT = <div className="grid min-h-screen place-items-center"><img src="/mark-red.png" alt="Melores" className="boot-mark h-14 w-auto" /></div>;
 
