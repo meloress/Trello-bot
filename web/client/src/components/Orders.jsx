@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useRef } from 'react';
-import { AlertTriangle, Check, ChevronRight, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { AlertTriangle, Check, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
-import { Card, Empty, Status, cx, useCountUp } from './ui';
+import { Card, Status, cx, useCountUp } from './ui';
 
 /* Zakazlar — botning ertalabki tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
@@ -15,148 +16,217 @@ const STATES = [
 const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const days = (n) => `${n} kun`;
 
-/** Hozirgi holat: ishlab chiqarishdagi zakazlar va ularning taqsimoti. */
-export function OrdersHero({ o, onPick }) {
+/** Taxtadagi filtrlar: holat tugmalari va o'ngdagi sonlar. */
+const FOCUS = {
+  late: { title: 'Kechikmoqda', test: (v) => v.state === 'late' },
+  stopped: { title: 'Stopda', test: (v) => v.state === 'stopped' },
+  kontrol: { title: 'Kontrolda', test: (v) => v.state === 'kontrol' },
+  ontime: { title: 'Vaqtida', test: (v) => v.state === 'ontime' },
+  overdue: { title: "Topshirish muddati o'tgan", test: (v) => v.left !== null && v.left < 0 },
+  due: { title: '7 kun ichida topshiriladi', test: (v) => v.left !== null && v.left >= 0 && v.left <= 7 },
+};
+const lateBy = (v) => Math.max(v.left !== null ? -v.left : 0, v.stage_late || 0, 0);
+const worstFirst = (a, b) => lateBy(b) - lateBy(a) || (a.left ?? 9999) - (b.left ?? 9999);
+/** "2669 Mahmud aka Tuzel kuxnya (+FASAD)" -> raqamsiz va qavssiz nom (raqam birkada alohida turadi). */
+const shortName = (v) => clean(v.title).replace(/^\d+\s*/, '').replace(/\s*\([^)]*\)?\s*$/, '') || clean(v.title);
+
+/**
+ * Zakaz oynasini ochish: bosilgan birka/qator o'sib oynaga aylanadi (View Transitions; yo'q brauzerda — oddiy ochiladi).
+ * Qaytaradi [order, open(v, element), close].
+ */
+export function useOrderDialog() {
+  const [order, setOrder] = useState(null);
+  const open = (v, el) => {
+    if (!el || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return setOrder(v);
+    const root = document.documentElement;
+    el.style.viewTransitionName = 'order';
+    root.classList.add('vt-order');
+    const t = document.startViewTransition(() => { el.style.viewTransitionName = ''; flushSync(() => setOrder(v)); });
+    t.finished.finally(() => { el.style.viewTransitionName = ''; root.classList.remove('vt-order'); });
+    return undefined;
+  };
+  return [order, open, () => setOrder(null)];
+}
+
+/** Holat ikki-uch so'zda (birka va kalendar): [matn, rang klassi]. To'liq yozuvi — OrderState. */
+export function shortState(v) {
+  if (v.finished) return v.late_days > 0 ? [`${days(v.late_days)} kech topshirildi`, 'bd-late'] : ["o'z vaqtida topshirildi", 'text-good'];
+  if (v.left !== null && v.left < 0) return [`muddat ${days(-v.left)} o'tdi`, 'bd-late'];
+  if (v.stage_late > 0) return [`${days(v.stage_late)} kech`, 'bd-late'];
+  if (v.stopped) return ['stopda', 'text-warn'];
+  if (v.left === null) return ['muddatsiz', 'text-soft'];
+  return [v.left ? `${days(v.left)} qoldi` : 'bugun topshiriladi', v.left <= 2 ? 'text-warn' : 'text-soft'];
+}
+
+function Tile({ v, onOpen, i }) {
+  const late = lateBy(v);
+  const [text, tone] = shortState(v);
+  return (
+    <button onClick={(e) => onOpen(v, e.currentTarget)} title={clean(v.title)} className={cx('bd-tile', late > 0 && 'is-late')}
+      style={{ '--heat': `${Math.round(6 + Math.min(late, 24) * 0.8)}%`, animationDelay: `${Math.min(i, 9) * 28}ms` }}>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="num font-display text-[13.5px] font-semibold text-ink">{v.number}</span>
+        <span className={cx('num whitespace-nowrap text-[12px] font-medium', tone)}>{text}</span>
+      </span>
+      <span className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-soft">{shortName(v)}</span>
+    </button>
+  );
+}
+
+/** Bosqich boshi: soni bekatda, keyingi bosqichga nuqtalar oqadi. Rejadan kech zakaz bo'lsa bekat qizil va yozuvi bor. */
+function LaneHead({ p, last, shown }) {
+  const filtered = shown !== undefined; // filtrda bekat — topilganlar soni, izohi "9 tadan"
+  const late = !filtered && p.now_late > 0;
+  return (
+    <div className="bd-head">
+      <span className={cx('ui-station num font-display', late ? 'is-late' : !(shown ?? p.now) && 'is-empty')}>{shown ?? p.now}</span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-semibold leading-tight text-ink">{STAGE[p.key]}</span>
+        <span className={cx('block whitespace-nowrap text-[12px]', late ? 'font-medium text-bad' : 'text-soft')}>
+          {filtered ? `${p.now} tadan` : late ? `${p.now_late} tasi kech` : p.now ? 'rejada' : "bo'sh"}
+        </span>
+      </span>
+      {!last && <span className={cx('ui-flow bd-flow', !p.now && 'is-idle')} aria-hidden />}
+    </div>
+  );
+}
+
+const LANE_MAX = 10; // undan ko'pi «yana N ta» ostida — taxta bir ekranga sig'sin
+
+/**
+ * Sex taxtasi: ishlab chiqarishdagi har zakaz hozir turgan bosqichi ustunida, eng kechikkani tepada (to'qroq qizil).
+ * Tepadagi holat va sonlar — filtr: bosilsa taxtada faqat o'shalar qoladi.
+ */
+export function Board({ o, onOpen }) {
+  const [focus, setFocus] = useState(null);
+  const [more, setMore] = useState({});
   const total = o.open || 0;
   const shownTotal = useCountUp(total);
+  const pick = (k) => setFocus((f) => (f === k ? null : k));
+  const list = o.list.filter(focus ? FOCUS[focus].test : () => true).sort(worstFirst);
+  const lost = list.filter((v) => !STAGE[v.current]);
+  const facts = [
+    { k: 'overdue', n: o.overdue.length, label: "muddati o'tgan", bad: o.overdue.length > 0 },
+    { k: 'due', n: o.due_soon.length, label: '7 kunda topshiriladi' },
+  ];
   return (
-    <section data-tilt="2.5" className="ui-tilt grid overflow-hidden rounded-card border border-line bg-panel shadow-card lg:grid-cols-[1.35fr_1fr]">
-      <div className="p-5 sm:p-6">
-        <p className="text-[14px] font-medium text-soft">Ishlab chiqarishda</p>
-        <p className="mt-1 flex items-baseline gap-2">
-          <span className="num ui-grad font-display text-[52px] font-semibold leading-none tracking-tight">{shownTotal}</span>
-          <span className="text-[18px] font-medium text-ink">ta zakaz</span>
+    <section className="bd-wrap rounded-card border border-line bg-panel shadow-card" aria-label="Ishlab chiqarishdagi zakazlar">
+      <div className="bd-top">
+        <p className="flex items-baseline gap-2.5">
+          <span className="num font-display text-[46px] font-semibold leading-none tracking-tight text-ink">{shownTotal}</span>
+          <span className="text-[13.5px] leading-snug text-soft"><b className="block text-[15px] font-semibold text-ink">zakaz ishda</b>
+            {o.avg_age_days !== null ? `o'rtacha ${fmtNum(o.avg_age_days)} kundan beri` : ''}</span>
         </p>
-        <p className="mt-2 text-[13px] text-soft">
-          {o.avg_age_days !== null ? `O'rtacha ${fmtNum(o.avg_age_days)} kundan beri ishda` : ''}
-          {o.no_deadline ? ` · ${o.no_deadline} tasida topshirish sanasi yozilmagan` : ''}
-        </p>
-        {/* ulush chizig'i: har holat o'z rangida, 2px oraliq bilan; rang yolg'iz emas — pastda nom + son */}
-        <div className="ui-reveal mt-5 flex h-3 w-full gap-[2px] overflow-hidden rounded-full bg-sunken" role="img"
-          aria-label={STATES.map((s) => `${s.label}: ${o.states[s.key]}`).join(', ')}>
-          {STATES.filter((s) => o.states[s.key]).map((s) => (
-            <div key={s.key} style={{ width: `${(o.states[s.key] / total) * 100}%`, background: s.color }} title={`${s.label}: ${o.states[s.key]}`} />
-          ))}
-        </div>
-        <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-          {STATES.map((s) => (
-            <li key={s.key}>
-              <button onClick={() => onPick(s.key)} className="group text-left" title={s.hint}>
-                <span className="flex items-center gap-1.5 text-[13px] text-soft group-hover:text-ink">
-                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />
-                  {s.label}
-                </span>
-                <span className="num block font-display text-[22px] font-semibold text-ink">{o.states[s.key]}</span>
+        <div className="min-w-0">
+          <div className="ui-reveal flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-sunken" role="img"
+            aria-label={STATES.map((s) => `${s.label}: ${o.states[s.key]}`).join(', ')}>
+            {STATES.filter((s) => o.states[s.key]).map((s) => (
+              <span key={s.key} className="bd-share" style={{ flexGrow: o.states[s.key], background: s.color, opacity: focus && focus !== s.key ? 0.25 : 1 }} />
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {STATES.map((s) => (
+              <button key={s.key} onClick={() => pick(s.key)} aria-pressed={focus === s.key} title={s.hint} disabled={!o.states[s.key]} className="bd-pick">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />{s.label} <b className="num">{o.states[s.key]}</b>
               </button>
-            </li>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-1.5">
+          {facts.map((x) => (
+            <button key={x.k} onClick={() => pick(x.k)} aria-pressed={focus === x.k} disabled={!x.n} className="bd-pick bd-fact">
+              <b className={cx('num font-display text-[21px] font-semibold leading-none', x.bad ? 'text-bad' : 'text-ink')}>{x.n}</b>
+              <span>{x.label}</span>
+            </button>
           ))}
-        </ul>
+          <a href="#/orders" className="bd-pick bd-fact">
+            <b className={cx('num font-display text-[21px] font-semibold leading-none', o.delivered.late ? 'text-bad' : 'text-ink')}>{o.delivered.count}</b>
+            <span>davrda topshirildi</span>
+          </a>
+        </div>
       </div>
-      <div className="grid grid-cols-3 divide-x divide-line border-t border-line lg:grid-cols-1 lg:divide-x-0 lg:divide-y lg:border-l lg:border-t-0">
-        <HeroFact label="Topshirish muddati o'tgan" value={o.overdue.length} tone={o.overdue.length ? 'bad' : 'good'}
-          sub={o.overdue.length ? `eng ko'pi ${days(-o.overdue[0].left)} kech` : "hammasi muddatida"} onClick={() => onPick('overdue')} />
-        <HeroFact label="7 kun ichida topshiriladi" value={o.due_soon.length}
-          sub={o.due_soon.length ? `eng yaqini ${o.due_soon[0].left ? `${o.due_soon[0].left} kundan keyin` : 'bugun'}` : "yaqin kunlarda yo'q"} onClick={() => onPick('due')} />
-        <HeroFact label="Davrda topshirildi" value={o.delivered.count}
-          tone={o.delivered.late ? 'bad' : null}
-          sub={o.delivered.count ? `${fmtPct(o.delivered.on_time_pct)} o'z vaqtida · o'rtacha ${days(fmtNum(o.delivered.avg_lead_days))}da` : 'bu davrda yopilgan zakaz yo\'q'} />
-      </div>
+      {focus && (
+        <p className="flex flex-wrap items-center gap-x-3 border-b border-line bg-brand/[0.06] px-5 py-2 text-[13px] text-ink" role="status">
+          {FOCUS[focus].title}: {list.length} ta zakaz ko'rsatilyapti
+          <button onClick={() => setFocus(null)} className="font-medium text-brand underline-offset-2 hover:underline">Hammasini ko'rsatish</button>
+        </p>
+      )}
+      <ol className="bd">
+        {o.pipeline.map((p, i) => {
+          const rows = list.filter((v) => v.current === p.key);
+          const cut = more[p.key] ? rows : rows.slice(0, LANE_MAX);
+          return (
+            <li key={p.key} className="bd-lane">
+              <LaneHead p={p} last={i === o.pipeline.length - 1} shown={focus ? rows.length : undefined} />
+              <div className="bd-tiles">
+                {cut.map((v, k) => <Tile key={v.number} v={v} onOpen={onOpen} i={k} />)}
+                {rows.length > LANE_MAX && (
+                  <button onClick={() => setMore({ ...more, [p.key]: !more[p.key] })} className="rounded-lg py-1.5 text-[12.5px] font-medium text-brand hover:bg-sunken">
+                    {more[p.key] ? "Kamroq ko'rsatish" : `Yana ${rows.length - LANE_MAX} ta`}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {(lost.length > 0 || o.no_deadline > 0) && (
+        <p className="border-t border-line px-5 py-2.5 text-[12.5px] text-soft">
+          {o.no_deadline > 0 && <>{o.no_deadline} ta zakaz kartasida topshirish sanasi yozilmagan. </>}
+          {lost.length > 0 && <>Bosqichi aniqlanmagan: {lost.map((v) => (
+            <button key={v.number} onClick={(e) => onOpen(v, e.currentTarget)} className="mr-2 font-medium text-brand">{v.number}</button>))}</>}
+        </p>
+      )}
     </section>
   );
 }
 
-function HeroFact({ label, value, sub, tone, onClick }) {
-  const Tag = onClick ? 'button' : 'div';
-  return (
-    <Tag onClick={onClick} className={cx('flex flex-col justify-center gap-0.5 px-4 py-4 text-left sm:px-5', onClick && 'hover:bg-sunken/60')}>
-      <span className="text-[12.5px] text-soft sm:text-[13px]">{label}</span>
-      <span className={cx('num font-display text-[26px] font-semibold leading-tight', tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : 'text-ink')}>{value}</span>
-      <span className="text-[12px] text-faint">{sub}</span>
-    </Tag>
-  );
-}
-
-/** Ishlab chiqarish oqimi: zakaz qaysi bosqichda turibdi va bosqichlar rejaga qanchalik amal qilyapti. */
+/** Bosqichlar: hozir nechta zakaz, davrda o'rtacha necha kun ketdi (reja bilan yonma-yon, umumiy o'lchovda) va kim ishladi. */
 export function Pipeline({ o }) {
+  const max = Math.max(1, ...o.pipeline.flatMap((p) => [p.avg_days || 0, p.avg_plan_days || 0]));
   return (
-    <Card title="Ishlab chiqarish oqimi" hint="Hozir har bosqichda nechta zakaz turibdi va davrda bosqichlar rejaga qanchalik amal qildi">
-      <FlowTrack pipeline={o.pipeline} />
-      <ol className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
+    <Card title="Bosqichlar: reja va amalda" hint="Davrda shu bosqichni tugatgan zakazlarga o'rtacha necha kun ketdi. Eng uzun chiziq zakazni eng ko'p ushlagan bosqich" pad={false} className="bd-wrap">
+      <ol className="bd">
         {o.pipeline.map((p, i) => (
-          <li key={p.key} className="relative">
-            <div className={cx('h-full rounded-xl border px-4 py-3.5', p.now_late ? 'border-bad/40 bg-bad/[0.04]' : 'border-line bg-sunken/50')}>
-              <p className="flex items-center justify-between text-[13px] font-medium text-soft">
-                <span><span className="text-faint">{i + 1}.</span> {STAGE[p.key]}</span>
-              </p>
-              <p className="mt-1 flex items-baseline gap-1.5">
-                <span className="num font-display text-[30px] font-semibold leading-none text-ink">{p.now}</span>
-                <span className="text-[12.5px] text-soft">zakaz hozir</span>
-              </p>
-              <p className={cx('mt-1 text-[12.5px]', p.now_late ? 'font-medium text-bad' : 'text-faint')}>
-                {p.now_late ? `${p.now_late} tasi rejadan kech` : 'rejadan kechikkan yo\'q'}
-              </p>
-              <div className="mt-3 border-t border-line pt-2.5 text-[12.5px] text-soft">
-                {p.done ? (
-                  <>
-                    <p className="flex justify-between gap-2"><span>Davrda tugatildi</span><span className="num whitespace-nowrap font-medium text-ink">{p.done}</span></p>
-                    <p className="flex justify-between gap-2"><span>O'z vaqtida</span>
-                      <span className={cx('num whitespace-nowrap font-medium', p.on_time_pct !== null && p.on_time_pct < 60 ? 'text-bad' : 'text-ink')}>{fmtPct(p.on_time_pct)}</span></p>
-                    <p className="flex justify-between gap-2"><span>O'rtacha davomiylik</span><span className="num whitespace-nowrap font-medium text-ink">{p.avg_days !== null ? days(fmtNum(p.avg_days)) : '—'}</span></p>
-                    {p.avg_late_days !== null && (
-                      <p className="flex justify-between gap-2"><span>Kechikkanda o'rtacha</span><span className="num whitespace-nowrap font-medium text-bad">+{days(fmtNum(p.avg_late_days))}</span></p>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-faint">Davrda bu bosqichni tugatgan zakaz yo'q</p>
-                )}
-              </div>
+          <li key={p.key} className="bd-lane">
+            <LaneHead p={p} last={i === o.pipeline.length - 1} />
+            <div className="text-[12.5px] text-soft">
+              {p.done ? (
+                <>
+                  {p.avg_days !== null && (
+                    <dl className="bd-dur">
+                      <dt>amalda</dt><dd><span className={cx('ui-grow', p.avg_plan_days !== null && p.avg_days > p.avg_plan_days ? 'bg-bad' : 'bg-good')} style={{ width: `${(p.avg_days / max) * 100}%` }} /></dd>
+                      <dd className="num font-semibold text-ink">{days(fmtNum(p.avg_days))}</dd>
+                      {p.avg_plan_days !== null && (<>
+                        <dt>reja</dt><dd><span className="ui-grow bg-faint/60" style={{ width: `${(p.avg_plan_days / max) * 100}%` }} /></dd>
+                        <dd className="num">{days(fmtNum(p.avg_plan_days))}</dd>
+                      </>)}
+                    </dl>
+                  )}
+                  <p className="mt-2 leading-snug">
+                    {p.done} ta tugadi{p.on_time_pct !== null && <>, <span className={cx('font-medium', p.on_time_pct < 60 ? 'text-bad' : 'text-ink')}>{fmtPct(p.on_time_pct)} vaqtida</span></>}
+                    {p.avg_late_days !== null && <span className="block">kechikkani o'rtacha {days(fmtNum(p.avg_late_days))}ga</span>}
+                  </p>
+                </>
+              ) : <p className="text-faint">Davrda bu bosqichni tugatgan zakaz yo'q</p>}
               {p.people?.length > 0 && (
-                <ul className="mt-2.5 space-y-1.5 border-t border-line pt-2.5 text-[12.5px]">
+                <ul className="mt-2.5 space-y-1.5 border-t border-line pt-2.5">
                   {p.people.map((w) => (
-                    <li key={w.name} title={`${w.done} tugatgan (${w.late} kech) · ${w.now} hozir qo'lida`}>
+                    <li key={w.name} title={`${w.done} tugatgan (${w.late} kech), ${w.now} hozir qo'lida`}>
                       <span className="block truncate text-ink">{w.name}</span>
-                      <span className="num block text-soft">
+                      <span className="num block">
                         {w.done ? <>{w.done} tugatgan{w.late ? <span className="text-bad"> ({w.late} kech)</span> : ''}</> : ''}
-                        {w.now ? <span className="text-faint">{w.done ? ' · ' : ''}{w.now} hozir</span> : ''}
+                        {w.now ? <span className="text-faint">{w.done ? ', ' : ''}{w.now} hozir</span> : ''}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            {i < o.pipeline.length - 1 && (
-              <ChevronRight size={16} className="absolute -right-[13px] top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-panel text-faint xl:block" aria-hidden />
-            )}
           </li>
         ))}
       </ol>
     </Card>
-  );
-}
-
-/**
- * Jonli sxema: bosqichlar bekat, orasida zakaz oqimi (nuqtalar yuguradi — oldingi bekatda zakaz bo'lsa).
- * Rejadan kech zakazi bor bekat qizil va "nafas oladi". Rang yolg'iz emas: son va "N kech" yozuvi bor.
- */
-function FlowTrack({ pipeline }) {
-  return (
-    <div className="mb-5 flex items-start px-1 sm:px-3" role="img"
-      aria-label={pipeline.map((p) => `${STAGE[p.key]}: ${p.now} zakaz${p.now_late ? `, ${p.now_late} tasi kech` : ''}`).join('; ')}>
-      {pipeline.map((p, i) => (
-        <Fragment key={p.key}>
-          {i > 0 && <span className={cx('ui-flow mt-[21px] h-1 min-w-[14px] flex-1 rounded-full', !pipeline[i - 1].now && 'is-idle')} aria-hidden />}
-          <span className="flex w-11 shrink-0 flex-col items-center sm:w-14">
-            <span className={cx('ui-station num font-display', p.now_late ? 'is-late' : !p.now && 'is-empty')} style={{ animationDelay: `${i * 90}ms` }}>
-              {p.now}
-            </span>
-            <span className="mt-1.5 whitespace-nowrap text-[11.5px] font-medium text-soft sm:text-[12.5px]">{STAGE[p.key]}</span>
-            <span className={cx('whitespace-nowrap text-[11px] sm:text-[11.5px]', p.now_late ? 'font-medium text-bad' : 'text-faint')}>
-              {p.now_late ? `${p.now_late} kech` : p.now ? 'rejada' : 'bo\'sh'}
-            </span>
-          </span>
-        </Fragment>
-      ))}
-    </div>
   );
 }
 
@@ -167,34 +237,6 @@ export function OrderState({ v }) {
   if (v.stopped) return <Status tone="warn"><PauseCircle size={13} aria-hidden /> Stopda</Status>;
   if (v.left !== null) return <Status tone={v.left <= 2 ? 'warn' : null}><Clock size={13} aria-hidden /> {v.left ? `${days(v.left)} qoldi` : 'Bugun topshiriladi'}</Status>;
   return <Status>Muddat yozilmagan</Status>;
-}
-
-/** Zakazlar ro'yxati (bosilsa — bosqichlar bo'yicha reja va haqiqiy sanalar). */
-export function OrderList({ title, hint, rows, empty, emptyTone, onOpen }) {
-  return (
-    <Card title={title} hint={hint} pad={false}>
-      {rows.length ? (
-        <ul className="divide-y divide-line">
-          {rows.map((v) => (
-            <li key={v.number}>
-              <button onClick={() => onOpen(v)} className="grid w-full gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-sunken/70 sm:grid-cols-[1fr_auto] sm:items-center">
-                <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-medium text-ink" title={clean(v.title)}>{clean(v.title)}</span>
-                  <span className="block truncate text-[12.5px] text-soft">
-                    {v.current ? `${STAGE[v.current]} bosqichida` : 'Yakunlangan'}
-                    {v.seller ? ` · sotuvchi ${v.seller}` : ''}{v.age_days !== null ? ` · ${v.age_days}-kun` : ''}
-                  </span>
-                </span>
-                <OrderState v={v} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty tone={emptyTone} compact>{empty}</Empty>
-      )}
-    </Card>
-  );
 }
 
 const stageKind = (s, order) => (s.late_days > 0 ? 'late' : s.key === order.current ? 'cur' : s.real_e ? 'done' : s.done && !(s.real_s || s.real_e) ? 'skip' : 'todo');
@@ -242,13 +284,13 @@ function RouteMap({ order }) {
 /** Bitta zakaz: bosqichlar bo'yicha reja va haqiqiy sanalar (ertalabki rasm bilan bir xil). */
 export function OrderDialog({ order, onClose }) {
   const ref = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => { // layout: morf suratga olinishidan oldin oyna ochiq bo'lsin
     if (order) ref.current?.showModal();
   }, [order]);
   if (!order) return null;
   const span = (a, b) => (a ? `${fmtDt(a, { time: false })} – ${b ? fmtDt(b, { time: false }) : 'davom etmoqda'}` : '—');
   return (
-    <dialog ref={ref} onClose={onClose} className="m-auto w-[min(640px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
+    <dialog ref={ref} onClose={onClose} className="od m-auto w-[min(640px,calc(100vw-32px))] rounded-card border border-line bg-panel p-0 text-ink backdrop:bg-black/50">
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-[16px] font-semibold">{clean(order.title)}</h2>

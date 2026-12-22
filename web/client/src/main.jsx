@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
-  Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
+  Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
 import './index.css';
 import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, setMe, tashkentToday, useRoute } from './lib';
 import { askSudo } from './components/SudoDialog';
-import { PageItem, Segmented, cx, installTilt } from './components/ui';
+import Palette from './components/Palette';
+import { OrderDialog } from './components/Orders';
+import { Segmented, cx, installTilt } from './components/ui';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Employees from './pages/Employees';
@@ -63,6 +65,10 @@ const NAV = GROUPS.flatMap((g) => g.items);
 // scoped: sotuvchi kirganda sukut bo'yicha faqat o'z zakazlari (server: src/seller.js), tepada «Hammasi»ga o'tadi
 const SCOPES = [{ id: 'mine', label: 'Mening zakazlarim' }, { id: 'all', label: 'Hammasi' }];
 const PROFILE = { id: 'profile', label: 'Profil', icon: CircleUser, page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
+// Telefon pastki menyusi: avval shular (ruxsati borlari), yetmasa — menyu tartibidagi keyingisi
+const TABS = ['overview', 'orders', 'employees', 'tasks', 'packing'];
+const TAB_LABEL = { overview: 'Holat', orders: 'Zakazlar', packing: 'Fasad', 'packing-korpus': 'Korpus', me: 'Sahifam', claims: "Da'volar", audit: 'Tarix', users: 'Loginlar' };
+const tabRank = (n) => (TABS.includes(n.id) ? TABS.indexOf(n.id) : TABS.length);
 const allowed = (n) => n === PROFILE || (n.self ? Boolean(currentUser()?.employee_id) : can(n.right || n.id)); // server ham tekshiradi — bu faqat menyu
 
 /** Yopiq sahifa: qaysi sahifa, kimdan so'rash (users.manage borlar), hozir nimalar ochiq. */
@@ -210,6 +216,8 @@ function App() {
   const [badges, setBadges] = useState({});
   const [tick, setTick] = useState(0); // "Yangilash": sahifani qayta yuklaydi
   const [scope, setScope] = useState('mine'); // sotuvchi uchun; har kirishda yana "meniki"dan boshlanadi
+  const [search, setSearch] = useState(false); // Ctrl+K oynasi
+  const [found, setFound] = useState(null); // qidiruvdan ochilgan zakaz
   const route = useRoute();
   const pagePeriod = useMemo(() => (user?.seller?.length ? { ...period, scope } : period), [period, scope, user]);
 
@@ -228,6 +236,18 @@ function App() {
     const t = setInterval(loadBadges, 5 * 60e3);
     return () => clearInterval(t);
   }, [authed, user, loadBadges]);
+
+  // Ctrl+K / Cmd+K — qidiruv (e.code: kirill klaviaturada ham ishlaydi). Ochiq oyna ustiga chiqmaydi.
+  useEffect(() => {
+    if (authed !== true || !user || user.must_change_password) return undefined;
+    const key = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyK') return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) setSearch(true);
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [authed, user]);
 
   // Telefon menyusi: Esc yopadi, orqadagi sahifa aylanmaydi.
   useEffect(() => {
@@ -265,11 +285,11 @@ function App() {
   const Page = !permitted ? null : pageId === 'employees' && param ? EmployeeDetail : item.page;
   const noPeriod = item.noPeriod || !Page; // yopiq sahifada davr tanlash ma'nosiz
   const showScope = Boolean(Page && item.scoped && user.seller?.length);
+  const tabs = [...visible].sort((a, b) => tabRank(a) - tabRank(b)).slice(0, 3);
   const refresh = () => { setTick((t) => t + 1); loadBadges(); };
 
   return (
-    <div className="isolate min-h-screen lg:pl-[248px]">
-      <div className="app-glow" aria-hidden />
+    <div className="isolate min-h-screen pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[248px]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2 focus:text-ink">
         Asosiy qismga o'tish
       </a>
@@ -296,7 +316,7 @@ function App() {
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {GROUPS.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length).map((g) => (
             <div key={g.label}>
-              <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[.12em] text-rail-soft/70">{g.label}</p>
+              <p className="px-3 pb-1.5 text-[12px] font-medium text-rail-soft/80">{g.label}</p>
               <div className="space-y-0.5">
                 {g.items.map((n) => {
                   const active = n.id === item.id;
@@ -343,10 +363,6 @@ function App() {
 
       <header className="app-header sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md backdrop-saturate-150">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
-          <button className="relative rounded-lg border border-line bg-panel p-2.5 lg:hidden" onClick={() => setMenu(true)} aria-label="Menyu">
-            <Menu size={18} />
-            {Object.values(badges).some(Boolean) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-canvas" aria-hidden />}
-          </button>
           <div className="min-w-0 flex-1 md:flex-none">
             <p className="flex items-center gap-2 truncate text-[14px] font-medium text-ink lg:hidden">
               <img src="/mark-red.png" alt="" className="h-5 w-auto shrink-0" draggable={false} />{item.label}
@@ -363,7 +379,10 @@ function App() {
               </div>
             </div>
           )}
-          <div className={cx('flex items-center', noPeriod && 'ml-auto')}>
+          <div className={cx('flex items-center gap-2', noPeriod && 'ml-auto')}>
+            <button onClick={() => setSearch(true)} title="Qidirish (Ctrl K)" aria-label="Qidirish" className="hidden items-center gap-2 rounded-lg border border-line bg-panel py-1.5 pl-2.5 pr-2 text-[13px] text-soft hover:border-brand/50 hover:text-ink lg:flex">
+              <Search size={15} aria-hidden /> <span className="hidden xl:inline">Qidirish</span> <kbd className="hidden rounded bg-sunken px-1.5 py-0.5 font-sans text-[11.5px] text-soft xl:inline">Ctrl K</kbd>
+            </button>
             <button onClick={refresh} title="Ma'lumotni yangilash" aria-label="Ma'lumotni yangilash"
               className="rounded-lg border border-line bg-panel p-2.5 text-soft hover:text-ink lg:p-1.5">
               <RefreshCw size={16} />
@@ -373,11 +392,24 @@ function App() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-        <PageItem.Provider value={item}>
           {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
             : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
-        </PageItem.Provider>
       </main>
+
+      {/* Telefon: asosiy sahifalar bosh barmoq ostida; qolgani «Menyu»da */}
+      <nav aria-label="Tezkor menyu" className="tabbar lg:hidden">
+        {tabs.map((n) => (
+          <a key={n.id} href={`#/${n.id}`} aria-current={n.id === item.id ? 'page' : undefined}>
+            <span className="relative"><n.icon size={21} aria-hidden />{n.badge && badges[n.badge[0]] > 0 && <i aria-hidden />}</span>{TAB_LABEL[n.id] || n.label}
+          </a>
+        ))}
+        <button onClick={() => setSearch(true)}><Search size={21} aria-hidden />Qidirish</button>
+        <button onClick={() => setMenu(true)} aria-expanded={menu}>
+          <span className="relative"><Menu size={21} aria-hidden />{visible.some((n) => !tabs.includes(n) && n.badge && badges[n.badge[0]] > 0) && <i aria-hidden />}</span>Menyu
+        </button>
+      </nav>
+      {search && <Palette pages={visible} period={pagePeriod} onClose={() => setSearch(false)} onOrder={setFound} />}
+      <OrderDialog order={found} onClose={() => setFound(null)} />
     </div>
   );
 }

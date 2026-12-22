@@ -1,20 +1,10 @@
-import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, PauseCircle } from 'lucide-react';
 import { ROLE, ballTone, fmtBall, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, runningPct, runningSum, useApi } from '../lib';
 import { Bar as PctBar, Card, Empty, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import { BallChart, StagesChart, fillDays } from '../components/charts';
-import { OrderDialog, OrderList, OrdersHero, Pipeline } from '../components/Orders';
+import { Board, OrderDialog, useOrderDialog } from '../components/Orders';
 
 const KIND = { trello: 'Trello', vazifa: 'Vazifa bot', claim: "Da'vo" };
-const FOCUS = {
-  late: { title: 'Kechikayotgan zakazlar', hint: "Topshirish muddati o'tgan yoki hozirgi bosqich rejadan chiqqan", test: (v) => v.state === 'late' },
-  stopped: { title: 'Stopdagi zakazlar', hint: "Trello'da stop listida turibdi", test: (v) => v.state === 'stopped' },
-  kontrol: { title: 'Kontroldagi zakazlar', hint: 'Kroy hali boshlanmagan', test: (v) => v.state === 'kontrol' },
-  ontime: { title: 'Rejada ketayotgan zakazlar', hint: "Hozirgi bosqich rejasi va topshirish muddati o'tmagan", test: (v) => v.state === 'ontime' },
-  overdue: { title: "Topshirish muddati o'tgan zakazlar", hint: 'Mijozga va\'da qilingan sana o\'tib ketgan', test: (v) => v.left !== null && v.left < 0 },
-  due: { title: '7 kun ichida topshiriladigan zakazlar', hint: 'Eng yaqini tepada', test: (v) => v.left !== null && v.left >= 0 && v.left <= 7 },
-};
-
 const f = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 const periodText = (r) => (r.from === r.to ? f(r.from) : `${f(r.from)} — ${f(r.to)}`);
 
@@ -87,64 +77,22 @@ function SectionTitle({ children, sub }) {
 
 export default function Overview({ period }) {
   const { data, error, loading, reload } = useApi(`/api/a/overview?${qs(period)}`);
-  const [focus, setFocus] = useState(null);
-  const [order, setOrder] = useState(null);
+  const [order, openOrder, closeOrder] = useOrderDialog();
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const { stages, open, ball, vazifa, checklist, claims, packing, prev, orders, people } = data;
   const dBall = fillDays(data.daily_ball, data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 });
   const dStages = fillDays(data.daily_stages, data.range.from, data.range.to, { on_time: 0, late: 0, unscored: 0 });
-  const focused = focus && orders ? orders.list.filter(FOCUS[focus].test) : null;
-  const pickFocus = (k) => {
-    setFocus(k);
-    requestAnimationFrame(() => document.getElementById('order-focus')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
-
   return (
     <div className={cx('space-y-5 transition-opacity', loading && 'opacity-60')}>
       <PageHeader
         title="Umumiy holat"
-        sub={
-          <>
-            Davr: {periodText(data.range)}
-            {orders?.updated_at ? ` · zakazlar holati ${fmtDt(orders.updated_at)} dagi tahlil bo'yicha` : ''}
-          </>
-        }
+        sub={orders?.updated_at ? `Zakazlar holati bot tahlilidan, ${fmtDt(orders.updated_at)}` : null}
       />
 
       {/* 1. Zakazlar — ishxonaning asosiy ishi */}
       {orders ? (
-        <>
-          <OrdersHero o={orders} onPick={pickFocus} />
-          <Pipeline o={orders} />
-          <div id="order-focus" className="grid scroll-mt-20 gap-5 xl:grid-cols-2">
-            {focused ? (
-              <div className="xl:col-span-2">
-                <OrderList title={`${FOCUS[focus].title}: ${focused.length}`} hint={FOCUS[focus].hint} rows={focused}
-                  empty="Bunday zakaz yo'q." onOpen={setOrder} />
-                <button onClick={() => setFocus(null)} className="mt-2 text-[13px] font-medium text-brand">Umumiy ko'rinishga qaytish</button>
-              </div>
-            ) : (
-              <>
-                <OrderList
-                  title={`Kechikayotgan zakazlar: ${orders.overdue.length + orders.behind.length}`}
-                  hint="Topshirish muddati o'tgan, keyin — bosqichi rejadan chiqqanlar"
-                  rows={[...orders.overdue, ...orders.behind]}
-                  empty="Kechikayotgan zakaz yo'q — hammasi reja bo'yicha."
-                  emptyTone="good"
-                  onOpen={setOrder}
-                />
-                <OrderList
-                  title={`7 kun ichida topshiriladi: ${orders.due_soon.length}`}
-                  hint="Mijozga va'da qilingan sana yaqinlashgan zakazlar"
-                  rows={orders.due_soon}
-                  empty="Yaqin 7 kunda topshiriladigan zakaz yo'q."
-                  onOpen={setOrder}
-                />
-              </>
-            )}
-          </div>
-        </>
+        <Board o={orders} onOpen={openOrder} />
       ) : (
         <p className="flex items-start gap-2 rounded-card border border-line bg-panel px-5 py-4 text-[14px] text-soft">
           <Info size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden />
@@ -154,7 +102,7 @@ export default function Overview({ period }) {
 
       {/* 2. Odamlar va intizom — davr natijasi, oldingi davr bilan */}
       <SectionTitle sub={`Oldingi davr (${periodText(prev.range)}) bilan taqqoslangan`}>Odamlar va intizom</SectionTitle>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="ledger">
         <Metric
           label="Bosqichlar o'z vaqtida"
           value={fmtPct(stages.on_time_pct)}
@@ -234,7 +182,7 @@ export default function Overview({ period }) {
         />
       </div>
 
-      <Card title="Bo'limlar" hint="Davrdagi bosqichlar va hozirgi yuklama" pad={false} actions={<button className="text-[13px] font-medium text-brand" onClick={() => go('departments')}>Batafsil</button>}>
+      <Card title="Bo'limlar" hint="Davrda ishi, ochiq zakazi yoki bali bor bo'limlar" pad={false} actions={<button className="text-[13px] font-medium text-brand" onClick={() => go('departments')}>Batafsil</button>}>
         <div className="overflow-x-auto">
           <table className="w-full text-[13.5px]">
             <thead>
@@ -245,7 +193,7 @@ export default function Overview({ period }) {
               </tr>
             </thead>
             <tbody>
-              {data.departments.map((d) => (
+              {data.departments.filter((d) => d.stages || d.open_now || d.ball).map((d) => (
                 <tr key={d.id} className="border-b border-line last:border-0">
                   <td className="whitespace-nowrap px-4 py-2.5 font-medium text-ink">{d.name}</td>
                   <td className="num px-4 py-2.5 text-right">{d.staff}</td>
@@ -267,7 +215,7 @@ export default function Overview({ period }) {
         Xodim bosqichlari: muddatsiz yoki 10 daqiqadan qisqa bosqichlar baholanmaydi — bot ham ularga ball yozmaydi.
       </p>
 
-      <OrderDialog order={order} onClose={() => setOrder(null)} />
+      <OrderDialog order={order} onClose={closeOrder} />
     </div>
   );
 }

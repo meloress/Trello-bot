@@ -227,7 +227,7 @@ function ProfileHero({ data, self, actions }) {
           <div className="flex w-full gap-3 sm:w-auto">
             <div className="pf-tile min-w-0 flex-1 sm:flex-none">
               <span className="text-[12px] font-medium text-faint">Jami ball · davrda</span>
-              <span className={cx('num font-display text-[28px] font-bold leading-none', e.total ? ballTone(e.total) : 'ui-grad')}>{ball}</span>
+              <span className={cx('num font-display text-[28px] font-bold leading-none', e.total ? ballTone(e.total) : 'text-ink')}>{ball}</span>
               <span className="text-[12px] text-soft">
                 {e.penalties} jarima{diff !== null && diff !== 0 ? <> · oldingidan <span className={ballTone(diff)}>{fmtBall(diff)}</span></> : ''}
               </span>

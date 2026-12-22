@@ -93,11 +93,11 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                       key={c.key}
                       scope="col"
                       aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
-                      className={cx('whitespace-nowrap border-b border-line px-4 py-2.5 text-[11.5px] font-semibold uppercase tracking-[.06em] text-faint', c.align === 'right' ? 'text-right' : 'text-left')}
+                      className={cx('whitespace-nowrap border-b border-line px-4 py-2.5 text-[12.5px] font-medium text-soft', c.align === 'right' ? 'text-right' : 'text-left')}
                     >
                       <button
                         onClick={() => toggle(c.key)}
-                        className={cx('-my-2.5 inline-flex items-center gap-1 py-2.5 uppercase hover:text-ink', active && 'text-brand')}
+                        className={cx('-my-2.5 inline-flex items-center gap-1 py-2.5 hover:text-ink', active && 'text-brand')}
                       >
                         {c.label}
                         {active && (sort.dir === 1 ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />)}
@@ -111,7 +111,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
               {shown.map((r, i) => (
                 <tr
                   key={r.id ?? i}
-                  onClick={onRowClick ? () => onRowClick(r) : undefined}
+                  onClick={onRowClick ? (e) => onRowClick(r, e.currentTarget) : undefined}
                   className={cx(
                     fresh && 'ui-row', 'border-b border-line transition-colors last:border-0',
                     onRowClick && 'dt-click cursor-pointer',

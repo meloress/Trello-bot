@@ -135,7 +135,7 @@ function Seat({ r, place }) {
           <span className="mt-2.5 line-clamp-2 w-full break-normal text-[12px] font-semibold leading-tight text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>
           <span className="w-full truncate text-[11.5px] text-faint">{r.department || roleName(r)}</span>
           <span className="mt-2 flex items-baseline gap-1">
-            <span className={cx('num font-display font-bold leading-none', place === 1 ? 'text-[26px] sm:text-[30px]' : 'text-[21px] sm:text-[24px]', r.total ? ballTone(r.total) : 'ui-grad')}>{ball}</span>
+            <span className={cx('num font-display font-bold leading-none', place === 1 ? 'text-[26px] sm:text-[30px]' : 'text-[21px] sm:text-[24px]', r.total ? ballTone(r.total) : 'text-ink')}>{ball}</span>
             <span className="text-[11px] font-medium text-faint">ball</span>
           </span>
           {chips.length > 0 && (

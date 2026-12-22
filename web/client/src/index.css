@@ -85,9 +85,6 @@ body { font-family: 'Golos Text', system-ui, sans-serif; font-feature-settings: 
 @keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .ui-pop { animation: ui-pop 320ms var(--ease-spring) backwards; }
 .ui-grow { transform-origin: left; animation: ui-grow 600ms var(--ease-out) backwards; }
-/* Asosiy (neytral) raqam: nozik gradient; yuqori kontrast rejimida oddiy matn */
-.ui-grad { background: linear-gradient(135deg, rgb(var(--ink)), rgb(var(--ink) / 0.72)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-@media (forced-colors: active) { .ui-grad { background: none; color: CanvasText; } }
 /* Yuklanish: yaltiroq skelet */
 .skel {
   border-radius: 14px; background: linear-gradient(90deg, rgb(var(--line) / 0.5) 30%, rgb(var(--line) / 0.95) 50%, rgb(var(--line) / 0.5) 70%);
@@ -157,15 +154,6 @@ dialog[open]::backdrop { animation: ui-fade 300ms ease-out backwards; -webkit-ba
 /* Ulush chizig'i chapdan ochilib chiqadi */
 .ui-reveal { animation: ui-reveal 700ms var(--ease-out) backwards; }
 @keyframes ui-reveal { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
-
-/* Fon: juda xira ikki rang dog'i, sekin suzadi (faqat katta ekranda — telefonda o'chadi) */
-.app-glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.app-glow::before, .app-glow::after { content: ''; position: absolute; width: 560px; height: 560px; border-radius: 50%; filter: blur(100px); }
-.app-glow::before { background: rgb(var(--brand) / 0.10); top: -160px; right: 6%; animation: glow-a 28s ease-in-out infinite alternate; }
-.app-glow::after { background: rgb(var(--mel) / 0.05); bottom: -200px; left: 18%; animation: glow-b 34s ease-in-out infinite alternate; }
-@keyframes glow-a { to { transform: translate(-140px, 120px) scale(1.15); } }
-@keyframes glow-b { to { transform: translate(160px, -100px) scale(.9); } }
-@media (max-width: 1023px) { .app-glow { display: none; } }
 
 /* ---------- Kirish sahifasi (pages/Login.jsx): o'ng tomon ---------- */
 :root { --mel: 199 9 9; }
@@ -309,7 +297,7 @@ html.vt-theme::view-transition-old(root) { animation: none; }
 html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease-out) both; }
 @keyframes vt-circle { from { clip-path: circle(0 at var(--vt-x) var(--vt-y)); } to { clip-path: circle(var(--vt-r) at var(--vt-x) var(--vt-y)); } }
 
-/* Zakaz oqimi (components/Orders.jsx FlowTrack): bekatlar va orasida yuguruvchi nuqtalar */
+/* Zakaz oqimi (components/Orders.jsx LaneHead, Pipeline): bekatlar va orasida yuguruvchi nuqtalar */
 .ui-flow {
   background: radial-gradient(circle, rgb(var(--brand)) 0 1.7px, transparent 2.3px) 0 50% / 12px 100% repeat-x, rgb(var(--brand) / 0.16);
   animation: ui-flow 900ms linear infinite;
@@ -570,51 +558,21 @@ html.vt-theme::view-transition-new(root) { animation: vt-circle 640ms var(--ease
 .pf-chip.is-good { color: rgb(var(--good)); background: rgb(var(--good) / 0.10); }
 .pf-chip.is-warn { color: rgb(var(--warn)); background: rgb(var(--warn) / 0.12); }
 
-/* ---------- Sahifa boshi (components/ui.jsx PageHeader) — belgisi menyu bandidan ---------- */
-.ph {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 18px; padding: 18px 20px;
-  border: 1px solid rgb(var(--line)); box-shadow: var(--shadow-card);
-  background:
-    radial-gradient(60% 140% at 0% 0%, rgb(var(--brand) / 0.13), transparent 62%),
-    radial-gradient(40% 140% at 100% 0%, rgb(var(--mel) / 0.06), transparent 60%),
-    rgb(var(--panel));
-}
-.ph::before { /* o'ng tomonda nuqtali to'r */
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(rgb(var(--brand) / 0.22) 1px, transparent 1.5px); background-size: 14px 14px;
-  -webkit-mask: linear-gradient(100deg, transparent 45%, #000 85%); mask: linear-gradient(100deg, transparent 45%, #000 85%);
-}
-.ph::after { /* sekin suzuvchi yorug' dog' */
-  content: ''; position: absolute; z-index: -1; top: -90px; left: 8%; width: 240px; height: 240px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgb(var(--brand) / 0.16), transparent); animation: pf-drift 16s ease-in-out infinite alternate;
-}
-.ph-ico {
-  display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px; color: #fff;
-  background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55));
-  box-shadow: 0 12px 26px -12px rgb(14 116 104 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.35);
-  animation: ui-pop 520ms 80ms var(--ease-spring) backwards;
-}
-@media (max-width: 639px) { .ph { padding: 14px 15px; border-radius: 16px; } .ph-ico { width: 44px; height: 44px; border-radius: 13px; } }
-
 /* ---------- Chap menyu (main.jsx) — menyu foni har ikki mavzuda to'q, shuning uchun aksent rangi o'zgarmas ---------- */
 .app-rail {
   --rail-accent: 110 236 214;
-  background-image:
-    radial-gradient(120% 40% at 0% 0%, rgb(45 178 160 / 0.16), transparent 70%),
-    radial-gradient(100% 30% at 100% 100%, rgb(45 178 160 / 0.08), transparent 70%);
 }
 .rail-accent { color: rgb(var(--rail-accent)); }
-.rail-mark { filter: drop-shadow(0 6px 14px rgb(45 178 160 / 0.45)); transition: transform 700ms var(--ease-spring); }
+.rail-mark { transition: transform 700ms var(--ease-spring); }
 a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga borganda bir "qadam" buriladi */
 .boot-mark { animation: boot-mark 1.4s ease-in-out infinite; }
 @keyframes boot-mark { 50% { transform: scale(.9); opacity: .55; } }
 .nav-pill {
-  background: linear-gradient(90deg, rgb(45 178 160 / 0.26), rgb(255 255 255 / 0.04));
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  background: rgb(255 255 255 / 0.09);
 }
 .nav-pill::before { /* chap chetdagi yorug' chiziq */
   content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
-  background: rgb(var(--rail-accent)); box-shadow: 0 0 10px rgb(var(--rail-accent) / 0.7);
+  background: rgb(var(--rail-accent));
 }
 .rail-user { background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
 .rail-av { color: #fff; background: radial-gradient(circle at 30% 22%, rgb(110 236 214), rgb(14 116 104) 62%, rgb(8 60 55)); box-shadow: 0 0 0 2px rgb(var(--rail)); }
@@ -721,3 +679,107 @@ a:hover > .rail-mark { transform: rotate(120deg); } /* rotor belgisi: ustiga bor
 .bx-chip b, .bx-sum b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .bx-sum { color: rgb(var(--ink)); white-space: nowrap; }
 .bx-edit { color: rgb(var(--ink) / 0.8); }
+
+/* ---------- Ko'rsatkichlar daftari (Umumiy holat): bitta blok, ichida ingichka chiziqlar — alohida kartalar emas ---------- */
+.ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; overflow: hidden; border-radius: 14px;
+  border: 1px solid rgb(var(--line)); background: rgb(var(--line)); box-shadow: var(--shadow-card); }
+.ledger > .ui-tilt { transform: none; border: 0; border-radius: 0; box-shadow: none; padding: 16px 20px; }
+.ledger > button:hover { background: rgb(var(--sunken)); }
+@media (max-width: 1023px) { .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ledger > .ui-tilt { padding: 13px 14px; } }
+
+/* ---------- Sex taxtasi (components/Orders.jsx Board, Pipeline): o'z eniga qarab ustun yoki qator (container query) ---------- */
+.bd-wrap { container: board / inline-size; }
+.bd-top { display: grid; grid-template-columns: auto minmax(280px, 1fr) auto; align-items: center; gap: 16px 24px; padding: 18px 20px; border-bottom: 1px solid rgb(var(--line)); }
+.bd-share { min-width: 4px; flex-basis: 0; transition: opacity 240ms; }
+.bd-pick { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; border-radius: 8px; padding: 4px 8px; font-size: 13px; color: rgb(var(--soft)); transition: background-color 160ms, color 160ms; }
+.bd-pick b { color: rgb(var(--ink)); font-weight: 600; }
+.bd-pick b.text-bad { color: rgb(var(--bad)); }
+.bd-pick:not(:disabled):hover { background: rgb(var(--sunken)); color: rgb(var(--ink)); }
+.bd-pick[aria-pressed='true'] { background: rgb(var(--brand) / 0.12); color: rgb(var(--ink)); box-shadow: inset 0 0 0 1.5px rgb(var(--brand)); }
+.bd-pick:disabled { cursor: default; opacity: .6; }
+.bd-fact { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 8px; font-size: 12.5px; text-align: left; line-height: 1.25; }
+.bd { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 14px; padding: 18px 20px 20px; }
+.bd-lane { min-width: 0; }
+.bd-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.bd-head .ui-station { flex: none; width: 40px; height: 40px; font-size: 15px; }
+.bd-flow { flex: 1; min-width: 10px; height: 4px; margin-right: -8px; border-radius: 4px; }
+.bd-tiles { display: grid; gap: 7px; align-content: start; }
+.bd-tile { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; min-height: 63px; border-radius: 8px; padding: 8px 10px; text-align: left;
+  background: rgb(var(--sunken)); border: 1px solid rgb(var(--line)); transition: border-color 160ms, transform 200ms var(--ease-out), box-shadow 200ms;
+  animation: ui-rise 360ms var(--ease-out) backwards; }
+/* qancha kech bo'lsa shuncha to'q: ko'z eng yomonini o'zi topadi (kun soni yozilgan ham) */
+.bd-tile.is-late { background: color-mix(in srgb, rgb(var(--bad)) var(--heat), rgb(var(--panel))); border-color: color-mix(in srgb, rgb(var(--bad)) 32%, rgb(var(--line))); }
+.bd-tile:hover { transform: translateY(-2px); border-color: rgb(var(--ink) / 0.35); box-shadow: var(--shadow-lift); }
+.bd-tile:active { transform: none; }
+.bd-late { color: color-mix(in srgb, rgb(var(--bad)) 72%, rgb(var(--ink))); font-weight: 600; }
+.bd-tile.is-late .text-soft { color: rgb(var(--ink) / 0.78); }
+.bd-dur { display: grid; grid-template-columns: 46px 1fr 54px; align-items: center; gap: 5px 8px; }
+.bd-dur dd > span { display: block; height: 8px; min-width: 2px; border-radius: 2px; }
+@container board (max-width: 1080px) { .bd-top { grid-template-columns: auto 1fr; } .bd-top > :last-child { grid-column: 1 / -1; } }
+@container board (max-width: 860px) {
+  .bd { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .bd-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .bd-head { margin-bottom: 10px; }
+  .bd-flow { margin-right: 0; }
+}
+@container board (max-width: 560px) {
+  .bd-top { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 14px; }
+  .bd-top > :last-child { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -8px; }
+  .bd-fact { padding: 6px 8px; justify-content: flex-start; }
+  .bd { padding: 16px; }
+}
+
+/* ---------- Zakazlar kalendari (components/Gantt.jsx) ---------- */
+.gt { --name: 300px; min-width: 820px; padding-bottom: 6px; }
+.gt-axis, .gt-row { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); width: 100%; text-align: left; }
+.gt-axis { height: 30px; border-bottom: 1px solid rgb(var(--line)); }
+.gt-tick { position: absolute; bottom: 6px; transform: translateX(-50%); font-size: 11.5px; white-space: nowrap; color: rgb(var(--soft)); }
+.gt-tick.is-today { font-weight: 600; color: rgb(var(--brand)); }
+.gt-row { border-bottom: 1px solid rgb(var(--line) / 0.7); }
+.gt-row:last-child { border-bottom: 0; }
+/* margin-top: yopishqoq ustun kasr balandlikda 1px yuqoriga yaxlitlanib, oldingi qator chizig'ini yopib qo'yardi */
+.gt-name { position: sticky; left: 0; margin-top: 1px; z-index: 3; min-width: 0; padding: 6px 14px 6px 20px; background: rgb(var(--panel)); }
+.gt-row:hover .gt-name { background: rgb(var(--sunken)); }
+.gt-row:hover { background: rgb(var(--sunken)); }
+.gt-track { position: relative; display: block; min-height: calc(var(--tracks) * 22px + 14px); }
+.gt-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgb(var(--line) / 0.7); }
+.gt-bar { container-type: inline-size; position: absolute; top: calc(50% - var(--tracks) * 11px + var(--t) * 22px + 1px); height: 20px; overflow: hidden; border-radius: 4px;
+  box-shadow: 0 0 0 1px rgb(var(--panel)); color: rgb(var(--panel)); transform-origin: 0 50%; animation: ui-grow 620ms var(--ease-out) backwards; }
+.is-ontime { background: rgb(var(--good)); } .is-now { background: rgb(var(--brand)); } .is-none { background: rgb(var(--faint)); } .gt-over, .is-over { background: rgb(var(--bad)); }
+.is-wait { color: rgb(var(--ink)); background: repeating-linear-gradient(-45deg, rgb(var(--brand) / 0.45) 0 3px, rgb(var(--brand) / 0.12) 3px 7px); }
+.is-wait .gt-over { background: repeating-linear-gradient(-45deg, rgb(var(--bad) / 0.6) 0 3px, rgb(var(--bad) / 0.18) 3px 7px); }
+.gt-over { position: absolute; inset: 0 0 0 auto; }
+.gt-text { position: absolute; left: 7px; top: 2px; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+@container (max-width: 48px) { .gt-text { display: none; } } @container (max-width: 78px) { .gt-text.is-long { display: none; } } /* sig'magan yozuv kesilib turmasin — nomi ustiga borganda */
+.gt-ahead { position: absolute; top: calc(50% - 3px); height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgb(var(--faint) / 0.55) 0 5px, transparent 5px 9px); }
+.gt-flag, .gt-flag-key { width: 9px; height: 9px; border-radius: 1.5px; background: rgb(var(--panel)); border: 2.5px solid rgb(var(--ink)); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 2px rgb(var(--panel)); }
+.gt-flag { position: absolute; top: 50%; z-index: 1; }
+.gt-flag.is-past { border-color: rgb(var(--bad)); }
+.gt-flag-key { transform: rotate(45deg); box-shadow: none; }
+.gt-today { position: absolute; top: 0; bottom: -1px; width: 2px; margin-left: -1px; background: rgb(var(--brand)); z-index: 2; }
+.gt-key { position: static; width: 18px; height: 9px; border-radius: 2px; }
+@media (max-width: 639px) { .gt { --name: 148px; min-width: 760px; } .gt-name { padding: 6px 6px 6px 14px; } .gt-name .truncate { font-size: 12.5px; } }
+
+/* Birka/qator → zakaz oynasi: bosilgan joy o'sib oynaga aylanadi (Orders.jsx useOrderDialog) */
+.od[open] { view-transition-name: order; }
+html.vt-order .od[open], .od[open] { animation: ui-fade 200ms ease-out backwards; }
+html.vt-order .app-rail, html.vt-order .nav-pill { view-transition-name: none; }
+html.vt-order::view-transition-old(root), html.vt-order::view-transition-new(root) { animation-duration: 260ms; animation-name: ui-none; }
+@keyframes ui-none { from { opacity: 1; } }
+::view-transition-group(order) { animation-duration: 380ms; animation-timing-function: var(--ease-out); }
+::view-transition-old(order), ::view-transition-new(order) { height: 100%; width: 100%; object-fit: cover; object-position: top; overflow: clip; }
+
+/* ---------- Qidiruv (components/Palette.jsx) ---------- */
+.cp { width: min(600px, calc(100vw - 24px)); margin: min(14dvh, 120px) auto auto; padding: 0; overflow: hidden; border-radius: 14px; border: 1px solid rgb(var(--line));
+  color: rgb(var(--ink)); background: rgb(var(--panel)); box-shadow: 0 32px 80px -24px rgb(0 0 0 / 0.5); }
+.cp::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog.cp[open] { animation: cp-in 180ms var(--ease-out) backwards; }
+@keyframes cp-in { from { opacity: 0; transform: translateY(-10px) scale(.985); } }
+
+/* ---------- Telefon pastki menyusi (main.jsx) ---------- */
+.tabbar { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  padding: 4px 6px env(safe-area-inset-bottom); border-top: 1px solid rgb(var(--line)); background: rgb(var(--panel) / 0.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); view-transition-name: tabbar; }
+.tabbar > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; border-radius: 10px; font-size: 11.5px; font-weight: 500; color: rgb(var(--soft)); }
+.tabbar > [aria-current] { color: rgb(var(--brand)); font-weight: 600; }
+.tabbar i { position: absolute; right: -4px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--bad)); box-shadow: 0 0 0 2px rgb(var(--panel)); }
+@media (min-width: 1024px) { .tabbar { display: none; } }

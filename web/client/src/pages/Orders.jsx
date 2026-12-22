@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { STAGE_STATUS, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
-import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
+import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
-import { OrderDialog, OrderState, Pipeline, STAGE } from '../components/Orders';
+import Gantt from '../components/Gantt';
+import { OrderDialog, OrderState, Pipeline, STAGE, useOrderDialog } from '../components/Orders';
 
 const KEYS = ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST'];
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -41,37 +41,6 @@ function Strip({ v }) {
         return <span key={k} className={cx('h-[14px] w-[26px] rounded-[3px]', SEG[st].cls)} title={`${STAGE[k]}: ${SEG[st].label}${extra}${s?.who ? ` — ${s.who}` : ''}`} />;
       })}
     </span>
-  );
-}
-
-/** Har bosqichga haqiqatda o'rtacha necha kun ketdi va reja qancha edi — qaysi bosqich zakazni ushlab qolyapti. */
-function StageDurations({ pipeline }) {
-  const data = pipeline.filter((p) => p.done && p.avg_days !== null).map((p) => ({ name: STAGE[p.key], real: p.avg_days, plan: p.avg_plan_days, done: p.done }));
-  if (!data.length) return <Empty>Bu davrda tugagan bosqich yo'q.</Empty>;
-  return (
-    <>
-      <ul className="mb-3 flex gap-4 text-[12.5px] text-soft">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--s-trello)' }} aria-hidden />Haqiqiy (o'rtacha)</li>
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--st-none)' }} aria-hidden />Reja (o'rtacha)</li>
-      </ul>
-      <ResponsiveContainer width="100%" height={Math.max(140, data.length * 58)}>
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }}>
-          <CartesianGrid horizontal={false} stroke="var(--grid)" />
-          <XAxis type="number" stroke="var(--axis)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `${v} kun`} />
-          <YAxis type="category" dataKey="name" stroke="var(--axis)" fontSize={12.5} tickLine={false} axisLine={false} width={84} />
-          <Tooltip cursor={{ fill: 'rgb(var(--ink) / 0.05)' }}
-            content={({ active, payload }) => active && payload?.length ? (
-              <div className="rounded-lg border border-line bg-panel px-3 py-2 text-[12.5px] shadow-lg">
-                <p className="mb-1 font-medium text-ink">{payload[0].payload.name} · {payload[0].payload.done} zakaz</p>
-                <p className="text-soft">Haqiqiy: <span className="num font-medium text-ink">{payload[0].payload.real !== null ? days(payload[0].payload.real) : '—'}</span></p>
-                <p className="text-soft">Reja: <span className="num font-medium text-ink">{payload[0].payload.plan !== null ? days(payload[0].payload.plan) : '—'}</span></p>
-              </div>
-            ) : null} />
-          <Bar dataKey="real" fill="var(--s-trello)" radius={[0, 4, 4, 0]} maxBarSize={16} />
-          <Bar dataKey="plan" fill="var(--st-none)" radius={[0, 4, 4, 0]} maxBarSize={16} />
-        </BarChart>
-      </ResponsiveContainer>
-    </>
   );
 }
 
@@ -129,7 +98,9 @@ const FILTERS = [
 export default function Orders({ period }) {
   const { data, error, loading, reload } = useApi(`/api/a/orders?${qs(period)}`);
   const [filter, setFilter] = useState('open');
-  const [order, setOrder] = useState(null);
+  const [view, setView] = useState(() => { try { return localStorage.getItem('orders.view') === 'table' ? 'table' : 'cal'; } catch (e) { return 'cal'; } });
+  const pickView = (v) => { setView(v); try { localStorage.setItem('orders.view', v); } catch (e) { /* bo'sh */ } };
+  const [order, openOrder, closeOrder] = useOrderDialog();
   const o = data?.orders;
   const rows = useMemo(() => (o ? FILTERS.find((f) => f.id === filter).rows(o) : []), [o, filter]);
   if (error) return <ErrorBox error={error} onRetry={reload} />;
@@ -139,6 +110,10 @@ export default function Orders({ period }) {
   const stLate = o ? o.pipeline.reduce((t, p) => t + p.late, 0) : 0;
   const stPct = pct(stScored - stLate, stScored);
   const prev = data.prev;
+
+  const filters = o && (
+    <Segmented label="Zakazlar" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ id: f.id, label: `${f.label} (${f.rows(o).length})` }))} />
+  );
 
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
@@ -163,38 +138,43 @@ export default function Orders({ period }) {
               delta={stPct !== null ? { cur: stPct, prev: prev ? pct(prev.stages.scored - prev.stages.late, prev.stages.scored) : null, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
           </div>
 
+          <Card title="Zakazlar" hint={view === 'cal' ? "Har qator — bitta zakazning yo'li. Bosing: reja, haqiqiy sanalar va kim ishlagani" : "Bosing: har bosqich bo'yicha reja, haqiqiy sanalar va kim ishlagani"} pad={false}
+            actions={<Segmented label="Ko'rinish" value={view} onChange={pickView} options={[{ id: 'cal', label: 'Kalendar' }, { id: 'table', label: 'Jadval' }]} />}>
+            {view === 'cal' ? (
+              <>
+                <div className="px-5 pt-3.5">{filters}</div>
+                <Gantt rows={rows} onOpen={openOrder} empty="Bu tanlovda zakaz yo'q." />
+              </>
+            ) : (
+              <>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-b border-line px-5 py-3 text-[12.5px] text-soft">
+                {Object.entries(SEG).map(([k, x]) => <span key={k} className="flex items-center gap-1.5"><span className={cx('h-3 w-4 rounded-[3px]', x.cls)} aria-hidden />{x.label}</span>)}
+              </div>
+              <DataTable
+                rows={rows.map((v) => ({ ...v, id: v.number }))}
+                exportName={`zakazlar_${filter}_${period.from}_${period.to}`}
+                empty="Bu tanlovda zakaz yo'q."
+                onRowClick={openOrder}
+                rowTone={(r) => (!r.finished && r.state === 'late') || (r.finished && r.late_days > 0) ? 'bad' : null}
+                toolbar={filters}
+                columns={[
+                  {
+                    key: 'title', label: 'Zakaz', wrap: true, sort: (r) => r.number,
+                    render: (r) => <span><span className="font-medium text-ink">{one(r.title)}</span>
+                      <span className="block text-[12px] text-faint">{r.seller ? `sotuvchi ${r.seller}` : ''}{r.routes?.length ? `${r.seller ? ' · ' : ''}${r.routes.join(', ').toLowerCase()}` : ''}</span></span>,
+                    csv: (r) => one(r.title),
+                  },
+                  { key: 'strip', label: 'Bosqichlar', render: (r) => <Strip v={r} />, csv: (r) => KEYS.map((k) => `${STAGE[k]}: ${SEG[segOf(r, k)].label}`).join('; '), sort: (r) => KEYS.indexOf(r.current) },
+                  { key: 'age_days', label: 'Yoshi', align: 'right', render: (r) => (r.finished ? (r.lead_days !== null ? days(r.lead_days) : '—') : r.age_days !== null ? days(r.age_days) : '—'), sort: (r) => (r.finished ? r.lead_days : r.age_days) },
+                  { key: 'deadline', label: 'Topshirish', render: (r) => (r.deadline ? fmtDt(r.deadline, { time: false }) : '—'), sort: (r) => r.deadline },
+                  { key: 'state', label: 'Holat', render: (r) => <OrderState v={r} />, sort: (r) => (r.finished ? r.late_days : r.left), csv: (r) => (r.finished ? (r.late_days > 0 ? `${r.late_days} kun kech topshirildi` : "o'z vaqtida") : r.left !== null ? `${r.left} kun qoldi` : '') },
+                ]}
+              />
+              </>
+            )}
+          </Card>
+
           <Pipeline o={o} />
-
-          <Card title="Bosqichlar davomiyligi: haqiqiy va reja" hint="Davrda tugagan bosqichlarga o'rtacha ketgan kun (stop vaqti rejaga qo'shilgan) — qaysi bosqich zakazni ushlab qolyapti">
-            <StageDurations pipeline={o.pipeline} />
-          </Card>
-
-          <Card title="Zakazlar reestri" hint="Bosing — har bosqich bo'yicha reja, haqiqiy sanalar va kim ishlagani" pad={false}>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-b border-line px-5 py-3 text-[12.5px] text-soft">
-              {Object.entries(SEG).map(([k, x]) => <span key={k} className="flex items-center gap-1.5"><span className={cx('h-3 w-4 rounded-[3px]', x.cls)} aria-hidden />{x.label}</span>)}
-            </div>
-            <DataTable
-              rows={rows.map((v) => ({ ...v, id: v.number }))}
-              exportName={`zakazlar_${filter}_${period.from}_${period.to}`}
-              empty="Bu tanlovda zakaz yo'q."
-              onRowClick={setOrder}
-              rowTone={(r) => (!r.finished && r.state === 'late') || (r.finished && r.late_days > 0) ? 'bad' : null}
-              toolbar={<Segmented label="Zakazlar" value={filter} onChange={setFilter}
-                options={FILTERS.map((f) => ({ id: f.id, label: `${f.label} (${f.rows(o).length})` }))} />}
-              columns={[
-                {
-                  key: 'title', label: 'Zakaz', wrap: true, sort: (r) => r.number,
-                  render: (r) => <span><span className="font-medium text-ink">{one(r.title)}</span>
-                    <span className="block text-[12px] text-faint">{r.seller ? `sotuvchi ${r.seller}` : ''}{r.routes?.length ? `${r.seller ? ' · ' : ''}${r.routes.join(', ').toLowerCase()}` : ''}</span></span>,
-                  csv: (r) => one(r.title),
-                },
-                { key: 'strip', label: 'Bosqichlar', render: (r) => <Strip v={r} />, csv: (r) => KEYS.map((k) => `${STAGE[k]}: ${SEG[segOf(r, k)].label}`).join('; '), sort: (r) => KEYS.indexOf(r.current) },
-                { key: 'age_days', label: 'Yoshi', align: 'right', render: (r) => (r.finished ? (r.lead_days !== null ? days(r.lead_days) : '—') : r.age_days !== null ? days(r.age_days) : '—'), sort: (r) => (r.finished ? r.lead_days : r.age_days) },
-                { key: 'deadline', label: 'Topshirish', render: (r) => (r.deadline ? fmtDt(r.deadline, { time: false }) : '—'), sort: (r) => r.deadline },
-                { key: 'state', label: 'Holat', render: (r) => <OrderState v={r} />, sort: (r) => (r.finished ? r.late_days : r.left), csv: (r) => (r.finished ? (r.late_days > 0 ? `${r.late_days} kun kech topshirildi` : "o'z vaqtida") : r.left !== null ? `${r.left} kun qoldi` : '') },
-              ]}
-            />
-          </Card>
         </>
       ) : (
         <Card title="Zakazlar"><p className="text-[13.5px] text-faint">Botning zakaz tahlili hali yig'ilmagan — ertalabki hisobotdan keyin paydo bo'ladi.</p></Card>
@@ -205,7 +185,7 @@ export default function Orders({ period }) {
         Zakazlar bo'limi — botning ertalabki zakaz tahlilidan (har kuni {o?.updated_at ? `yangilangan: ${fmtDt(o.updated_at)}` : 'ertalab yangilanadi'}); "bugun"ga bog'liq
         qiymatlar (qolgan kun, hozirgi bosqich kechikishi) sahifa ochilganda qayta hisoblanadi. "Yoshi" — zakaz tushganidan beri (topshirilganda — yopilguncha) o'tgan kun.
       </p>
-      <OrderDialog order={order} onClose={() => setOrder(null)} />
+      <OrderDialog order={order} onClose={closeOrder} />
     </div>
   );
 }
