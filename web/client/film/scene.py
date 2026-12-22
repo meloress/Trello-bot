@@ -1,0 +1,249 @@
+"""
+Kirish sahifasidagi shkaf sahnasi — kadrlar shu yerdan chiziladi (serverda emas, qo'lda, videokartali kompyuterda).
+  1) vaqtinchalik papkada: py -3.11 -m venv v; pip install bpy==4.5.9 --extra-index-url https://download.blender.org/pypi/
+  2) python textures.py                        — Poly Haven (CC0) teksturalari va buyumlari: tex/, mod/
+  3) python scene.py phone 0-90 fp 96; python scene.py wide 0-90 fw 80     (RTX 3050: ~20-30 daqiqa)
+  4) python pack.py fp ../src/assets/login-phone.film 860; python pack.py fw ../src/assets/login-wide.film
+Sinov: python scene.py wide 0,44,60,74 t 40 40    (MODE KADRLAR PAPKA NAMUNA FOIZ)
+A/B/C kadrlari components/film.js'dagi BUILT/LIT/END bilan bir xil bo'lishi shart.
+"""
+import bpy, sys, math, os, random
+from mathutils import Vector
+mode, fr, out = sys.argv[1:4]; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 96; pct = int(sys.argv[5]) if len(sys.argv) > 5 else 100
+HERE = os.path.abspath('.').replace('\\', '/')
+MARK = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../public/mark-red.png'))
+A, B, C = 44, 60, 90            # yig'ildi | chiroq to'liq, eshik qiya | ichkarida
+W, H, D, T = 1.95, 2.35, 0.58, 0.028
+BASE, SPLIT, AJAR = 0.52, 0.36, 0.36
+bpy.ops.wm.read_factory_settings(use_empty=True)
+S = bpy.context.scene; col = S.collection
+random.seed(4)
+
+# ---------- materiallar
+def nodes(name):
+    m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree
+    return m, n, n.nodes['Principled BSDF']
+def img(nt, path, data=False, proj='FLAT'):
+    t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path, check_existing=True); t.projection = proj; t.projection_blend = 0.15
+    if data: t.image.colorspace_settings.name = 'Non-Color'
+    return t
+def tex(name, asset, scale, grain='v', tint=None, rough=(0.0, 1.0), bump=0.25, coat=0, sat=1.0, val=1.0, proj='BOX'):
+    m, nt, b = nodes(name); L = nt.links.new
+    tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); oi = nt.nodes.new('ShaderNodeObjectInfo')
+    off = nt.nodes.new('ShaderNodeVectorMath'); off.operation = 'ADD'; mul = nt.nodes.new('ShaderNodeVectorMath'); mul.operation = 'SCALE'; mul.inputs[3].default_value = 7.3
+    L(oi.outputs['Random'], mul.inputs[0]); L(tc.outputs['Object'], off.inputs[0]); L(mul.outputs[0], off.inputs[1]); L(off.outputs[0], mp.inputs[0])
+    mp.inputs['Scale'].default_value = (scale,) * 3
+    if grain == 'h': mp.inputs['Rotation'].default_value = (0, math.radians(90), 0)
+    vec = mp.outputs[0]
+    if proj == 'FRONT':
+        sp = nt.nodes.new('ShaderNodeSeparateXYZ'); cb = nt.nodes.new('ShaderNodeCombineXYZ'); L(vec, sp.inputs[0]); L(sp.outputs[0], cb.inputs[0]); L(sp.outputs[2], cb.inputs[1]); vec = cb.outputs[0]
+    p = 'FLAT' if proj == 'FRONT' else proj
+    d = img(nt, f'{HERE}/tex/{asset}_diff.jpg', proj=p); r = img(nt, f'{HERE}/tex/{asset}_rough.jpg', True, p); L(vec, d.inputs[0]); L(vec, r.inputs[0])
+    hs = nt.nodes.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = sat; hs.inputs['Value'].default_value = val; L(d.outputs[0], hs.inputs['Color'])
+    c = hs.outputs[0]
+    if tint:
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1; mx.inputs[7].default_value = (*tint, 1); L(c, mx.inputs[6]); c = mx.outputs[2]
+    L(c, b.inputs['Base Color'])
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs[3].default_value, mr.inputs[4].default_value = rough; L(r.outputs[0], mr.inputs[0]); L(mr.outputs[0], b.inputs['Roughness'])
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = bump; bp.inputs['Distance'].default_value = 0.002; L(d.outputs[0], bp.inputs['Height']); L(bp.outputs[0], b.inputs['Normal'])
+    b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = 0.15
+    return m
+def plain(name, color, rough, metal=0, coat=0):
+    m, nt, b = nodes(name); b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = 0.04; return m
+def emit(name, color, power):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); e = nt.nodes.new('ShaderNodeEmission'); o = nt.nodes.new('ShaderNodeOutputMaterial')
+    e.inputs[0].default_value = (*color, 1); e.inputs[1].default_value = power; nt.links.new(e.outputs[0], o.inputs[0]); return m, e
+walnutF = tex('walnutF', 'walnut_veneer', 0.9, rough=(0.25, 0.6), coat=0.2, tint=(1.0, 0.84, 0.72), sat=1.18, val=1.12, proj='FRONT')
+walnut = tex('walnut', 'walnut_veneer', 0.9, rough=(0.25, 0.6), coat=0.2, tint=(1.0, 0.84, 0.72), sat=1.18, val=1.12)
+walnutH = tex('walnutH', 'walnut_veneer', 0.9, 'h', rough=(0.25, 0.6), coat=0.2, tint=(1.0, 0.84, 0.72), sat=1.18, val=1.12)
+oak = tex('oak', 'oak_veneer_01', 0.8, rough=(0.3, 0.7), sat=0.9, val=1.25)
+oakH = tex('oakH', 'oak_veneer_01', 0.8, 'h', rough=(0.3, 0.7), sat=0.9, val=1.25)
+floorM = tex('floor', 'herringbone_parquet', 0.5, rough=(0.12, 0.55), tint=(0.42, 0.33, 0.27), sat=0.75, bump=0.35, coat=0.25)
+red = plain('red', (0.50, 0.004, 0.006), 0.22, coat=1)
+brass = plain('brass', (0.83, 0.60, 0.30), 0.24, 1)
+black = plain('black', (0.012, 0.014, 0.015), 0.5)
+WARM = (1.0, 0.70, 0.40)
+
+wallM, nt, b = nodes('wall'); L = nt.links.new
+tc = nt.nodes.new('ShaderNodeTexCoord'); n1 = nt.nodes.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 0.9; n1.inputs['Detail'].default_value = 9; n1.inputs['Roughness'].default_value = 0.62; n1.inputs['Distortion'].default_value = 0.6
+n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 14; n2.inputs['Detail'].default_value = 8
+cr = nt.nodes.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].position = 0.3; cr.color_ramp.elements[0].color = (0.036, 0.075, 0.082, 1); cr.color_ramp.elements[1].position = 0.72; cr.color_ramp.elements[1].color = (0.075, 0.135, 0.142, 1)
+bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.35; bp.inputs['Distance'].default_value = 0.01
+L(tc.outputs['Object'], n1.inputs[0]); L(tc.outputs['Object'], n2.inputs[0]); L(n1.outputs[0], cr.inputs[0]); L(cr.outputs[0], b.inputs['Base Color']); L(n2.outputs[0], bp.inputs['Height']); L(bp.outputs[0], b.inputs['Normal']); b.inputs['Roughness'].default_value = 0.85
+
+# ---------- geometriya
+def mesh(name, verts, faces, mat):
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update(); me.materials.append(mat)
+    o = bpy.data.objects.new(name, me); col.objects.link(o); return o
+def box(w, h, d, mat, at=(0, 0, 0), parent=None, bevel=0.0025, name='b'):
+    x, y, z = w / 2, d / 2, h / 2
+    o = mesh(name, [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)],
+             [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
+    if bevel:
+        m = o.modifiers.new('bv', 'BEVEL'); m.width = min(bevel, min(w, h, d) / 3); m.segments = 3; m.harden_normals = True
+        for p in o.data.polygons: p.use_smooth = True
+    o.location = at; o.parent = parent; return o
+def empty(at=(0, 0, 0)):
+    o = bpy.data.objects.new('e', None); col.objects.link(o); o.location = at; return o
+def key(o, path, f, v, interp='QUINT', idx=-1):
+    setattr(o, path, v); o.keyframe_insert(path, frame=f)
+def ease(o):
+    for fc in o.animation_data.action.fcurves:
+        for k in fc.keyframe_points: k.interpolation = 'QUINT'; k.easing = 'EASE_OUT'
+def part(o, start, frm, spin=(0, 0, 0), dur=24):
+    """uy o'rni = hozirgi joyi; start-kadrda `frm` siljishdan uchib keladi"""
+    home = o.location.copy(); rot = Vector(o.rotation_euler)
+    key(o, 'location', start, home + Vector(frm)); key(o, 'rotation_euler', start, rot + Vector(spin))
+    key(o, 'location', start + dur, home); key(o, 'rotation_euler', start + dur, rot)
+    ease(o)
+    o.hide_render = True; o.keyframe_insert('hide_render', frame=start - 1); o.hide_render = False; o.keyframe_insert('hide_render', frame=start)
+    for c in o.children_recursive:
+        c.hide_render = True; c.keyframe_insert('hide_render', frame=start - 1); c.hide_render = False; c.keyframe_insert('hide_render', frame=start)
+    return o
+
+wall = box(24, 9, 0.1, wallM, (0, D / 2 + 0.055, 4.5), bevel=0)
+floor = box(24, 0.1, 14, floorM, (0, -5, -0.05), bevel=0)
+box(24, 0.09, 0.018, plain('skirt', (0.03, 0.055, 0.06), 0.5), (0, D / 2 - 0.004, 0.045), bevel=0.003)
+
+ply = 0.09; inH = H - BASE; mid = BASE + inH / 2
+part(box(W - 0.08, ply, D - 0.1, black, (0, 0.03, ply / 2)), 2, (0, -2.6, 0))
+part(box(W, T, D, walnutH, (0, 0, ply + T / 2)), 3, (-3.2, -0.6, 0.25), (0, 0.3, 0))
+part(box(W - 0.01, H - ply, 0.012, oak, (0, D / 2 - 0.008, (H + ply) / 2)), 5, (0, 0, 3.0))
+part(box(T, H - ply, D, walnut, (-W / 2 + T / 2, 0, (H + ply) / 2)), 7, (-3.0, -0.5, 0), (0, 0, 0.9))
+part(box(T, H - ply, D, walnut, (W / 2 - T / 2, 0, (H + ply) / 2)), 8, (3.4, -0.5, 0), (0, 0, -0.9))
+part(box(W - 2 * T, T, D - 0.03, oakH, (0, 0.01, BASE)), 9, (0, -3.0, 0.4), (0.7, 0, 0))
+part(box(T, inH - T, D - 0.03, oak, (SPLIT, 0.01, mid)), 10, (0, -0.4, 3.0))
+nW = W / 2 - T - SPLIT - T / 2; nX = SPLIT + T / 2 + nW / 2; step = inH / 4
+leds = []
+ledM, ledE = emit('led', WARM, 0)
+for i in (1, 2, 3): part(box(nW, 0.022, D - 0.05, oakH, (nX, 0.015, BASE + step * i)), 12 + i * 1.5, (2.8, -0.9, 0.3 * i), (0, 0.5, 0.4))
+lW = SPLIT + W / 2 - 1.5 * T; lX = (SPLIT - W / 2 + T / 2) / 2
+part(box(lW, 0.022, D - 0.08, oakH, (lX, 0.03, BASE + 0.46)), 14, (-2.8, -0.9, 0.2), (0, -0.5, -0.4))
+part(box(W, T, D, walnutH, (0, 0, H - T / 2)), 18, (0, -0.5, 2.0), (0.6, 0, 0))
+
+dw = (SPLIT + W / 2) / 2; fy = -D / 2 - 0.012
+def drawer(w, mat, x):
+    h = BASE - ply - T - 0.012; g = box(w - 0.006, h, 0.022, mat, (x, fy, ply + T + h / 2 + 0.006), bevel=0.003)
+    box(min(w * 0.36, 0.42), 0.012, 0.012, brass, (0, -0.036, h / 2 - 0.075), g, 0.004)
+    for s in (-1, 1): box(0.009, 0.009, 0.026, brass, (s * min(w * 0.15, 0.17), -0.022, h / 2 - 0.075), g, 0.002)
+    return g
+part(drawer(dw * 2, red, SPLIT - dw), 21, (-0.3, -3.4, 0.1))
+part(drawer(W / 2 - SPLIT, walnut, (W / 2 + SPLIT) / 2), 23, (0.6, -3.4, 0.1))
+
+def door(side, hx):
+    """side -1: oshiq-moshiq chapda; qovurg'ali shpon"""
+    pw, ph, n = dw - 0.006, inH - 0.008, 19; r = pw / n / 2
+    piv = empty((hx, fy + 0.01, mid)); cx = -side * (pw / 2 + 0.003)
+    box(pw, ph, 0.018, walnut, (cx, 0.0, 0), piv, 0.002)
+    prof = []
+    for i in range(n):
+        for k in range(13 if i == n - 1 else 12):
+            a = math.pi * k / 12; prof.append((-pw / 2 + r * (2 * i + 1) - r * math.cos(a), -0.009 - r * 0.72 * math.sin(a) ** 0.85 if 0 < k < 12 else -0.009))
+    v = [(x, y, z) for z in (-ph / 2 + 0.001, ph / 2 - 0.001) for x, y in prof]; m = len(prof)
+    o = mesh('ribs', v, [(i, i + 1, m + i + 1, m + i) for i in range(m - 1)] + [tuple(range(m, 2 * m))[::1], tuple(range(m))[::-1]], walnutF)
+    for p in o.data.polygons[:-2]: p.use_smooth = True
+    ms = o.modifiers.new('es', 'EDGE_SPLIT'); ms.split_angle = math.radians(50)
+    o.location = (cx, 0, 0); o.parent = piv
+    hxs = -side * (pw - 0.035)
+    box(0.013, 0.62, 0.013, brass, (hxs, -0.058, 0), piv, 0.004)
+    for z in (-0.25, 0.25): box(0.009, 0.009, 0.04, brass, (hxs, -0.036, z), piv, 0.002)
+    return piv
+dL = part(door(-1, -W / 2), 24, (-1.2, -3.2, 0), (0, 0, 0.5), 20); dR = part(door(1, SPLIT - 0.0), 26, (0.6, -3.6, 0), (0, 0, -0.5), 18)
+OPEN = 1.95
+for f in range(A, C + 1):
+    l = min(1, (f - A) / (B - A)); o = max(0, min(1, (f - B) / 20)); sw = o * o * (3 - 2 * o); g = l * AJAR + sw * OPEN
+    for d, s in ((dL, -1), (dR, 1)):
+        d.rotation_euler = (0, 0, s * g); d.keyframe_insert('rotation_euler', frame=f)
+for d in (dL, dR):
+    for fc in d.animation_data.action.fcurves:
+        for k in fc.keyframe_points:
+            if k.co[0] >= A: k.interpolation = 'LINEAR'
+
+# ---------- buyumlar
+def load(asset, pick=None):
+    with bpy.data.libraries.load(f'{HERE}/mod/{asset}/{asset}.blend') as (s, t): t.objects = [n for n in s.objects if pick is None or n in pick]
+    r = []
+    for o in t.objects: col.objects.link(o); r.append(o)
+    return r
+def group(objs, at, scale=1, rot=0):
+    g = empty(at); g.scale = (scale,) * 3; g.rotation_euler = (0, 0, rot)
+    for o in objs:
+        if o.parent is None: o.parent = g; o.matrix_parent_inverse.identity()
+    return g
+sh = lambda i: BASE + step * i + 0.012
+v1 = group(load('ceramic_vase_01'), (nX + 0.09, 0.02, sh(2)), 0.78, 0.5)
+v4 = group(load('ceramic_vase_04'), (nX - 0.12, 0.0, sh(0) + 0.004), 0.82, 2.6)
+p4 = group(load('potted_plant_04'), (nX + 0.10, -0.02, sh(3)), 0.95, 0.4)
+names = [f'book_hardcover_01_cover{n}' for n in ('02', '06', '08', '13', '24', '35')]
+books = load('decorative_book_set_01', names); bk = empty((nX - nW / 2 + 0.03, 0.05, sh(1)))
+x = 0
+for o in books[:6]:
+    o.parent = bk; o.matrix_parent_inverse.identity(); o.location = (x + o.dimensions.x / 2, 0, 0); bpy.context.view_layer.update()
+    lo = [min(c[k] for c in o.bound_box) for k in range(3)]; o.location = (x - lo[0], 0, -lo[2]); x += o.dimensions.x + 0.001
+fp = group(load('potted_plant_02'), (-W / 2 - 0.42, -0.12, 0), 1.15, 0.9)
+for g, s, fr0 in ((v1, 27, (0.5, -2.8, 0.2)), (v4, 28, (0.6, -2.8, 0)), (p4, 29, (0.5, -2.8, 0.5)), (bk, 28, (0.3, -2.8, 0))): part(g, s, fr0, dur=15)
+
+# belgi: orqa devorda, orqasidan yoritilgan
+MX, MZ = SPLIT - dw, BASE + 0.46 + 0.76
+m, nt, b = nodes('mark'); L = nt.links.new; t = img(nt, MARK); L(t.outputs['Color'], b.inputs['Base Color']); L(t.outputs['Alpha'], b.inputs['Alpha']); L(t.outputs['Color'], b.inputs['Emission Color']); markE = b.inputs['Emission Strength']; b.inputs['Roughness'].default_value = 0.3
+im = t.image; mw = 0.46; mh = mw * im.size[1] / im.size[0]
+mk = mesh('mark', [(-mw / 2, 0, -mh / 2), (mw / 2, 0, -mh / 2), (mw / 2, 0, mh / 2), (-mw / 2, 0, mh / 2)], [(0, 1, 2, 3)], m); mk.location = (MX, D / 2 - 0.05, MZ)
+part(mk, 5, (0, 0, 3.0)); uv = mk.data.uv_layers.new(); [setattr(uv.data[i], 'uv', c) for i, c in enumerate(((0, 0), (1, 0), (1, 1), (0, 1)))]
+
+# ---------- yorug'lik
+def area(at, to, sx, sy, power, color):
+    l = bpy.data.lights.new('a', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y, l.energy, l.color = sx, sy, power, color
+    o = bpy.data.objects.new('a', l); col.objects.link(o); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; return l
+def akey(l, pts, path='energy'):
+    for f, v in pts: setattr(l, path, v); l.keyframe_insert(path, frame=f)
+    for k in (l.animation_data or l.id_data.animation_data).action.fcurves[-1].keyframe_points: k.interpolation = 'LINEAR'
+area((2.7, -3.3, 3.5), (-0.1, 0, 1.1), 1.7, 1.7, 105, (1.0, 0.90, 0.78))
+area((-3.8, -1.6, 2.6), (-0.6, 0, 1.2), 0.8, 2.6, 26, (0.55, 0.82, 0.95))
+w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.30, 0.45, 0.50, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.10
+area((-2.6, -6.5, 1.0), (-0.2, 0, 0.5), 1.2, 2.2, 9, (1.0, 0.93, 0.85))
+beam = area((MX, 0.18, 1.35), (MX, -5, 0.2), 0.5, 1.2, 0, WARM)
+top = area((MX, -0.10, H - T - 0.02), (MX, 0.06, 0), dw * 1.7, 0.05, 0, WARM)
+halo = area((MX, D / 2 - 0.035, MZ), (MX, 5, MZ), 0.34, 0.38, 0, WARM)
+low = area((MX, -0.12, BASE + 0.44), (MX, 0.05, 0), dw * 1.6, 0.04, 0, WARM)
+niche = [area((nX, -D / 2 + 0.07, BASE + step * (i + 1) - (0.05 if i == 3 else 0.024)), (nX, 0.06, 0), nW * 0.86, 0.02, 0, WARM) for i in range(4)]
+for i in range(4): box(nW * 0.9, 0.004, 0.012, ledM, (nX, -D / 2 + 0.05, BASE + step * (i + 1) - 0.0135 - (0.018 if i == 3 else 0)), bevel=0)
+for o in [o for o in col.objects if o.data and o.data.name.startswith('b') and o.active_material == ledM]:
+    o.hide_render = True; o.keyframe_insert('hide_render', frame=30); o.hide_render = False; o.keyframe_insert('hide_render', frame=33)
+for l in niche: akey(l, [(0, 0), (33, 0), (A, 3.2), (B, 4.2), (C, 4.2)])
+ledE.inputs[1].default_value = 0
+for f, v in ((33, 0), (A, 9), (B, 12)): ledE.inputs[1].default_value = v; ledE.inputs[1].keyframe_insert('default_value', frame=f)
+akey(beam, [(0, 0), (A, 0), (B, 30), (B + 8, 14), (C, 6)]); akey(top, [(0, 0), (A, 0), (A + 1, 1), (B, 15), (C, 15)]); akey(halo, [(0, 0), (A, 0), (B, 2.6), (C, 3.2)]); akey(low, [(0, 0), (A, 0), (B, 4), (C, 5)])
+for f, v in ((A, 0), (B, 0.25), (C, 0.3)): markE.default_value = v; markE.keyframe_insert('default_value', frame=f)
+
+# ---------- kamera
+cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); col.objects.link(co); S.camera = co
+wide = mode == 'wide'
+S.render.resolution_x, S.render.resolution_y = (1920, 1200) if wide else (1000, 1000)
+cam.lens = 62; cam.sensor_width = 36
+aim0 = Vector((-0.05, 0, 1.2)); yaw, pit = 0.27, 0.035; dist = 9.5 if wide else 7.5
+pos0 = aim0 + Vector((math.sin(yaw) * math.cos(pit), -math.cos(yaw) * math.cos(pit), math.sin(pit))) * dist
+shift0 = (0.170, 0.0) if wide else (0.0, 0.0)
+for f in range(0, C + 1):
+    p = max(0, min(1, (f - B - 4) / (C - B - 4))); p = p * p * (3 - 2 * p); p = p ** 1.4
+    push = 1 + 0.035 * (1 - min(1, f / A)) ** 2
+    aim = aim0.lerp(Vector((MX, 0, MZ)), min(1, p * 1.35)); pos = (aim0 + (pos0 - aim0) * push).lerp(Vector((MX, -0.62, MZ)), p)
+    co.location = pos; co.rotation_euler = (aim - pos).to_track_quat('-Z', 'Y').to_euler(); cam.shift_x, cam.shift_y = shift0[0] * (1 - p), shift0[1] * (1 - p)
+    co.keyframe_insert('location', frame=f); co.keyframe_insert('rotation_euler', frame=f); cam.keyframe_insert('shift_x', frame=f); cam.keyframe_insert('shift_y', frame=f)
+
+# ---------- render
+p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
+for d in p.devices: d.use = d.type == 'OPTIX'
+S.render.engine = 'CYCLES'; c = S.cycles; c.device = 'GPU'; c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = 0.02; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_use_gpu = True
+c.max_bounces = 7; c.diffuse_bounces = 4; c.glossy_bounces = 3; c.sample_clamp_indirect = 6; c.caustics_reflective = c.caustics_refractive = False; c.seed = 3
+S.render.use_persistent_data = True; S.render.fps = 24; S.render.resolution_percentage = pct; S.render.motion_blur_shutter = 0.5
+S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Medium High Contrast'; S.view_settings.exposure = 0.35
+S.render.image_settings.file_format = 'PNG'; S.render.image_settings.color_mode = 'RGB'
+os.makedirs(out, exist_ok=True)
+fs = range(int(fr.split('-')[0]), int(fr.split('-')[1]) + 1) if '-' in fr else [int(f) for f in fr.split(',')]
+import time
+for f in fs:
+    fn = f'{HERE}/{out}/{f:03d}.png'
+    if os.path.exists(fn) and '-' in fr: continue
+    t0 = time.time(); S.frame_set(f); S.render.use_motion_blur = f < A or f > B
+    S.render.filepath = fn; bpy.ops.render.render(write_still=True); print('KADR', f, round(time.time() - t0, 1), flush=True)

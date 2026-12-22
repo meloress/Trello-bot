@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 
 export class Unauthorized extends Error {}
 
-let sudoAsk = null; // main.jsx: SudoDialog askSudo
+let sudoAsk = null; // App.jsx: SudoDialog askSudo
 export const onSudo = (fn) => { sudoAsk = fn; };
 
 export async function api(path, options = {}) {
@@ -104,7 +104,7 @@ export function presetRange(id) {
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 
-// scope: sotuvchining «Hammasi» tanlovi (main.jsx); yo'q bo'lsa server sotuvchiga o'z zakazlarini beradi
+// scope: sotuvchining «Hammasi» tanlovi (App.jsx); yo'q bo'lsa server sotuvchiga o'z zakazlarini beradi
 export const qs = (range) => `from=${range.from}&to=${range.to}${range.scope === 'all' ? '&scope=all' : ''}`;
 
 /* ---------- Formatlash ---------- */

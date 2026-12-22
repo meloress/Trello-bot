@@ -10,7 +10,7 @@ const FULL_ROLES = ['admin', 'supervisor']; // server: access.js — admin va ra
 const inputCls = (bad) => cx('mt-1.5 w-full rounded-lg border bg-sunken px-3 py-2 text-[14px] text-ink focus:outline-none',
   bad ? 'border-bad' : 'border-line focus:border-brand');
 
-// Menyudagi guruhlar (main.jsx GROUPS) — ruxsatlar ham shu tartibda ko'rsatiladi
+// Menyudagi guruhlar (App.jsx GROUPS) — ruxsatlar ham shu tartibda ko'rsatiladi
 export const PAGE_GROUPS = [
   { label: 'Ishlab chiqarish', ids: ['overview', 'orders', 'departments', 'packing', 'claims'] },
   { label: 'Odamlar', ids: ['employees', 'tasks', 'checklist'] },
@@ -87,7 +87,7 @@ function RightRow({ yes, href, children }) {
     </li>
   );
 }
-// "Boshqaruv" sahifalari alohida sahifa ruxsati emas — amal bilan ochiladi (main.jsx GROUPS)
+// "Boshqaruv" sahifalari alohida sahifa ruxsati emas — amal bilan ochiladi (App.jsx GROUPS)
 const MANAGE_GROUP = {
   label: 'Boshqaruv', ids: ['users', 'settings', 'audit'], names: { users: 'Panelga kirish', settings: 'Sozlamalar', audit: 'Kim nima qildi' },
   right: { users: 'users.manage', settings: 'settings.manage', audit: 'users.manage' },

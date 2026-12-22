@@ -8,7 +8,7 @@ const { promisify } = require('util');
 
 const scrypt = promisify(crypto.scrypt);
 
-// Panel sahifalari — id'lar client/src/main.jsx'dagi menyu bilan bir xil; hint — login oynasida bir qatorli izoh
+// Panel sahifalari — id'lar client/src/App.jsx'dagi menyu bilan bir xil; hint — login oynasida bir qatorli izoh
 const PAGES = [
   { id: 'overview', label: 'Umumiy holat', hint: 'Bosh ekran: zakazlar qayerda, kim kechikyapti' },
   { id: 'orders', label: 'Zakaz bosqichlari', hint: 'Har bir zakaz bosqichma-bosqich: reja va aslida' },

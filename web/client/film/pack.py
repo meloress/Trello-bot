@@ -1,0 +1,13 @@
+"""python pack.py KADRLAR_PAPKASI CHIQISH.film [ENI] [SIFAT] — PNG kadrlarni WebP qilib bitta faylga ulaydi (Pillow kerak)."""
+import glob, io, sys
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image
+src, out = sys.argv[1:3]; width = int(sys.argv[3]) if len(sys.argv) > 3 else 0; q = int(sys.argv[4]) if len(sys.argv) > 4 else 78
+STILL = {44, 60}  # ko'p turib qoladigan kadrlar — sifati balandroq
+def enc(p):
+    im = Image.open(p).convert('RGB')
+    if width: im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+    b = io.BytesIO(); im.save(b, 'WEBP', quality=q + 8 if int(p[-7:-4]) in STILL else q, method=6); return b.getvalue()
+fs = sorted(glob.glob(src + '/[0-9][0-9][0-9].png')); assert len(fs) == 91, len(fs)
+with ThreadPoolExecutor(8) as t: parts = list(t.map(enc, fs))
+open(out, 'wb').write(b''.join(parts)); print(out, len(parts), round(sum(map(len, parts)) / 1e6, 2), 'MB')

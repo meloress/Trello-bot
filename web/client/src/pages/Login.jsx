@@ -4,17 +4,22 @@ import {
 } from 'lucide-react';
 import { api, fmtWait } from '../lib';
 import { cx, useRevealGuard } from '../components/ui';
+import { playFilm } from '../components/film';
+import wideFilm from '../assets/login-wide.film?url';
+import phoneFilm from '../assets/login-phone.film?url';
 
 // Sahifa hammaga ochiq (www.meloreswork.uz, 2026-12-15, user): kirishdan oldin ichki tuzilish — botlar, bo'limlar,
 // sahifa nomlari — yozilmaydi.
 /*
  * Kirish sahifasi (2026-12-22, user: "kirish qismini maksimal darajada chiroyli, kreativ qil") — butun ekran bitta
- * kechki sahna: 3D shkaf (components/cabinet3d.js, faqat shu yerda dinamik yuklanadi) va devorda forma.
+ * kechki xona: shkaf (oldindan chizilgan kadrlar, components/film.js) va devorda forma.
  * Yozilgan sari shkaf ichi yorishadi, xatoda eshik qaltiraydi, kirganda eshiklar ochilib kamera ichkariga kiradi.
- * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). WebGL bo'lmasa forma o'zi ishlayveradi.
+ * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). Kadrlar yuklanmasa forma o'zi ishlayveradi.
  * Parol harflari — belgidagi oltiburchaklar. Harakat prefers-reduced-motion'da o'chadi.
  */
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const WIDE = '(min-width: 1024px)';
+const LYING = '(max-width: 1023px) and (max-height: 520px) and (orientation: landscape)'; // yotqizilgan telefon — faqat forma
 const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
@@ -95,6 +100,7 @@ export default function Login({ onDone, expired }) {
   const canvas = useRef(null);
   const scene = useRef(null);
   const [ready, setReady] = useState(false);
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('lastLogin') || ''; } catch (e) { return ''; } });
   const [password, setPassword] = useState('');
   const guard = useRevealGuard(password); // brauzer qo'ygan parolni ko'z tugmasi ochmaydi
@@ -124,14 +130,20 @@ export default function Login({ onDone, expired }) {
   const keys = (e) => { setCaps(Boolean(e.getModifierState?.('CapsLock'))); if (e.type === 'keydown') guard.check(); };
   const visible = show && !guard.locked;
   useEffect(() => {
-    let gone = false;
-    import('../components/cabinet3d').then(({ createCabinet }) => {
-      if (gone) return;
-      scene.current = createCabinet(canvas.current, { still: reduced() });
-      setReady(true);
-    }).catch(() => { /* WebGL yo'q yoki fayl yuklanmadi — forma sahnasiz ishlaydi */ });
-    return () => { gone = true; scene.current?.destroy(); scene.current = null; };
+    const mq = window.matchMedia(WIDE);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
   }, []);
+  useEffect(() => {
+    if (window.matchMedia(LYING).matches) return undefined;
+    const film = playFilm(canvas.current, wide ? wideFilm : phoneFilm, {
+      still: reduced(),
+      onReady: () => { scene.current = film; setReady(true); },
+      onFail: () => { scene.current = null; setReady(false); }, // forma sahnasiz ishlaydi
+    });
+    return () => { film.destroy(); scene.current = null; setReady(false); };
+  }, [wide]);
   // kod so'ralayotganda parol allaqachon to'g'ri — chiroq yoniq turadi
   const glow = locked ? 0 : step ? 0.9 : (login.trim() ? 0.25 : 0) + 0.75 * Math.min(password.length / FULL_PASSWORD, 1);
   useEffect(() => { if (!ok) scene.current?.light(glow); }, [glow, ready, ok]);
@@ -172,8 +184,8 @@ export default function Login({ onDone, expired }) {
   return (
     <>
       <div className="lg-night relative min-h-[100svh] text-ink">
-        <canvas ref={canvas} className={cx('lg-scene', ready && 'lg-scene-on')} aria-hidden />
-        <div className="lg-floor lg:hidden" aria-hidden />
+        <canvas ref={canvas} className={cx('lg-scene', ready && 'lg-scene-on', ok && 'lg-scene-open')} aria-hidden />
+        <div className={cx('lg-floor', ok && 'lg-away')} aria-hidden />
 
         <div className={cx('absolute left-5 top-5 z-10 flex items-center gap-3 lg:left-12 lg:top-10', ok && 'lg-away')}>
           <img src="/mark-white.png" alt="" className="lg-logo-in h-8 w-auto lg:h-10" draggable={false} />
