@@ -1,8 +1,9 @@
 require('dotenv').config({ path: '../.env' });
 
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { login, verifyLogin, logout, requireAuth, guard, sessionInfo, setSession } = require('./auth');
+const { login, verifyLogin, logout, requireAuth, guard, sessionInfo, setSession, parseCookies, COOKIE_NAME } = require('./auth');
 const employeesRouter = require('./routes/employees');
 const analyticsRouter = require('./routes/analytics');
 const manageRouter = require('./routes/manage');
@@ -23,11 +24,11 @@ const app = express();
 const PORT = process.env.WEB_PORT || 3000;
 
 // Himoya sarlavhalari (2026-12-07 audit): begona sayt panelni ramkaga ololmaydi, faqat HTTPS,
-// skript faqat o'zimizdan (inline yo'q), shrift Google Fonts'dan. Panelga tashqi manba qo'shilsa — shu yerga ham.
+// skript va shrift faqat o'zimizdan (inline skript yo'q). Panelga tashqi manba qo'shilsa — shu yerga ham.
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:", "connect-src 'self'",
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'", "img-src 'self' data: blob:", "connect-src 'self'",
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; '),
   'Strict-Transport-Security': 'max-age=31536000',
@@ -69,8 +70,16 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 
 // React panel (web/client -> `npm run build` -> web/dist). SPA: noma'lum yo'l -> index.html.
 const DIST = path.join(__dirname, '..', 'dist');
-app.use(express.static(DIST));
-app.get('*', (req, res) => res.sendFile(path.join(DIST, 'index.html')));
+// Fayl nomida mazmunining xeshi bor — o'zgarmaydi: brauzer qayta so'ramaydi, deploydan keyin film boshidan yuklanmaydi.
+app.use('/assets', express.static(path.join(DIST, 'assets'), { immutable: true, maxAge: '1y' }));
+app.use('/assets', (req, res) => res.sendStatus(404)); // eski versiya fayli: HTML emas, aniq «yo'q» — sahifa o'zi yangilanadi
+app.use(express.static(DIST, { index: false }));
+// Sessiya cookie'si yo'q odam aniq kirmagan — `data-guest`: kirish oynasi /api/session javobini kutmay chiziladi (main.jsx).
+// no-store: kirgandan keyin brauzer shu eski nusxani tiklab, yana kirish oynasini ko'rsatmasin.
+app.get('*', (req, res) => {
+  const page = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+  res.set('Cache-Control', 'no-store').send(parseCookies(req)[COOKIE_NAME] ? page : page.replace('<html', '<html data-guest'));
+});
 
 // Express 4 async xatoni ushlamaydi: bitta ushlanmagan xato butun panelni o'chirmasin (2026-12-12 audit)
 process.on('unhandledRejection', (err) => console.error('ushlanmagan xato:', err));

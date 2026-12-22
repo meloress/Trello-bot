@@ -28,25 +28,36 @@ export function nextFrame(pos, goal, n) {
   return pos < goal ? Math.min(goal, pos + step) : Math.max(goal, pos - step);
 }
 
-/** Birinchi kadr chizilganda `onReady`. Yuklanmasa yoki WebP ochilmasa `onFail` — forma sahnasiz ishlayveradi. */
-export function playFilm(canvas, url, { still = false, onReady, onFail }) {
+/**
+ * Yig'ilishni boshlasa bo'ladimi: `n` kadr `ms` ichida keldi. Sekin tarmoqda darhol boshlansa film bo'lak-bo'lak o'ynardi
+ * (45 kadrdan 18 tasi, uzilish 1,5 s gacha) — qolgani o'ynab bo'lguncha yetib keladigan bo'lgandagina boshlanadi.
+ */
+export const canStart = (n, ms) => n > BUILT || (n >= 4 && ((BUILT + 1 - n) * ms) / n < BUILT * TICK * 0.8);
+
+/** Birinchi kadr chizilganda `onReady`, hammasi kelganda `onLoaded`. Yuklanmasa yoki WebP ochilmasa `onFail` — forma sahnasiz ishlayveradi. */
+export function playFilm(canvas, url, { still = false, onReady, onLoaded, onFail }) {
   const ctx = canvas.getContext('2d');
   const stop = new AbortController();
   const frames = [];
-  let pos = -1, goal = BUILT, slam = [], last = 0;
+  let pos = -1, goal = BUILT, slam = [], last = 0, started = still, awake = false;
 
   const load = async () => {
     const res = await fetch(url, { signal: stop.signal });
     if (!res.ok) throw new Error(`film ${res.status}`);
     const reader = res.body.getReader();
+    const t0 = performance.now();
     let rest = new Uint8Array(0);
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return;
+      if (done || (still && frames.length > LIT)) break; // harakatsizda eshik ochilishi kerak emas
       const buf = new Uint8Array(rest.length + value.length);
       buf.set(rest); buf.set(value, rest.length);
       rest = takeFrames(buf, (f) => frames.push(new Blob([f], { type: 'image/webp' })));
+      started ||= canStart(frames.length, performance.now() - t0);
+      wake();
     }
+    reader.cancel();
+    onLoaded?.();
   };
   const show = async (i) => {
     const bmp = await createImageBitmap(frames[i]);
@@ -57,29 +68,42 @@ export function playFilm(canvas, url, { still = false, onReady, onFail }) {
     if (pos < 0) onReady();
     pos = i;
   };
+  /** Keyingi ko'rsatiladigan kadr; hozircha qiladigan ish bo'lmasa -1 */
+  const pick = (late) => {
+    if (still) return frames[goal] && goal !== pos ? goal : -1;
+    if (pos < 0) return frames.length ? 0 : -1;
+    if (slam.length) return Math.min(BUILT + slam[0], frames.length - 1); // film hali to'liq kelmagan bo'lishi mumkin
+    if (pos === goal || !(started || goal === END)) return -1;
+    const want = Math.min(nextFrame(pos, goal, Math.min(late, 3)), frames.length - 1);
+    return want === pos ? -1 : want;
+  };
   const tick = async (now) => {
     if (stop.signal.aborted) return;
     const late = Math.floor((now - last) / TICK + 0.1);
     if (late >= 1) {
-      const want = still ? goal : slam.length ? BUILT + slam[0] : pos < 0 ? 0 : nextFrame(pos, goal, Math.min(late, 3));
-      if (want === pos) slam.shift();
-      else if (frames[want]) {
-        last = late > 3 ? now : last + late * TICK;
-        slam.shift();
-        await show(want);
-      }
+      const want = pick(late);
+      if (want < 0) { awake = false; return; } // turibdi — sikl ham to'xtaydi (batareya); wake() uyg'otadi
+      last = late > 3 ? now : last + late * TICK;
+      slam.shift();
+      if (want !== pos) await show(want);
     }
-    requestAnimationFrame((t) => tick(t).catch(fail));
+    requestAnimationFrame(run);
+  };
+  const run = (t) => tick(t).catch(fail);
+  const wake = () => {
+    if (awake || stop.signal.aborted) return;
+    awake = true;
+    last = Math.max(last, performance.now() - TICK); // uxlagan vaqti «kechikish» emas — bittadan qadam
+    requestAnimationFrame(run);
   };
   const fail = (e) => { if (!stop.signal.aborted) { stop.abort(); onFail(e); } };
   load().catch(fail);
-  tick(0).catch(fail);
 
   return {
     /** 0..1 — ichkaridagi chiroq va eshik tirqishi */
-    light(v) { goal = BUILT + Math.round(Math.min(1, Math.max(0, v)) * (LIT - BUILT)); },
-    knock() { if (!still && pos >= BUILT) slam = [...SLAM]; },
-    open() { slam = []; goal = END; },
+    light(v) { goal = BUILT + Math.round(Math.min(1, Math.max(0, v)) * (LIT - BUILT)); wake(); },
+    knock() { if (!still && pos >= BUILT) { slam = [...SLAM]; wake(); } },
+    open() { slam = []; goal = END; wake(); },
     destroy() { stop.abort(); },
   };
 }

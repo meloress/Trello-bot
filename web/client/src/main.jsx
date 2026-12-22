@@ -5,22 +5,20 @@ import { api, setMe } from './lib';
 import Login from './pages/Login';
 
 // Kirish oynasi yengil: panelning o'zi (sahifalar, grafiklar) alohida fayl — sekin telefon kirish oynasida qotmasin (2026-12-22).
+// Uni Login o'zi chaqiradi: film to'liq kelgach yoki «Kirish» bosilganda (oldin filmdan kanalni bo'lib olardi).
 const loadApp = () => import('./App');
 // Yangi versiya chiqqan bo'lsa eski fayl topilmaydi — sahifa yangilanadi (cookie bor, qayta kirish so'ralmaydi)
 const App = lazy(() => loadApp().catch(() => { window.location.reload(); return new Promise(() => {}); }));
+const preload = () => { loadApp().catch(() => {}); };
+const GUEST = 'guest' in document.documentElement.dataset; // server: cookie yo'q, so'rab o'tirmaymiz
 const BOOT = <div className="grid min-h-screen place-items-center"><img src="/mark-red.png" alt="Melores" className="boot-mark h-14 w-auto" /></div>;
 
 function Root() {
-  const [user, setUser] = useState(null); // null (tekshirilmoqda) | false | foydalanuvchi
+  const [user, setUser] = useState(GUEST ? false : null); // null (tekshirilmoqda) | false | foydalanuvchi
   const enter = (u) => { setMe(u); setUser(u); };
-  useEffect(() => { api('/api/session').then((r) => enter(r.user)).catch(() => setUser(false)); }, []);
-  useEffect(() => {
-    if (user !== false) return undefined;
-    const t = setTimeout(() => loadApp().catch(() => {}), 3500); // shkaf yig'ilib bo'lgach, parol yozilguncha tayyor tursin
-    return () => clearTimeout(t);
-  }, [user]);
+  useEffect(() => { if (!GUEST) api('/api/session').then((r) => enter(r.user)).catch(() => setUser(false)); }, []);
   if (user === null) return BOOT;
-  if (!user) return <Login onDone={enter} />;
+  if (!user) return <Login onDone={enter} preload={preload} />;
   return <Suspense fallback={BOOT}><App first={user} /></Suspense>;
 }
 

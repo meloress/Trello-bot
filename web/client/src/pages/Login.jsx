@@ -100,7 +100,8 @@ function TwoFactor({ step, onDone, onBack }) {
   );
 }
 
-export default function Login({ onDone, expired }) {
+/** preload — panel kodini fonda yuklash (main.jsx); sessiya tugab App ichidan ochilganda kerak emas. */
+export default function Login({ onDone, expired, preload }) {
   const canvas = useRef(null);
   const scene = useRef(null);
   const [ready, setReady] = useState(false);
@@ -140,13 +141,15 @@ export default function Login({ onDone, expired }) {
     return () => mq.removeEventListener('change', on);
   }, []);
   useEffect(() => {
-    if (window.matchMedia(LYING).matches) return undefined;
+    if (window.matchMedia(LYING).matches) { preload?.(); return undefined; }
+    let timer;
     const film = playFilm(canvas.current, wide ? wideFilm : phoneFilm, {
       still: reduced(),
       onReady: () => { scene.current = film; setReady(true); },
-      onFail: () => { scene.current = null; setReady(false); }, // forma sahnasiz ishlaydi
+      onLoaded: () => { timer = setTimeout(() => preload?.(), 2500); }, // shkaf yig'ilib bo'lgach
+      onFail: () => { scene.current = null; setReady(false); preload?.(); }, // forma sahnasiz ishlaydi
     });
-    return () => { film.destroy(); scene.current = null; setReady(false); };
+    return () => { clearTimeout(timer); film.destroy(); scene.current = null; setReady(false); };
   }, [wide]);
   // kod so'ralayotganda parol allaqachon to'g'ri — chiroq yoniq turadi
   const glow = locked ? 0 : step ? 0.9 : (login.trim() ? 0.25 : 0) + 0.75 * Math.min(password.length / FULL_PASSWORD, 1);
@@ -157,6 +160,7 @@ export default function Login({ onDone, expired }) {
     if (!login.trim() || !password || locked || busy) return;
     setBusy(true);
     setError(null);
+    preload?.();
     try {
       const res = await api('/api/login', { method: 'POST', body: JSON.stringify({ login: login.trim(), password }) });
       try { localStorage.setItem('lastLogin', login.trim().toLowerCase()); } catch (e2) { /* bo'sh */ }
@@ -193,7 +197,7 @@ export default function Login({ onDone, expired }) {
             <canvas ref={canvas} className="lg-scene" aria-hidden />
             {/* Kadrda logo chizilgan; bu — ekran o'quvchi uchun va sahna ochilmasa ko'rinadigani */}
             <div className="lg-plate">
-              <img src={logo} alt="Melores — mebel va eshiklar" width="900" height="215" draggable={false} />
+              <img src={logo} alt="Melores — mebel va eshiklar" width="640" height="153" draggable={false} />
               <p>Since 2010</p>
             </div>
           </div>
