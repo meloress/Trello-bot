@@ -33,6 +33,28 @@ function slam(stage) {
   stage.querySelector('.lg-form').animate(dim([0, 0.66, 0.66, 0]), { ...DARK, pseudoElement: '::before' });
   stage.querySelector('.lg-submit')?.animate(dim(['none', 'brightness(.4)', 'brightness(.4)', 'none'], 'filter'), DARK);
 }
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+/**
+ * Telefon: klaviatura shkafni yopib turadi — animatsiyadan oldin yopiladi (qaytgan promise — yopilib bo'lgach).
+ * Kompyuterda va harakatsiz rejimda `undefined`: fokus maydonda qoladi.
+ */
+function hideKeyboard() {
+  if (reduced() || !window.matchMedia('(pointer: coarse)').matches) return undefined;
+  document.activeElement?.blur();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  return wait(350);
+}
+/** Past ekranda film tepasi (osma chiroq) kesilgan: xato parolda «kamera» ko'tarilib butun shkafni ko'rsatadi va qaytadi. */
+async function lookUp(stage) {
+  const cut = stage.querySelector('.lg-scene').offsetHeight - stage.querySelector('.lg-view').offsetHeight;
+  if (window.matchMedia(WIDE).matches || cut < 8) return;
+  const up = { transform: `translateY(${cut}px)` };
+  stage.animate([
+    { transform: 'none', easing: 'cubic-bezier(.3, 0, .2, 1)' }, { ...up, offset: 0.2 },
+    { ...up, offset: 0.74, easing: 'cubic-bezier(.5, 0, .2, 1)' }, { transform: 'none' },
+  ], 1800);
+  await wait(200); // eshik kamera yetib kelganda yopilsin
+}
 const FULL_PASSWORD = 10; // shuncha belgida chiroq to'liq yonadi (eng qisqa parol uzunligi)
 
 function Field({ id, label, icon: Icon, invalid, filled, children, aside }) {
@@ -63,6 +85,7 @@ function TwoFactor({ step, onDone, onBack }) {
     setError(null);
     try {
       const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify({ challenge: step.challenge, code: code.trim() }) });
+      await hideKeyboard();
       onDone(res.user);
     } catch (err) {
       if (err.data?.expired || err.status === 429) return onBack(err.message);
@@ -171,13 +194,17 @@ export default function Login({ onDone, expired, preload }) {
     setBusy(true);
     setError(null);
     preload?.();
+    const hidden = scene.current && hideKeyboard();
     try {
       const res = await api('/api/login', { method: 'POST', body: JSON.stringify({ login: login.trim(), password }) });
       try { localStorage.setItem('lastLogin', login.trim().toLowerCase()); } catch (e2) { /* bo'sh */ }
       if (res.two_factor) { setStep(res); setPassword(''); setBusy(false); return; }
+      await hidden;
       finish(res.user);
     } catch (err) {
-      fail(err);
+      await hidden;
+      if (scene.current && !reduced()) await lookUp(stage.current);
+      fail(err, !hidden);
     }
   };
   const finish = (user) => {
@@ -186,7 +213,7 @@ export default function Login({ onDone, expired, preload }) {
     scene.current?.open();
     setTimeout(() => onDone(user), scene.current ? 1750 : 300);
   };
-  const fail = (err) => {
+  const fail = (err, refocus) => {
     if (err.status === 429) {
       setLockedUntil(Date.now() + (err.data?.retry_after || 60) * 1000);
       setNow(Date.now());
@@ -194,7 +221,7 @@ export default function Login({ onDone, expired, preload }) {
     setError({ message: err.message, left: err.data?.attempts_left });
     scene.current?.knock(() => slam(stage.current));
     setPassword('');
-    input.current?.focus();
+    if (refocus) input.current?.focus();
     setBusy(false);
   };
   const invalid = Boolean(error) && !locked;
