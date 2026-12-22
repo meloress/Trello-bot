@@ -4,9 +4,9 @@
  * WebP kadrlar ko'rsatiladi: rasm asosiy oqimdan tashqarida ochiladi, telefon ulgurmasa kadr tashlab ketiladi.
  *
  * .film = ketma-ket yopishtirilgan WebP fayllar (har birining uzunligi o'z RIFF sarlavhasida). Yuklanishi bilan o'ynaydi.
- * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar ochilib ichkariga kiriladi.
+ * Kadrlar: 0..BUILT shkaf yig'iladi; BUILT..LIT ichi yorishib eshik qiya ochiladi; LIT..END eshiklar, keyin belgi ochilib, o'rtasidan ichkariga kiriladi.
  */
-export const BUILT = 44, LIT = 60, END = 90;
+export const BUILT = 44, LIT = 60, END = 96;
 const TICK = 1000 / 24;
 const SLAM = [6, 1, 3, 0, 2, 0, 1, 0]; // noto'g'ri parol: eshik yopilib qaltiraydi (BUILT dan surilish)
 

@@ -8,6 +8,6 @@ def enc(p):
     im = Image.open(p).convert('RGB')
     if width: im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
     b = io.BytesIO(); im.save(b, 'WEBP', quality=q + 8 if int(p[-7:-4]) in STILL else q, method=6); return b.getvalue()
-fs = sorted(glob.glob(src + '/[0-9][0-9][0-9].png')); assert len(fs) == 91, len(fs)
+fs = sorted(glob.glob(src + '/[0-9][0-9][0-9].png')); assert len(fs) == 97, len(fs)
 with ThreadPoolExecutor(8) as t: parts = list(t.map(enc, fs))
 open(out, 'wb').write(b''.join(parts)); print(out, len(parts), round(sum(map(len, parts)) / 1e6, 2), 'MB')

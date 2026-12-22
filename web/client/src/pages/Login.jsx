@@ -13,7 +13,8 @@ import phoneFilm from '../assets/login-phone.film?url';
 /*
  * Kirish sahifasi (2026-12-22, user: "kirish qismini maksimal darajada chiroyli, kreativ qil") — butun ekran bitta
  * kechki xona: shkaf (oldindan chizilgan kadrlar, components/film.js) va devorda forma.
- * Yozilgan sari shkaf ichi yorishadi, xatoda eshik qaltiraydi, kirganda eshiklar ochilib kamera ichkariga kiradi.
+ * Yozilgan sari kech kirib, osma chiroq va shkaf ichi yonadi, xatoda eshik qaltiraydi, kirganda eshiklar va belgi (diafragmadek)
+ * ochilib, kamera o'rtasidan yorug'likka o'tadi.
  * Sahna ikkala mavzuda bir xil (`.lg-night` — qorong'i ranglar). Kadrlar yuklanmasa forma o'zi ishlayveradi.
  * Parol harflari — belgidagi oltiburchaklar. Harakat prefers-reduced-motion'da o'chadi.
  */
@@ -166,7 +167,7 @@ export default function Login({ onDone, expired }) {
     if (reduced()) return onDone(user);
     setOk(true);
     scene.current?.open();
-    setTimeout(() => onDone(user), scene.current ? 1500 : 300);
+    setTimeout(() => onDone(user), scene.current ? 1750 : 300);
   };
   const fail = (err) => {
     if (err.status === 429) {
