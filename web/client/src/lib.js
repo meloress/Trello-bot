@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
 /* ---------- API ---------- */
@@ -37,6 +37,21 @@ export async function api(path, options = {}) {
 let me = null;
 export const setMe = (u) => { me = u; };
 export const currentUser = () => me;
+
+/* Rasm va qo'yilgan ismlar (/api/faces): ro'yxatlar xodimni ismi bilan biladi, shuning uchun kalit — asl ism. */
+let faces = new Map();
+const faceSubs = new Set();
+const faceKey = (name) => String(name || '').trim().toLowerCase();
+export const loadFaces = () => api('/api/faces').then((rows) => {
+  faces = new Map(rows.flatMap((r) => {
+    const f = { nick: r.display_name, photo: r.v ? `/api/faces/${r.id}?v=${r.v}` : null };
+    return [r.full_name, r.employee_name].filter(Boolean).map((n) => [faceKey(n), f]);
+  }));
+  faceSubs.forEach((fn) => fn());
+}).catch(() => {}); // rasmsiz ham ishlaydi — bosh harflar
+const onFaces = (fn) => { faceSubs.add(fn); return () => faceSubs.delete(fn); };
+/** -> { photo, nick } | undefined */
+export const useFace = (name) => useSyncExternalStore(onFaces, () => faces.get(faceKey(name)));
 export const getMe = () => me;
 /** right = sahifa id'si ('orders') yoki amal ('employee.add', 'penalty.cancel', ...). */
 export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.includes(right) || me.rights.actions.includes(right)));
@@ -393,6 +408,11 @@ export function auditLines({ action, details }, ctx) {
   ].filter(Boolean);
 
   switch (action) {
+    case 'profile.edit': {
+      const [a, b] = d.display_name || [];
+      return [d.display_name && (b ? `Ism: ${a ? `«${a}» → ` : ''}«${b}»` : 'Asl ismiga qaytdi'),
+        d.photo && (d.photo === 'set' ? "Rasm qo'ydi" : "Rasmini o'chirdi")].filter(Boolean);
+    }
     case 'login':
     case 'login.fail': {
       const dev = deviceName(d.ua);

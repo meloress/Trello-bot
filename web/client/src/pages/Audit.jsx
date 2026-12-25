@@ -8,6 +8,7 @@ export const ACTION = {
   login: 'Panelga kirdi',
   'login.fail': "Noto'g'ri parol bilan kirmoqchi bo'ldi",
   'backup_codes.create': 'Zaxira kodlar yaratdi',
+  'profile.edit': "Profilini o'zgartirdi",
   'password.change': 'Parolini almashtirdi',
   'password.fail': "Parol almashtirishda hozirgi parolni noto'g'ri yozdi",
   'stepup.fail': "Tasdiqlash kodini noto'g'ri yozdi",

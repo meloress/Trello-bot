@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, ChevronDown, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
+  AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, Camera, ChevronDown, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
   UserCheck, UserRound, UserX, Users, Wallet,
 } from 'lucide-react';
-import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi } from '../lib';
-import { Button, Card, ErrorBox, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
+import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi, useFace } from '../lib';
+import { Button, Card, ErrorBox, Face, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
 import { Avatar, EmployeeForm } from './Employees';
@@ -191,13 +191,13 @@ export default function EmployeeDetail({ period, param }) {
 }
 
 const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
-const initials = (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 /** Profil boshi: rangli muqova, katta avatar, ism, jami ball (sanaydi), reytingdagi o'rni va shaxsiy ma'lumotlar. */
 function ProfileHero({ data, self, actions }) {
   const e = data.employee;
   const p = data.profile || {};
   const ball = useCountUp(fmtBall(e.total));
+  const nick = useFace(e.full_name)?.nick;
   const facts = [
     [Building2, "Bo'lim", e.department],
     [Briefcase, 'Lavozim', roleName(e, true)],
@@ -219,10 +219,10 @@ function ProfileHero({ data, self, actions }) {
       </div>
       <div className="px-5 pb-5 sm:px-6">
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-          <span className="pf-av font-display" aria-hidden>{initials(e.full_name)}</span>
+          <span className="pf-av font-display" aria-hidden><Face name={e.full_name} /></span>
           <div className="min-w-[12rem] flex-1 pt-3">
             <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
-            <p className="mt-1 text-[14px] text-soft">{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}</p>
+            <p className="mt-1 text-[14px] text-soft">{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}{nick && !self ? ` · o'ziga qo'ygan ismi: ${nick}` : ''}</p>
           </div>
           <div className="flex w-full gap-3 sm:w-auto">
             <div className="pf-tile min-w-0 flex-1 sm:flex-none">
@@ -323,7 +323,8 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
   return (
     <div className={cx('space-y-5', loading && 'opacity-60')}>
       <ProfileHero data={data} self={self}
-        actions={manage && can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>} />
+        actions={self ? <Button onClick={() => go('profile')}><Camera size={14} aria-hidden /> Rasm va ism</Button>
+          : manage && can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>} />
       {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}
 
       <Attention data={data} />

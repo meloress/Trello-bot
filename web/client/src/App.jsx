@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   Building2, CircleUser, ClipboardCheck, Gauge, History, KeyRound, Lock, LogOut, Menu, Moon, Package, PackageCheck, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sun, UserRound, Users, Workflow, ListTodo, X,
 } from 'lucide-react';
-import { MONTHS, PRESETS, api, can, currentUser, onSudo, presetRange, qs, setMe, tashkentToday, useRoute, warmUp } from './lib';
+import { MONTHS, PRESETS, api, can, currentUser, loadFaces, onSudo, presetRange, qs, setMe, tashkentToday, useRoute, warmUp } from './lib';
 import { askSudo } from './components/SudoDialog';
 import Palette from './components/Palette';
 import { OrderDialog } from './components/Orders';
@@ -242,6 +242,8 @@ export default function App({ first }) {
     return () => clearInterval(t);
   }, [authed, user, loadBadges]);
 
+  useEffect(() => { if (authed === true && user && !user.must_change_password) loadFaces(); }, [authed, user]);
+
   // Ctrl+K / Cmd+K — qidiruv (e.code: kirill klaviaturada ham ishlaydi). Ochiq oyna ustiga chiqmaydi.
   useEffect(() => {
     if (authed !== true || !user || user.must_change_password) return undefined;
@@ -279,6 +281,7 @@ export default function App({ first }) {
 
   if (authed !== true) return <Login expired={authed === 'expired'} preload={(u) => u && warm(u)} onDone={(u) => setAuthed(true, u)} />;
   const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
+  const refreshMe = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => {}); // profilda ism/rasm almashdi
   const signOut = async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});
     setAuthed(false, null);
@@ -350,7 +353,7 @@ export default function App({ first }) {
             className={cx('flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-white/5', pageId === 'profile' && 'bg-white/10')}>
             <Avatar name={user.full_name} size={34} className="rail-av" />
             <span className="min-w-0">
-              <span className="block truncate text-[13.5px] font-medium text-rail-ink">{user.full_name}</span>
+              <span className="block truncate text-[13.5px] font-medium text-rail-ink">{user.display_name || user.full_name}</span>
               <span className="block truncate text-[12px] text-rail-soft">Profil · {user.login}</span>
             </span>
           </a>
@@ -370,7 +373,7 @@ export default function App({ first }) {
             <p className="flex items-center gap-2 truncate text-[14px] font-medium text-ink lg:hidden">
               <img src="/mark-red.png" alt="" className="h-5 w-auto shrink-0" draggable={false} />{item.label}
             </p>
-            <p className="hidden truncate text-[14px] font-medium text-ink lg:block">{greeting()}, {user.full_name}</p>
+            <p className="hidden truncate text-[14px] font-medium text-ink lg:block">{greeting()}, {user.display_name || user.full_name}</p>
             {!noPeriod && <p className="truncate text-[12.5px] text-soft">{rangeText(period)}</p>}
           </div>
           {/* Telefonda davr tanlash ikkinchi qatorga tushadi — sarlavha siqilmasin */}
@@ -395,7 +398,7 @@ export default function App({ first }) {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-          {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} />
+          {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} onProfile={refreshMe} />
             : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
       </main>
 

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AlertTriangle, Check, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
-import { Card, Status, cx, useCountUp } from './ui';
+import { Card, Face, Status, cx, useCountUp } from './ui';
 
 /* Zakazlar — botning zakaz tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
@@ -243,7 +243,6 @@ export function OrderState({ v }) {
 }
 
 const stageKind = (s, order) => (s.late_days > 0 ? 'late' : s.key === order.current ? 'cur' : s.real_e ? 'done' : s.done && !(s.real_s || s.real_e) ? 'skip' : 'todo');
-const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 /**
  * Zakaz yo'li xaritasi: bekatlar Kontrol → … → Ustanovka, yo'l hozirgi bekatgacha chizilib boradi, mashina shu yerga yetib keladi.
@@ -269,7 +268,7 @@ function RouteMap({ order }) {
           return (
             <li key={s.key} className={cx('rm-stop', `is-${kind}`)} style={{ left: `${pos(k)}%`, animationDelay: `${200 + k * 110}ms` }}>
               <span className="rm-who">
-                {who.map((n) => <span key={n} title={n}>{initials(n)}</span>)}
+                {who.map((n) => <span key={n} title={n}><Face name={n} /></span>)}
               </span>
               <span className="rm-node">{kind === 'done' ? <Check size={11} strokeWidth={3.4} /> : kind === 'late' ? '!' : null}</span>
               <span className="rm-name">{STAGE[s.key]}</span>

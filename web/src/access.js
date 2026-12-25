@@ -107,7 +107,8 @@ const ROUTES = [
   ['GET', /^\/api\/users\/\d+\/history$/, ['users.manage']],
   ['GET', /^\/api\/audit$/, ['users.manage']],
   ['GET', /^\/api\/me(\/admins)?$/, 'any'], // admins — yopiq sahifada "kimga aytish" ro'yxati
-  ['POST', /^\/api\/me\/(password|logout-all|backup-codes|sudo)$/, 'any'],
+  ['POST', /^\/api\/me\/(password|logout-all|backup-codes|sudo|profile)$/, 'any'],
+  ['GET', /^\/api\/faces(\/\d+)?$/, 'any'], // ism va rasmlar; faqat o'zini ko'radigan loginga — faqat o'ziniki (face.seesOthers)
 ];
 
 /** -> ruxsatlar ro'yxati (biri yetadi) | 'any' (kirgan har kim) | null (noma'lum — rad). */

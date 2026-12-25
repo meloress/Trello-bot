@@ -1,8 +1,16 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { formatParts, numberParts, sparkPath } from '../lib';
+import { formatParts, numberParts, sparkPath, useFace } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
+
+/** Doira ichi: odamning rasmi, bo'lmasa bosh harflari. O'lcham va rang — o'rab turgan elementniki. */
+export function Face({ name }) {
+  const photo = useFace(name)?.photo;
+  const [broken, setBroken] = useState(null); // ochilmagan rasm manzili
+  if (photo && photo !== broken) return <img src={photo} alt="" onError={() => setBroken(photo)} draggable={false} className="h-full w-full rounded-full object-cover" />;
+  return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+}
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 

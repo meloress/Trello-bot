@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Crown, Flag, Info, Link2Off, Pause, Play, Plus, RotateCcw, Trophy, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, raceAt, raceFrames, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
+import { Bar as PctBar, Button, Card, ErrorBox, Face, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
 import { TitleDialog } from './Titles';
@@ -19,11 +19,10 @@ const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const nameWidth = () => (window.innerWidth < 640 ? 112 : 170); // telefonda grafikka joy qolsin
 
 export function Avatar({ name, size = 34, className }) {
-  const initials = (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   return (
     <span className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-semibold', className || 'bg-brand/10 text-brand')}
       style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden>
-      {initials}
+      <Face name={name} />
     </span>
   );
 }
@@ -106,7 +105,6 @@ const COLUMNS = [
 
 const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
 const PLINTH = [0, 76, 50, 30];
-const initials = (name) => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 /** Shohsupaning bitta o'rni: halqali avatar + medal tangasi, ball (sanaydi), sabab chiplari, ostida yaltiroq poydevor. */
 function Seat({ r, place }) {
@@ -129,7 +127,7 @@ function Seat({ r, place }) {
         {place === 1 && <Crown className="ui-crown" size={26} strokeWidth={1.8} aria-hidden />}
         <button onClick={() => go(`employees/${r.id}`)} className="ui-seat-card ui-tilt group" data-tilt="8">
           <span className="ui-seat-ring" style={{ '--s': `${place === 1 ? 68 : 54}px` }}>
-            <span className="ui-seat-av">{initials(r.full_name)}</span>
+            <span className="ui-seat-av"><Face name={r.full_name} /></span>
             <span className="ui-coin num font-display" aria-hidden>{place}</span>
           </span>
           <span className="mt-2.5 line-clamp-2 w-full break-normal text-[12px] font-semibold leading-tight text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>

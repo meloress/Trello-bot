@@ -7,6 +7,7 @@ const pool = require('../config/db');
 const audit = require('../audit');
 const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, setTrust, requireSudo, startSudo } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
+const { cleanName, parsePhoto, seesOthers } = require('../face');
 const { parseRange } = require('./analytics');
 
 const router = express.Router();
@@ -46,6 +47,53 @@ router.get('/me', wrap('me', async (req, res) => {
      FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id WHERE w.id = $1`, [req.user.id]
   );
   res.json({ ...me, last_login_at: r?.last_login_at || null, employee: r?.emp_id ? { id: r.emp_id, full_name: r.emp_name, role: r.emp_role } : null });
+}));
+
+/** O'ziga ism va/yoki rasm qo'yish (faqat o'ziga). null — asl ismga qaytish / rasmni o'chirish. Login va full_name tegilmaydi. */
+router.post('/me/profile', wrap('me/profile', async (req, res) => {
+  const b = req.body || {};
+  const sets = [];
+  const vals = [req.user.id];
+  const changed = {};
+  if ('display_name' in b) {
+    const n = cleanName(b.display_name);
+    if (n.error) return res.status(400).json({ error: n.error, field: 'display_name' });
+    const value = n.value === req.user.full_name ? null : n.value;
+    if (value !== (req.user.display_name || null)) {
+      vals.push(value);
+      sets.push(`display_name = $${vals.length}`);
+      changed.display_name = [req.user.display_name || null, value];
+    }
+  }
+  if ('photo' in b) {
+    const p = parsePhoto(b.photo);
+    if (p.error) return res.status(400).json({ error: p.error, field: 'photo' });
+    vals.push(p.value);
+    sets.push(`photo = $${vals.length}`, `photo_at = ${p.value ? 'now()' : 'NULL'}`);
+    changed.photo = p.value ? 'set' : 'removed';
+  }
+  if (!sets.length) return res.json({ ok: true }); // o'sha ism — yozadigan narsa yo'q
+  await pool.query(`UPDATE web_users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+  await audit.log(req.user, 'profile.edit', '', changed);
+  res.json({ ok: true });
+}));
+
+/** Kimning rasmi/qo'ygan ismi bor. `v` rasm almashganda o'zgaradi — brauzer eskisini keshdan ko'rsatmaydi. */
+router.get('/faces', wrap('faces', async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT w.id, w.full_name, e.full_name AS employee_name, w.display_name, floor(extract(epoch FROM w.photo_at))::int AS v
+     FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id
+     WHERE w.is_active AND (w.photo_at IS NOT NULL OR w.display_name IS NOT NULL) AND ($1 OR w.id = $2)`,
+    [seesOthers(req.user.rights), req.user.id]
+  );
+  res.json(rows);
+}));
+router.get('/faces/:id', wrap('faces/photo', async (req, res) => {
+  const id = Number(req.params.id);
+  const { rows: [r] } = id === req.user.id || seesOthers(req.user.rights)
+    ? await pool.query('SELECT photo FROM web_users WHERE id = $1 AND is_active', [id]) : { rows: [] };
+  if (!r?.photo) return res.status(404).json({ error: "Rasm yo'q" });
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' }).send(r.photo);
 }));
 
 /** Ruxsat bera oladiganlar (users.manage) — yopiq sahifada "shularga ayting". Faqat ismlar; zaxira admin odam emas. */

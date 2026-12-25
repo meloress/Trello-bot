@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Pencil, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { ACTION_SHORT, ROLE, api, auditLines, can, fmtAgo, fmtDt, getMe, go, loginMessage, pagesMissing, useApi, withNeededPages } from '../lib';
+import { ACTION_SHORT, ROLE, api, auditLines, can, fmtAgo, fmtDt, getMe, go, loginMessage, pagesMissing, useApi, useFace, withNeededPages } from '../lib';
 import { Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { Avatar, Field, Note } from './Employees';
@@ -419,6 +419,7 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
       : user.full && !me.rights.full ? "Admin yoki rahbarning loginini faqat admin yoki rahbar o'zgartira oladi." : null;
   const st = editing ? userState(user) : null;
 
+  const nick = useFace(user?.full_name)?.nick;
   const header = editing ? (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar name={user.full_name} size={42} />
@@ -428,7 +429,7 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
           <Status tone={st.tone}>{st.label}</Status>
         </div>
         <p className="mt-0.5 truncate text-[12.5px] text-soft">
-          {user.login}{user.employee_role ? ` · ${ROLE[user.employee_role] || user.employee_role}` : " · xodimga bog'lanmagan"}
+          {user.login}{user.employee_role ? ` · ${ROLE[user.employee_role] || user.employee_role}` : " · xodimga bog'lanmagan"}{nick ? ` · o'ziga qo'ygan ismi: ${nick}` : ''}
         </p>
       </div>
     </div>

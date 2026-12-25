@@ -37,7 +37,7 @@ function parseToken(token, now = Date.now()) {
 }
 
 const USER_SQL = `
-  SELECT w.id, w.login, w.full_name, w.employee_id, w.is_active, w.token_version, w.pages, w.actions,
+  SELECT w.id, w.login, w.full_name, w.display_name, w.employee_id, w.is_active, w.token_version, w.pages, w.actions,
          w.must_change_password, w.password_hash, w.last_login_at, e.role AS employee_role, e.full_name AS employee_name, e.is_active AS employee_active,
          e.telegram_id IS NOT NULL AS has_telegram
   FROM web_users w LEFT JOIN employees e ON e.id = w.employee_id`;
@@ -46,7 +46,7 @@ const USER_SQL = `
 function sessionUser(row, tv) {
   if (!row || !row.is_active || row.employee_active === false || row.token_version !== tv) return null;
   return {
-    id: row.id, login: row.login, full_name: row.full_name, employee_id: row.employee_id,
+    id: row.id, login: row.login, full_name: row.full_name, display_name: row.display_name, employee_id: row.employee_id,
     employee_role: row.employee_role, employee_name: row.employee_name,
     must_change_password: row.must_change_password, rights: rightsOf(row), has_telegram: Boolean(row.has_telegram),
   };
@@ -460,7 +460,7 @@ async function login(req, res) {
 }
 
 const publicUser = (u) => ({
-  id: u.id, login: u.login, full_name: u.full_name, employee_id: u.employee_id,
+  id: u.id, login: u.login, full_name: u.full_name, display_name: u.display_name || null, employee_id: u.employee_id,
   must_change_password: u.must_change_password, rights: u.rights, has_telegram: Boolean(u.has_telegram),
 });
 

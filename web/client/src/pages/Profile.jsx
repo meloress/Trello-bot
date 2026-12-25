@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Copy, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
-import { ROLE, api, can, fmtDt, useApi } from '../lib';
+import { api, useApi } from '../lib';
 import { Button, Card, ErrorBox, Loading, PageHeader, PasswordInput, Segmented } from '../components/ui';
 import { HistoryList, RightsSummary } from './Users';
-import { Avatar } from './Employees';
+import ProfileCard from '../components/ProfileCard';
 import { CodeField, PasswordForm, useConfirm } from './ChangePassword';
 
 /** O'z tarixim: nima qildim, qachon va qayerdan kirdim. */
@@ -91,7 +91,7 @@ function TwoFactorCard({ me, reload }) {
   );
 }
 
-export default function Profile({ onLoggedOut }) {
+export default function Profile({ onLoggedOut, onProfile }) {
   const { data: me, error, loading, reload } = useApi('/api/me');
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -108,22 +108,7 @@ export default function Profile({ onLoggedOut }) {
   return (
     <div className="space-y-5">
       <PageHeader title="Profil" />
-      <section className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-panel px-5 py-5">
-        <Avatar name={me.full_name} size={56} />
-        <div className="min-w-[12rem] flex-1">
-          <h2 className="font-display text-[20px] font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">{me.full_name}</h2>
-          <p className="mt-1 text-[14px] text-soft">
-            Login: <b className="font-medium text-ink">{me.login}</b>
-            {me.employee && <> · {ROLE[me.employee.role] || me.employee.role}</>}
-          </p>
-          <p className="mt-1 text-[12.5px] text-faint">
-            {me.last_login_at ? `Oxirgi kirish: ${fmtDt(me.last_login_at)}` : null}
-          </p>
-        </div>
-        {me.employee && can('employees') && (
-          <a href={`#/employees/${me.employee.id}`} className="text-[13.5px] font-medium text-brand hover:underline">Xodim sahifam</a>
-        )}
-      </section>
+      <ProfileCard me={me} onSaved={() => { reload(); onProfile(); }} />
 
       <Card title="Menga nima ruxsat berilgan"
         hint={r.full ? "Sahifa nomini bossangiz, o'sha sahifa ochiladi" : "Sahifa nomini bossangiz, o'sha sahifa ochiladi. Boshqa ruxsat kerak bo'lsa, adminga ayting"}>

@@ -594,6 +594,8 @@ Faqat `web/` ishlatadi (botda model yo'q, `env.py` `web_` prefiksini autogenerat
 | `token_version` | int | oshirilsa shu loginning hamma sessiyasi tugaydi |
 | `must_change_password` | bool | admin bergan/tiklagan paroldan keyin birinchi kirishda almashtirish |
 | `last_login_at`, `created_by` | | |
+| `display_name` | varchar(40), NULL | odam o'ziga qo'ygan ism (`a6d2e8b4c1f9`); `full_name` va `login` o'zgarmaydi, NULL = asl ism |
+| `photo`, `photo_at` | bytea, timestamptz, NULL | 320×320 JPEG ≤70 KB; `photo_at` — rasm manzilidagi `?v=` |
 | `web_audit_log` | `at, user_id, login, action, target, details` | muvaffaqiyatli kirish va yozuvchi amallar; `login` matn (login keyin o'zgarsa ham qoladi) |
 
 ## SPEC.md §11 statistika so'rovlari (jadval qo'shilmagan)
