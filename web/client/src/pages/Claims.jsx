@@ -169,13 +169,13 @@ export default function Claims({ period }) {
       <PageHeader title="Montaj da'volari" sub="Montajchi obyektda topgan kamchiliklar: kim ko'p da'vo qilyapti, kim aybdor bo'lyapti, qaror qancha kutilyapti" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Ko'rib chiqilmagan" value={n.pending} tone={n.pending ? 'bad' : 'good'}
+        <Metric obj="claims" label="Ko'rib chiqilmagan" value={n.pending} tone={n.pending ? 'bad' : 'good'}
           sub={n.pending ? `eng eskisi ${fmtHours(n.oldest_h)}dan beri kutyapti` : "hammasiga qaror qilingan"} onClick={() => setFilter('new')} />
-        <Metric label="Davrda da'vo" value={t.claims} sub={`${t.orders} ta zakaz bo'yicha · ${t.late} tasi dostavkadan 3 soatdan kech`}
+        <Metric obj="ust" label="Davrda da'vo" value={t.claims} sub={`${t.orders} ta zakaz bo'yicha · ${t.late} tasi dostavkadan 3 soatdan kech`}
           delta={{ cur: t.claims, prev: prev.claims || null, better: 'down', fmt: fmtNum }} />
-        <Metric label="Aybdor topilgan" value={fmtPct(t.assigned_pct)} sub={`${t.assigned} aybdor topildi · ${t.rejected} asossiz`}
+        <Metric obj="me" label="Aybdor topilgan" value={fmtPct(t.assigned_pct)} sub={`${t.assigned} aybdor topildi · ${t.rejected} asossiz`}
           delta={t.assigned_pct !== null ? { cur: t.assigned_pct, prev: prev.assigned_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric label="Qarorgacha o'rtacha" value={t.avg_review_h !== null ? fmtHours(t.avg_review_h) : '—'}
+        <Metric obj="late" label="Qarorgacha o'rtacha" value={t.avg_review_h !== null ? fmtHours(t.avg_review_h) : '—'}
           sub="da'vo yuborilgandan aybdor tanlangunicha yoki asossiz deb yopilgunicha" />
       </div>
 

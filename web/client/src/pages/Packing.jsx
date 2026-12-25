@@ -368,14 +368,14 @@ export default function Packing({ period, kind = 'fasad' }) {
       {can('packing.manage') && <PackersBlock kind={kind} onSaved={reload} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Hozir qadoqlanmoqda" value={n.open} tone={n.overdue ? 'bad' : null}
+        <Metric obj={kind === 'fasad' ? 'packing' : 'korpus'} label="Hozir qadoqlanmoqda" value={n.open} tone={n.overdue ? 'bad' : null}
           sub={n.open ? `${n.overdue} tasi muddatdan o'tgan · ${n.pieces_left} detal qoldi` : "navbatda zakaz yo'q"} />
-        <Metric label="Detal ro'yxati kelmagan" value={n.no_list} tone={n.no_list ? 'bad' : null}
+        <Metric obj="empty" label="Detal ro'yxati kelmagan" value={n.no_list} tone={n.no_list ? 'bad' : null}
           sub="Bazis Excel'i kanalga yuborilmagan — skanerlab bo'lmaydi" />
-        <Metric label="Davrda qadoqlandi" value={t.packed}
+        <Metric obj="good" label="Davrda qadoqlandi" value={t.packed}
           sub={t.packed ? `${fmtPct(t.on_time_pct)} o'z vaqtida · o'rtacha ${fmtHours(t.avg_hours)}da` : "bu davrda yakunlangan zakaz yo'q"}
           tone={t.on_time_pct !== null && t.on_time_pct < 70 ? 'bad' : null} />
-        <Metric label="Belgilangan detallar" value={fmtNum(t.pieces)}
+        <Metric obj="checklist" label="Belgilangan detallar" value={fmtNum(t.pieces)}
           sub={t.pieces ? `${t.manual} tasi qo'lda (${fmtPct(t.manual_pct)}) — QR'siz, ro'yxatdan bosib` : 'davrda belgilanmagan'}
           spark={{ values: t.pieces && runningSum(fillDays(data.daily, data.range.from, data.range.to, { pieces: 0, packed: 0 }), (d) => d.pieces), label: 'Davr boshidan har kuni: belgilangan detallar' }} />
       </div>

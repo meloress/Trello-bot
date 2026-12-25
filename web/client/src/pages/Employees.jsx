@@ -422,14 +422,14 @@ export default function Employees({ period }) {
       <Readiness rows={all} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Faol xodimlar" value={all.length}
+        <Metric obj="employees" label="Faol xodimlar" value={all.length}
           sub={`${roleCount(FIELD)} ishchi va brigadir · ${roleCount(['seller'])} sotuvchi · ${roleCount(['admin', 'supervisor', 'observer'])} rahbariyat`} />
-        <Metric label="Jarimasiz ishlaganlar" value={`${field.filter((r) => r.total >= 0).length} / ${field.length}`}
+        <Metric obj="good" label="Jarimasiz ishlaganlar" value={`${field.filter((r) => r.total >= 0).length} / ${field.length}`}
           sub="ishchi va brigadirlardan, tanlangan davrda" tone={field.some((r) => r.total < 0) ? null : 'good'} />
-        <Metric label="Zakaz bosqichlari rejada" value={fmtPct(onPlan)}
+        <Metric obj="orders" label="Zakaz bosqichlari rejada" value={fmtPct(onPlan)}
           sub={data.orders_ready ? `${done} bosqich tugatildi · ${late} tasi kech` : "bot tahlili hali yig'ilmagan"}
           tone={onPlan !== null && onPlan < 60 ? 'bad' : null} />
-        <Metric label="Jami ball" value={fmtBall(total)} sub={`${rows.filter((r) => r.total < 0).length} xodimda jarima · checklist ${fmtPct(clPct)}`}
+        <Metric obj="ball" label="Jami ball" value={fmtBall(total)} sub={`${rows.filter((r) => r.total < 0).length} xodimda jarima · checklist ${fmtPct(clPct)}`}
           tone={total < 0 ? 'bad' : total > 0 ? 'good' : null}
           delta={{ cur: Math.round(total * 100) / 100, prev: prevAny ? Math.round(prevTotal * 100) / 100 : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
       </div>

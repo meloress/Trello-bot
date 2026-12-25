@@ -192,16 +192,16 @@ export default function Checklist({ period }) {
       <Readiness notStarted={data.not_started} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
+        <Metric obj="checklist" label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
           tone={t.pct !== null && t.pct < 70 ? 'bad' : null}
           delta={t.pct !== null ? { cur: t.pct, prev: prev.pct, better: 'up', unit: 'pp', fmt: fmtNum } : null}
           spark={{ values: runningPct(fillDays(data.daily, data.range.from, data.range.to, { asked: 0, answered: 0 }), (d) => d.answered, (d) => d.asked), label: 'Davr boshidan har kuni: javob foizi' }} />
-        <Metric label="To'liq javob berilgan kunlar" value={fmtPct(t.full_pct)}
+        <Metric obj="good" label="To'liq javob berilgan kunlar" value={fmtPct(t.full_pct)}
           sub={`${t.full_days} / ${t.days} kun · ${t.zero_days} kun umuman javobsiz`}
           delta={t.full_pct !== null ? { cur: t.full_pct, prev: prev.full_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric label="Kech yozilgan javoblar" value={t.late_answers} sub={`${data.settings?.deadline_time || '21:00'} dan keyin — qabul qilinadi, lekin jarima qoladi`}
+        <Metric obj="late" label="Kech yozilgan javoblar" value={t.late_answers} sub={`${data.settings?.deadline_time || '21:00'} dan keyin — qabul qilinadi, lekin jarima qoladi`}
           tone={t.late_answers ? 'bad' : null} />
-        <Metric label="Jarima" value={t.penalty ? fmtBall(-t.penalty) : '0'}
+        <Metric obj="ball" label="Jarima" value={t.penalty ? fmtBall(-t.penalty) : '0'}
           sub={`${rate ? `odatda ${fmtNum(rate)} ball har javobsiz savolga` : ''}${t.cancelled ? ` · ${t.cancelled} kun jarimasi bekor qilingan` : ''}`}
           tone={t.penalty ? 'bad' : null}
           delta={{ cur: -t.penalty, prev: prevAny ? -prev.penalty : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />

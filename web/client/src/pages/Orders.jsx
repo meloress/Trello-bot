@@ -123,17 +123,17 @@ export default function Orders({ period }) {
       {o ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric label="Ishlab chiqarishda" value={o.open} tone={o.states.late ? 'bad' : null}
+            <Metric obj="seh" label="Ishlab chiqarishda" value={o.open} tone={o.states.late ? 'bad' : null}
               sub={`${o.states.late} kechikmoqda · ${o.list.filter((v) => v.stopped).length} stopda · ${o.list.filter((v) => v.current === 'KONTROL').length} kontrolda · ${o.states.ontime} vaqtida`}
               onClick={() => setFilter('open')} />
-            <Metric label="Davrda topshirildi" value={o.delivered.count}
+            <Metric obj="ust" label="Davrda topshirildi" value={o.delivered.count}
               sub={o.delivered.count ? `o'rtacha ${days(o.delivered.avg_lead_days)}da (zakazdan yopilguncha)` : "bu davrda topshirilgan zakaz yo'q"}
               delta={{ cur: o.delivered.count, prev: prev?.delivered.count || null, better: 'up', fmt: fmtNum }} onClick={() => setFilter('delivered')} />
-            <Metric label="Topshirish o'z vaqtida" value={fmtPct(o.delivered.on_time_pct)}
+            <Metric obj="ontime" label="Topshirish o'z vaqtida" value={fmtPct(o.delivered.on_time_pct)}
               sub={o.delivered.count ? `${o.delivered.on_time} / ${o.delivered.count} zakaz${o.delivered.avg_late_days ? ` · kechikkanda o'rtacha +${days(o.delivered.avg_late_days)}` : ''}` : "bu davrda topshirilgan zakaz yo'q"}
               tone={o.delivered.on_time_pct !== null && o.delivered.on_time_pct < 70 ? 'bad' : null}
               delta={o.delivered.on_time_pct !== null ? { cur: o.delivered.on_time_pct, prev: prev?.delivered.on_time_pct ?? null, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-            <Metric label="Bosqichlar rejada" value={fmtPct(stPct)} sub={`${stScored - stLate} / ${stScored} bosqich rejadagi sanagacha tugagan`}
+            <Metric obj="orders" label="Bosqichlar rejada" value={fmtPct(stPct)} sub={`${stScored - stLate} / ${stScored} bosqich rejadagi sanagacha tugagan`}
               tone={stPct !== null && stPct < 60 ? 'bad' : null}
               delta={stPct !== null ? { cur: stPct, prev: prev ? pct(prev.stages.scored - prev.stages.late, prev.stages.scored) : null, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
           </div>

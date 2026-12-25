@@ -1,6 +1,7 @@
-import { forwardRef, useEffect, useRef, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { formatParts, numberParts, sparkPath, useFace } from '../lib';
+import Obj from './Obj';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -89,7 +90,7 @@ export function Card({ title, hint, actions, children, className, pad = true }) 
 }
 
 /** Ko'rsatkich: katta raqam + izoh. `tone` — good/bad (faqat ma'noli holat uchun). */
-export function Metric({ label, value, sub, tone, onClick, delta, spark }) {
+export function Metric({ label, value, sub, tone, onClick, delta, spark, obj }) {
   const shown = useCountUp(value);
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -100,7 +101,8 @@ export function Metric({ label, value, sub, tone, onClick, delta, spark }) {
         onClick && 'hover:border-brand/50'
       )}
     >
-      <span className="text-[13px] text-soft">{label}</span>
+      {obj && <Obj name={obj} size={54} className="metric-obj" />}
+      <span className={cx('text-[13px] text-soft', obj && 'pr-11')}>{label}</span>
       <span
         className={cx(
           'num font-display text-[21px] font-semibold leading-tight tracking-tight sm:text-[26px]',
@@ -261,34 +263,21 @@ export function Empty({ children, tone, compact }) {
   const good = tone === 'good';
   return (
     <div className={cx('flex flex-col items-center gap-2.5 px-4 text-center text-[13.5px] leading-snug', compact ? 'py-6' : 'py-10', good ? 'text-soft' : 'text-faint')}>
-      <span className={cx('ui-empty', good && 'is-good')} aria-hidden>
-        {good ? (
-          <svg viewBox="0 0 64 64" width="52" height="52">
-            <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" strokeWidth="1.5" className="ui-empty-ring" />
-            <circle cx="32" cy="32" r="18" fill="currentColor" opacity=".13" />
-            <path d="M23.5 32.5l6 6L41 27" pathLength="1" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" className="ui-empty-check" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 64 64" width="52" height="52">
-            <g className="ui-empty-float">
-              <rect x="22" y="5" width="9" height="9" rx="2.5" fill="currentColor" opacity=".32" transform="rotate(-14 26.5 9.5)" />
-              <circle cx="40" cy="12" r="3.4" fill="currentColor" opacity=".22" />
-            </g>
-            <path d="M10 30l22-11 22 11-22 11z" fill="currentColor" opacity=".10" />
-            <path d="M10 30v15l22 12V41z" fill="currentColor" opacity=".20" />
-            <path d="M54 30v15L32 57V41z" fill="currentColor" opacity=".30" />
-          </svg>
-        )}
-      </span>
+      <Obj name={good ? 'good' : 'empty'} size={compact ? 64 : 88} className="ui-empty" />
       <span className="max-w-[360px]">{children}</span>
     </div>
   );
 }
 
+/** Ochiq sahifaning 3D buyumi (App.jsx beradi) — PageHeader yonida turadi va sichqonchaga qarab buriladi. */
+export const PageObj = createContext(null);
+
 export function PageHeader({ title, sub, actions }) {
+  const obj = useContext(PageObj);
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
+    <div className="ph mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+      {obj && <Obj name={obj} size={124} follow className="ph-obj" />}
+      <div className="min-w-0 flex-1 basis-[200px]">
         <h1 className="text-balance font-display text-[24px] font-semibold leading-tight tracking-tight text-ink [overflow-wrap:anywhere] sm:text-[30px]">{title}</h1>
         {sub && <p className="mt-1.5 max-w-[72ch] text-pretty text-[13.5px] leading-snug text-soft">{sub}</p>}
       </div>

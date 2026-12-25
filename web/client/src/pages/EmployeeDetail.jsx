@@ -331,17 +331,17 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
       {manage && can('users.manage') && <PanelAccess employee={e} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
+        <Metric obj="orders" label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
           sub={os ? `${os.done} bosqich tugatdi · ${os.late} tasi kech${os.avg_late_days ? ` (o'rtacha +${fmtNum(os.avg_late_days)} kun)` : ''}` : "bot tahlili hali yig'ilmagan"}
           tone={os && os.on_time_pct !== null && os.on_time_pct < 60 ? 'bad' : null} />
-        <Metric label="Hozir qo'lida" value={(os?.now || 0) + e.open_now + vOpen}
+        <Metric obj="trello" label="Hozir qo'lida" value={(os?.now || 0) + e.open_now + vOpen}
           sub={`${os?.now || 0} zakaz bosqichi${os?.now_late ? ` (${os.now_late} kech)` : ''} · ${e.open_now} Trello · ${vOpen} vazifa${vp?.overdue ? ` (${vp.overdue} kech)` : ''}`}
           tone={os?.now_late || e.late_now || vp?.overdue ? 'bad' : null} />
-        <Metric label="Checklist javobi" value={fmtPct(clPct)}
+        <Metric obj="checklist" label="Checklist javobi" value={fmtPct(clPct)}
           sub={cp ? `${cp.answered} / ${cp.asked} savol · ${cp.days} kun` : data.checklist ? "davrda savol yuborilmagan" : "checklist botiga bog'lanmagan"}
           tone={clPct !== null && clPct !== undefined && clPct < 70 ? 'bad' : null}
           delta={e.checklist_pct !== null ? { cur: e.checklist_pct, prev: e.prev_checklist_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric label="Vazifalar o'z vaqtida" value={fmtPct(vp?.on_time_pct ?? null)}
+        <Metric obj="tasks" label="Vazifalar o'z vaqtida" value={fmtPct(vp?.on_time_pct ?? null)}
           sub={vp ? `${vp.given} berildi · ${vp.done} yopildi · ${vp.late} kech${vp.refused ? ` · ${vp.refused} rad etdi` : ''}` : "davrda vazifa berilmagan"}
           tone={vp?.on_time_pct !== null && vp?.on_time_pct !== undefined && vp.on_time_pct < 70 ? 'bad' : null} />
       </div>

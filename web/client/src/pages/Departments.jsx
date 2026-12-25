@@ -188,16 +188,16 @@ export default function Departments({ period }) {
       <PageHeader title="Bo'limlar" sub="Nazorat Trello bo'limlari: kim ishlaydi, davrdagi natija va hozirgi yuklama" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Faol bo'limlar" value={visible.length}
+        <Metric obj="departments" label="Faol bo'limlar" value={visible.length}
           sub={empty.length ? `${empty.length} tasida xodim yo'q: ${empty.map((d) => d.name).join(', ')}` : 'hammasida xodim bor'}
           />
-        <Metric label="Trello bosqichlari o'z vaqtida" value={fmtPct(onTime)}
+        <Metric obj="ontime" label="Trello bosqichlari o'z vaqtida" value={fmtPct(onTime)}
           sub={`${sum('stages')} bosqich yakunlandi · ${sum('scored') - sum('on_time')} tasi kech`}
           tone={onTime !== null && onTime < 60 ? 'bad' : null}
           delta={onTime !== null ? { cur: onTime, prev: pct(sum('prev_on_time'), sum('prev_scored')), better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric label="Hozir ochiq ishlar" value={sum('open_now')} sub={sum('late_now') ? `${sum('late_now')} tasi muddatidan o'tgan` : "muddatidan o'tgani yo'q"}
+        <Metric obj="trello" label="Hozir ochiq ishlar" value={sum('open_now')} sub={sum('late_now') ? `${sum('late_now')} tasi muddatidan o'tgan` : "muddatidan o'tgani yo'q"}
           tone={sum('late_now') ? 'bad' : null} />
-        <Metric label="Bo'limlar balli" value={fmtBall(ball)} sub={`${sum('penalties')} ta jarima · xodimlar baliga qarab`}
+        <Metric obj="ball" label="Bo'limlar balli" value={fmtBall(ball)} sub={`${sum('penalties')} ta jarima · xodimlar baliga qarab`}
           tone={ball < 0 ? 'bad' : ball > 0 ? 'good' : null} delta={ballDelta(ball, prevAny ? prevBall : null)} />
       </div>
 

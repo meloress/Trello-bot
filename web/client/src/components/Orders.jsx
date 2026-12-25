@@ -1,12 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AlertTriangle, Check, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
 import { Card, Face, Status, cx, useCountUp } from './ui';
+import Obj from './Obj';
+import lineFilm from '../assets/line.mp4';
+import lineStill from '../assets/line.webp';
 
 /* Zakazlar — botning zakaz tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
 export const STAGE = { KONTROL: 'Kontrol', KROY: 'Kroy', RASPIL: 'Raspil', SEH: 'Seh', UST: 'Ustanovka' };
+const STAGE_OBJ = { KONTROL: 'kontrol', KROY: 'kroy', RASPIL: 'raspil', SEH: 'seh', UST: 'ust' };
 const STATES = [
   { key: 'late', label: 'Kechikmoqda', color: 'var(--st-bad)', hint: "topshirish muddati o'tgan yoki bosqich rejadan chiqqan" },
   { key: 'stopped', label: 'Stopda', color: 'var(--st-warn)', hint: "Trello'da stop listida" },
@@ -73,17 +77,59 @@ function Tile({ v, onOpen, i }) {
   );
 }
 
-/** Bosqich boshi: soni bekatda, keyingi bosqichga nuqtalar oqadi. Rejadan kech zakaz bo'lsa bekat qizil va yozuvi bor. */
-function LaneHead({ p, last, shown }) {
+/** "6 tasi kech" / "rejada" / filtrda "10 tadan" */
+const stationNote = (p, shown) => (shown !== undefined ? `${p.now} tadan` : p.now_late > 0 ? `${p.now_late} tasi kech` : p.now ? 'rejada' : "bo'sh");
+
+/**
+ * Jonli sex (film/line.py): konveyerda shkaf besh bekatdan o'tib yig'iladi. Kadr teng beshga bo'linadi va ustunlar ustiga tushadi.
+ * Bekat chirog'i zakazlardan: kech qolgani bor — qizil, bo'sh — o'chgan. Ekranda ko'rinmasa film to'xtaydi.
+ */
+function Line({ pipeline, shown, onPick }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return undefined; // rasm turadi
+    v.muted = true;
+    v.src = lineFilm;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); });
+    io.observe(v);
+    return () => { io.disconnect(); v.pause(); v.removeAttribute('src'); v.load(); };
+  }, []);
+  return (
+    <div className="ln">
+      <div className="ln-in">
+        <video ref={ref} poster={lineStill} loop muted playsInline disablePictureInPicture disableRemotePlayback preload="none" tabIndex={-1} aria-hidden />
+        <ol>
+          {pipeline.map((p) => {
+            const n = shown?.[p.key];
+            const late = n === undefined && p.now_late > 0;
+            return (
+              <li key={p.key} className={cx(late ? 'is-late' : !(n ?? p.now) && 'is-empty')}>
+                <span className="ln-lamp" aria-hidden />
+                <button onClick={() => onPick(p.key)} className="ln-sign">
+                  <b className="num font-display">{n ?? p.now}</b>
+                  <span>{STAGE[p.key]}<small>{stationNote(p, n)}</small></span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+/** Bosqich boshi: 3D buyumi, burchagida soni; keyingi bosqichga nuqtalar oqadi. `dup` — katta ekranda sex bekati ustida bor. */
+function LaneHead({ p, last, shown, dup }) {
   const filtered = shown !== undefined; // filtrda bekat — topilganlar soni, izohi "9 tadan"
   const late = !filtered && p.now_late > 0;
   return (
-    <div className="bd-head">
-      <span className={cx('ui-station num font-display', late ? 'is-late' : !(shown ?? p.now) && 'is-empty')}>{shown ?? p.now}</span>
+    <div className={cx('bd-head obj-host', dup && 'is-dup')}>
+      <span className="bd-obj"><Obj name={STAGE_OBJ[p.key]} size={52} /><b className={cx('num', late && 'is-late')}>{shown ?? p.now}</b></span>
       <span className="min-w-0">
         <span className="block text-[14px] font-semibold leading-tight text-ink">{STAGE[p.key]}</span>
         <span className={cx('block whitespace-nowrap text-[12px]', late ? 'font-medium text-bad' : 'text-soft')}>
-          {filtered ? `${p.now} tadan` : late ? `${p.now_late} tasi kech` : p.now ? 'rejada' : "bo'sh"}
+          {stationNote(p, shown)}
         </span>
       </span>
       {!last && <span className={cx('ui-flow bd-flow', !p.now && 'is-idle')} aria-hidden />}
@@ -105,12 +151,15 @@ export function Board({ o, onOpen }) {
   const pick = (k) => setFocus((f) => (f === k ? null : k));
   const list = o.list.filter(focus ? FOCUS[focus].test : () => true).sort(worstFirst);
   const lost = list.filter((v) => !STAGE[v.current]);
+  const lanes = useRef({});
+  const toLane = (k) => lanes.current[k]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const facts = [
     { k: 'overdue', n: o.overdue.length, label: "muddati o'tgan", bad: o.overdue.length > 0 },
     { k: 'due', n: o.due_soon.length, label: '7 kunda topshiriladi' },
   ];
   return (
     <section className="bd-wrap rounded-card border border-line bg-panel shadow-card" aria-label="Ishlab chiqarishdagi zakazlar">
+      <div className="bd-night night">
       <div className="bd-top">
         <p className="flex items-baseline gap-2.5">
           <span className="num font-display text-[46px] font-semibold leading-none tracking-tight text-ink">{shownTotal}</span>
@@ -148,6 +197,8 @@ export function Board({ o, onOpen }) {
           </a>
         </div>
       </div>
+      <Line pipeline={o.pipeline} onPick={toLane} shown={focus ? Object.fromEntries(o.pipeline.map((p) => [p.key, list.filter((v) => v.current === p.key).length])) : undefined} />
+      </div>
       {focus && (
         <p className="flex flex-wrap items-center gap-x-3 border-b border-line bg-brand/[0.06] px-5 py-2 text-[13px] text-ink" role="status">
           {FOCUS[focus].title}: {list.length} ta zakaz ko'rsatilyapti
@@ -159,8 +210,8 @@ export function Board({ o, onOpen }) {
           const rows = list.filter((v) => v.current === p.key);
           const cut = more[p.key] ? rows : rows.slice(0, LANE_MAX);
           return (
-            <li key={p.key} className="bd-lane">
-              <LaneHead p={p} last={i === o.pipeline.length - 1} shown={focus ? rows.length : undefined} />
+            <li key={p.key} className="bd-lane" ref={(el) => { lanes.current[p.key] = el; }}>
+              <LaneHead dup p={p} last={i === o.pipeline.length - 1} shown={focus ? rows.length : undefined} />
               <div className="bd-tiles">
                 {cut.map((v, k) => <Tile key={v.number} v={v} onOpen={onOpen} i={k} />)}
                 {rows.length > LANE_MAX && (
@@ -317,8 +368,9 @@ export function OrderDialog({ order, onClose }) {
               <span className="ui-tl-node mt-0.5" aria-hidden>
                 {kind === 'done' ? <Check size={14} strokeWidth={3} /> : kind === 'late' ? <AlertTriangle size={13} strokeWidth={2.6} /> : null}
               </span>
-              <div className={cx('min-w-0 rounded-xl px-3.5 py-2.5', cur ? 'bg-brand/[0.07] ring-1 ring-brand/25' : 'bg-sunken/60')}>
-                <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className={cx('obj-host relative min-w-0 rounded-xl py-2.5 pl-3.5 pr-[78px]', cur ? 'bg-brand/[0.07] ring-1 ring-brand/25' : 'bg-sunken/60')}>
+                <Obj name={STAGE_OBJ[s.key]} size={64} className={cx('tl-obj', kind === 'todo' && 'is-dim')} />
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-[14px] font-semibold text-ink">
                     {STAGE[s.key]}{cur && <span className="ml-1.5 text-[12px] font-medium text-brand">hozir shu yerda</span>}
                   </span>

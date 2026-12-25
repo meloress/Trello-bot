@@ -257,18 +257,18 @@ export default function Tasks({ period }) {
         actions={can('vazifa.manage') && <Button variant="primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden /> Yangi vazifa</Button>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Hozir ochiq" value={n.open} tone={n.overdue ? 'bad' : null}
+        <Metric obj="trello" label="Hozir ochiq" value={n.open} tone={n.overdue ? 'bad' : null}
           sub={`${n.overdue} tasi muddatidan o'tgan · ${n.review} tekshiruvda · ${n.refused} rad etilgan · ${n.sent} qabul kutyapti`}
           onClick={() => setFilter('open')} />
-        <Metric label="Davrda berildi" value={t.given}
+        <Metric obj="tasks" label="Davrda berildi" value={t.given}
           sub={`${t.done} yopildi · ${t.cancelled} bekor qilindi · ${t.given - t.done - t.cancelled} hali ochiq`}
           delta={{ cur: t.given, prev: prevAny ? prev.given : null, better: 'up', fmt: fmtNum }}
           spark={{ values: t.given && runningSum(fillDays(data.daily, data.range.from, data.range.to, { given: 0, closed: 0 }), (d) => d.given), label: 'Davr boshidan har kuni: berilgan vazifalar' }} />
-        <Metric label="O'z vaqtida yopildi" value={fmtPct(t.on_time_pct)}
+        <Metric obj="ontime" label="O'z vaqtida yopildi" value={fmtPct(t.on_time_pct)}
           sub={t.done ? `${t.on_time} / ${t.done} vazifa · o'rtacha ${fmtHours(t.avg_close_h)}da yopiladi` : "davrda yopilgan vazifa yo'q"}
           tone={t.on_time_pct !== null && t.on_time_pct < 70 ? 'bad' : null}
           delta={t.on_time_pct !== null ? { cur: t.on_time_pct, prev: prev.on_time_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric label="Kechikish jarimasi" value={fmtBall(t.ball)} sub={t.amount ? `${fmtSum(t.amount)} · davrda berilgan vazifalar bo'yicha` : "davrda berilgan vazifalar bo'yicha"}
+        <Metric obj="ball" label="Kechikish jarimasi" value={fmtBall(t.ball)} sub={t.amount ? `${fmtSum(t.amount)} · davrda berilgan vazifalar bo'yicha` : "davrda berilgan vazifalar bo'yicha"}
           tone={t.ball < 0 ? 'bad' : null}
           delta={{ cur: t.ball, prev: prevAny ? prev.ball : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
       </div>

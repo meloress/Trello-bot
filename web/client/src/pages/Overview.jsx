@@ -104,7 +104,7 @@ export default function Overview({ period }) {
       <SectionTitle sub={`Oldingi davr (${periodText(prev.range)}) bilan taqqoslangan`}>Odamlar va intizom</SectionTitle>
       <div className="ledger">
         <Metric
-          label="Bosqichlar o'z vaqtida"
+          obj="ontime" label="Bosqichlar o'z vaqtida"
           value={fmtPct(stages.on_time_pct)}
           sub={`${stages.on_time} / ${stages.scored} muddatli bosqich · jami ${stages.stages}`}
           tone={stages.on_time_pct === null ? null : stages.on_time_pct >= 80 ? 'good' : stages.on_time_pct < 50 ? 'bad' : null}
@@ -113,13 +113,13 @@ export default function Overview({ period }) {
           onClick={() => go('orders')}
         />
         <Metric
-          label="O'rtacha kechikish"
+          obj="late" label="O'rtacha kechikish"
           value={stages.avg_late_h ? fmtHours(stages.avg_late_h) : '—'}
           sub="kechikkan bosqichlarda, muddatdan keyin"
           delta={stages.avg_late_h && prev.stages.avg_late_h ? { cur: Math.round(stages.avg_late_h), prev: Math.round(prev.stages.avg_late_h), better: 'down', fmt: (v) => `${v} soat` } : null}
         />
         <Metric
-          label="Jami ball"
+          obj="ball" label="Jami ball"
           value={fmtBall(ball.total)}
           sub={`${ball.penalties} ta jarima · ${ball.penalized} xodimda`}
           tone={ball.total < 0 ? 'bad' : ball.total > 0 ? 'good' : null}
@@ -128,24 +128,24 @@ export default function Overview({ period }) {
           onClick={() => go('employees')}
         />
         <Metric
-          label="Checklist javobi"
+          obj="checklist" label="Checklist javobi"
           value={checklist ? fmtPct(checklist.pct) : '—'}
           sub={checklist ? `${checklist.answered} / ${checklist.asked} savol` : 'Checklist boti ulanmagan'}
           tone={checklist?.pct !== null && checklist?.pct < 70 ? 'bad' : null}
           delta={checklist ? { cur: checklist.pct, prev: prev.checklist?.pct ?? null, better: 'up', unit: 'pp', fmt: fmtNum } : null}
           onClick={() => go('checklist')}
         />
-        <Metric label="Faol xodimlar" value={people.active} sub={`${people.field} ishchi va brigadir · ${people.clean} tasi jarimasiz`} onClick={() => go('employees')} />
-        <Metric label="Trello: hozir ochiq bosqich" value={open.open} sub={`${open.late} kechikkan · ${open.stopped} stopda`} tone={open.late ? 'bad' : null} onClick={() => go('orders')} />
+        <Metric obj="employees" label="Faol xodimlar" value={people.active} sub={`${people.field} ishchi va brigadir · ${people.clean} tasi jarimasiz`} onClick={() => go('employees')} />
+        <Metric obj="trello" label="Trello: hozir ochiq bosqich" value={open.open} sub={`${open.late} kechikkan · ${open.stopped} stopda`} tone={open.late ? 'bad' : null} onClick={() => go('orders')} />
         <Metric
-          label="Vazifa bot"
+          obj="tasks" label="Vazifa bot"
           value={vazifa ? vazifa.open : '—'}
           sub={vazifa ? `ochiq · ${vazifa.late} kechikkan · davrda ${vazifa.created} berildi, ${vazifa.done} yopildi` : 'Vazifa boti ulanmagan'}
           tone={vazifa?.late ? 'bad' : null}
           onClick={() => go('tasks')}
         />
         <Metric
-          label="Da'vo / upakovka"
+          obj="claims" label="Da'vo / upakovka"
           value={`${claims ? claims.new : '—'} / ${packing ? packing.open : '—'}`}
           sub="ko'rilmagan da'vo / qadoqlanayotgan zakaz"
           tone={claims?.new ? 'bad' : null}
