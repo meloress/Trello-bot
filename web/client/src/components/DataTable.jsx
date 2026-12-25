@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
-import { downloadCsv } from '../lib';
+import { cellText, downloadCsv } from '../lib';
 import { Button, Empty, cx } from './ui';
 
 /**
@@ -20,7 +20,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
     if (q.trim()) {
       const needle = q.trim().toLowerCase();
       out = out.filter((r) =>
-        columns.some((c) => c.csv !== false && String(c.csv ? c.csv(r) : r[c.key] ?? '').toLowerCase().includes(needle))
+        columns.some((c) => c.csv !== false && String(cellText(c, r)).toLowerCase().includes(needle))
       );
     }
     if (sort) {
@@ -112,6 +112,8 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                 <tr
                   key={r.id ?? i}
                   onClick={onRowClick ? (e) => onRowClick(r, e.currentTarget) : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (e) => { if (e.key !== 'Enter' || e.target !== e.currentTarget) return; e.preventDefault(); /* aks holda shu Enter ochilgan oynaning «Yopish»ini bosadi */ onRowClick(r, e.currentTarget); } : undefined}
                   className={cx(
                     fresh && 'ui-row', 'border-b border-line transition-colors last:border-0',
                     onRowClick && 'dt-click cursor-pointer',

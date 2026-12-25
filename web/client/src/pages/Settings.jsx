@@ -256,7 +256,7 @@ function RulesTab({ rules, departments, reload }) {
             </thead>
             <tbody className="divide-y divide-line border-t border-line">
               {rules.map((r) => (
-                <tr key={r.id} onClick={() => setOpen(r)} className="cursor-pointer hover:bg-sunken/70">
+                <tr key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setOpen(r); } }} className="cursor-pointer hover:bg-sunken/70">
                   <td className="px-5 py-2.5">{r.department || <span className="text-soft">Umumiy</span>}</td>
                   <td className="num px-3 py-2.5">{hoursText(r.min_hours_late, r.max_hours_late)}</td>
                   <td className={cx('num px-5 py-2.5 text-right font-semibold', r.score < 0 ? 'text-bad' : 'text-good')}>{fmtBall(r.score)}</td>

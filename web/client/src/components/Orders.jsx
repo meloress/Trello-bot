@@ -50,7 +50,7 @@ export function useOrderDialog() {
 
 /** Holat ikki-uch so'zda (birka va kalendar): [matn, rang klassi]. To'liq yozuvi — OrderState. */
 export function shortState(v) {
-  if (v.finished) return v.late_days > 0 ? [`${days(v.late_days)} kech topshirildi`, 'bd-late'] : ["o'z vaqtida topshirildi", 'text-good'];
+  if (v.finished) return v.late_days > 0 ? [`${days(v.late_days)} kech topshirildi`, 'bd-late'] : v.late_days === null ? ['topshirildi', 'text-soft'] : ["o'z vaqtida topshirildi", 'text-good'];
   if (v.left !== null && v.left < 0) return [`muddat ${days(-v.left)} o'tdi`, 'bd-late'];
   if (v.stage_late > 0) return [`${days(v.stage_late)} kech`, 'bd-late'];
   if (v.stopped) return ['stopda', 'text-warn'];
@@ -234,7 +234,7 @@ export function Pipeline({ o }) {
 }
 
 export function OrderState({ v }) {
-  if (v.finished) return v.late_days > 0 ? <Status tone="bad">Topshirildi · {days(v.late_days)} kech</Status> : <Status tone="good">O'z vaqtida topshirildi</Status>;
+  if (v.finished) return v.late_days > 0 ? <Status tone="bad">Topshirildi · {days(v.late_days)} kech</Status> : v.late_days === null ? <Status>Topshirildi · muddatsiz</Status> : <Status tone="good">O'z vaqtida topshirildi</Status>;
   if (v.left !== null && v.left < 0) return <Status tone="bad">Topshirish {days(-v.left)} o'tdi</Status>;
   if (v.stage_late > 0) return <Status tone="bad">{STAGE[v.current]} rejadan {days(v.stage_late)} kech</Status>;
   if (v.stopped) return <Status tone="warn"><PauseCircle size={13} aria-hidden /> Stopda</Status>;

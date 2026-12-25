@@ -20,7 +20,7 @@ function sellerNames(user, sellers) {
 
 /** -> null (hammasi) | { names, numbers: Set } — sotuvchining o'z zakazlari. */
 async function myOrders(user, scope) {
-  if (scope === 'all' || user.rights.full) return null;
+  if (scope === 'all' || user.rights.full || (user.employee_role && user.employee_role !== 'seller')) return null; // sotuvchi emas — bazaga bormaymiz
   let rows;
   try {
     ({ rows } = await pool.query(

@@ -9,7 +9,7 @@ const audit = require('../audit');
 const { callBot } = require('./manage');
 
 const router = express.Router();
-const bot = (method, path, body) => callBot('vazifa', method, path, body);
+const bot = (method, path, body, timeout) => callBot('vazifa', method, path, body, timeout);
 
 const BOT_ERRORS = {
   forbidden: "Vazifa bot so'rovni rad etdi", bad_json: "So'rov buzuq", admin_only: "Vazifa bot so'rovni rad etdi",
@@ -63,7 +63,7 @@ router.post('/tasks', wrap('create', async (req, res) => {
     actor_id: req.user.employee_id, title: b.title, text: b.text, dep: b.dep, assignee_id: b.assignee_id, picks: b.picks,
     deadline: b.deadline, penalty_ball: b.penalty_ball, penalty_sum: b.penalty_sum, file: b.file || undefined,
   };
-  const r = await bot('POST', '/tasks', body);
+  const r = await bot('POST', '/tasks', body, 180e3); // ko'p odamga: bot birma-bir yaratib, har biriga xabar yuboradi
   if (r.status === 201) {
     const ids = r.data.ids || [];
     // bir nechta ijrochi (picks) yoki eski shakl (assignee_id) — auditda ismlari

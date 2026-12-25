@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Repeat, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { VAZIFA_STATUS, api, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../lib';
+import { VAZIFA_STATUS, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi, useDetail } from '../lib';
 import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { STAGE } from '../components/Orders';
@@ -91,13 +91,8 @@ function Bars({ rows, color, empty, nameW = 170 }) {
 /** Bitta da'vo: matni, dostavka, qaror va zakazning o'zi (bosqichlarda kim ishlagan, kim qadoqlagan). */
 function ClaimDialog({ claim, onClose }) {
   const ref = useRef(null);
-  const [ctx, setCtx] = useState(null);
-  useEffect(() => {
-    if (!claim) return;
-    ref.current?.showModal();
-    setCtx(null);
-    api(`/api/a/claims/order/${encodeURIComponent(claim.order_number)}`).then(setCtx).catch(() => setCtx({ order: null, packing: [] }));
-  }, [claim]);
+  const { data: ctx, error } = useDetail(claim && `/api/a/claims/order/${encodeURIComponent(claim.order_number)}`);
+  useEffect(() => { if (claim && !ref.current.open) ref.current.showModal(); }, [claim]);
   if (!claim) return null;
   const o = ctx?.order;
   return (
@@ -128,7 +123,7 @@ function ClaimDialog({ claim, onClose }) {
         )}
         <section>
           <h3 className="mb-2 text-[14px] font-semibold">Zakaz bosqichlarida kim ishlagan</h3>
-          {ctx === null ? <p className="text-faint">Yuklanmoqda…</p> : o ? (
+          {error ? <p className="text-bad" role="alert">Yuklanmadi: {error}</p> : ctx === null ? <p className="text-faint">Yuklanmoqda…</p> : o ? (
             <>
               <p className="mb-2 text-soft">{one(o.title)}</p>
               <ul className="grid gap-1.5 sm:grid-cols-2">

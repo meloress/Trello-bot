@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
 /* ---------- API ---------- */
@@ -54,6 +54,9 @@ const onFaces = (fn) => { faceSubs.add(fn); return () => faceSubs.delete(fn); };
 export const useFace = (name) => useSyncExternalStore(onFaces, () => faces.get(faceKey(name)));
 export const getMe = () => me;
 /** right = sahifa id'si ('orders') yoki amal ('employee.add', 'penalty.cancel', ...). */
+/** Shu xodimni tahrirlay oladimi (server: access.employeeDenied) — har doim rad etiladigan tugma ko'rinmasin. */
+export const canEditEmployee = (e) => can('employee.edit')
+  && (me.rights.full || (!['admin', 'supervisor'].includes(e.role) && e.id !== me.employee_id));
 export const can = (right) => Boolean(me && (me.rights.full || me.rights.pages.includes(right) || me.rights.actions.includes(right)));
 
 const LIVE_MS = 30e3;
@@ -69,16 +72,17 @@ const fresh = (path) => {
 
 /** GET + loading/error holati; `path` o'zgarsa qayta yuklaydi. live — sahifa ochiq turganda jimgina yangilanib turadi. */
 export function useApi(path, { live = false } = {}) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const [state, setState] = useState({ data: null, error: null, loading: true, path: null });
+  const last = useRef(0); // eng oxirgi so'rov: kech kelgan eski javob yangisining (boshqa davrning) ustiga yozilmasin
   const load = useCallback(() => {
-    let alive = true;
+    const n = ++last.current;
     setState((s) => ({ ...s, loading: true, error: null }));
     fresh(path)
-      .then((data) => alive && setState({ data, error: null, loading: false }))
-      .catch((err) => alive && !(err instanceof Unauthorized) && setState({ data: null, error: err.message, loading: false }));
-    return () => {
-      alive = false;
-    };
+      .then((data) => n === last.current && setState({ data, error: null, loading: false, path }))
+      // qayta yuklash uzilsa shu so'rovning ekrandagi ma'lumoti qoladi: ustidagi oyna (bir martalik parol, zaxira kodlar) yopilib ketmasin
+      .catch((err) => n === last.current && !(err instanceof Unauthorized)
+        && setState((s) => (s.data && s.path === path ? { ...s, loading: false } : { data: null, error: err.message, loading: false, path })));
+    return () => { last.current++; };
   }, [path]);
   useEffect(load, [load]);
   useEffect(() => {
@@ -87,7 +91,7 @@ export function useApi(path, { live = false } = {}) {
     const pull = () => {
       if (document.hidden) return;
       // o'zgarmagan bo'lsa ekran qayta chizilmaydi; xato bo'lsa eski ma'lumot turaveradi
-      api(path).then((data) => alive && setState((s) => (s.loading || JSON.stringify(s.data) === JSON.stringify(data) ? s : { data, error: null, loading: false })))
+      api(path).then((data) => alive && setState((s) => (s.loading || JSON.stringify(s.data) === JSON.stringify(data) ? s : { data, error: null, loading: false, path })))
         .catch(() => {});
     };
     const t = setInterval(pull, LIVE_MS);
@@ -95,6 +99,23 @@ export function useApi(path, { live = false } = {}) {
     return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', pull); };
   }, [path, live]);
   return { ...state, reload: load };
+}
+
+/**
+ * Oyna ichidagi so'rov (path null — oyna yopiq). Boshqa qator ochilsa eski javob kech kelib yangisining o'rniga chiqmaydi;
+ * uzilsa error — "ma'lumot yo'q" bilan adashmasin. key o'zgarsa qayta so'raydi.
+ */
+export function useDetail(path, key) {
+  const [state, setState] = useState({ data: null, error: null });
+  useEffect(() => {
+    setState({ data: null, error: null });
+    if (!path) return undefined;
+    let alive = true;
+    api(path).then((data) => alive && setState({ data, error: null }))
+      .catch((err) => alive && setState({ data: null, error: err.message }));
+    return () => { alive = false; };
+  }, [path, key]);
+  return state;
 }
 
 /* ---------- Davr (Toshkent kuni) ---------- */
@@ -159,11 +180,11 @@ export function fmtHours(h) {
 }
 
 /** ISO -> Toshkent "dd.mm.yyyy hh:mm" (yil faqat joriy yil bo'lmasa). */
-export function fmtDt(iso, { time = true } = {}) {
+export function fmtDt(iso, { time = true, year = false } = {}) {
   if (!iso) return '—';
   const d = new Date(new Date(iso).getTime() + 5 * 3600e3);
   const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  const date = `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}${sameYear ? '' : `.${d.getUTCFullYear()}`}`;
+  const date = `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}${sameYear && !year ? '' : `.${d.getUTCFullYear()}`}`;
   return time ? `${date} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : date;
 }
 /** "Oxirgi kirish" uchun: hozirgina / 25 daqiqa oldin / bugun 08:10 / kecha 23:50 / 4 kun oldin / 20.11 (Toshkent kuni). */
@@ -205,11 +226,17 @@ export function csvCell(v) {
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** Katak matni (qidiruv va Excel): vaqt ekrandagidek Toshkent vaqtida, bazadagi UTC satri emas. */
+export function cellText(c, r, opts) {
+  const v = c.csv ? c.csv(r) : r[c.key];
+  return typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:/.test(v) ? fmtDt(v, opts) : v ?? '';
+}
+
 export function downloadCsv(filename, cols, rows) {
   const cell = csvCell;
   const columns = cols.filter((c) => c.csv !== false); // tugma ustunlari Excel'ga chiqmaydi
   const lines = [columns.map((c) => cell(c.label)).join(';')];
-  for (const r of rows) lines.push(columns.map((c) => cell(c.csv ? c.csv(r) : r[c.key])).join(';'));
+  for (const r of rows) lines.push(columns.map((c) => cell(cellText(c, r, { year: true }))).join(';'));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

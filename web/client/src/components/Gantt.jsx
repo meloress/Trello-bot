@@ -14,8 +14,8 @@ export default function Gantt({ rows, onOpen, empty }) {
   const now = useMemo(() => Date.now(), [rows]);
   const scale = useMemo(() => ganttScale(rows, now), [rows, now]);
   const box = useRef(null);
-  // Telefonda kalendar enidan sig'maydi: bugungi kun ko'rinadigan joydan ochilsin
-  useEffect(() => { const el = box.current; if (el) el.scrollLeft = (scale.at(now) / 100) * el.scrollWidth - el.clientWidth * 0.75; }, [scale, now]);
+  // Telefonda kalendar enidan sig'maydi: bugungi kun ko'rinadigan joydan ochilsin (faqat ochilganda — jonli yangilanish surib yubormasin)
+  useEffect(() => { const el = box.current; if (el) el.scrollLeft = (scale.at(now) / 100) * el.scrollWidth - el.clientWidth * 0.75; }, [rows.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows.length) return <Empty>{empty}</Empty>;
   const pos = (a, b) => ({ left: `${scale.at(a)}%`, width: `${scale.at(b) - scale.at(a)}%` });
   return (

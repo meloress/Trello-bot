@@ -18,6 +18,7 @@ assert.strictEqual(ok({ role: 'seller', department_id: '' }).error, undefined); 
 assert.strictEqual(ok({ role: 'boss' }).field, 'role');
 assert.strictEqual(ok({ role: 'brigadier', brigade_id: 3 }).value.brigadeId, null); // brigadir brigadani tanlamaydi — o'zi yaratiladi
 assert.strictEqual(ok({ trello_username: '@abdulloh77' }).value.trello, 'abdulloh77');
+assert.strictEqual(ok({ full_name: 'A'.repeat(151) }).field, 'full_name'); // bazadagi ustun 150 belgi — 500 emas, tushunarli xato
 
 assert.strictEqual(normalizePhone('+998 (90) 123-45-67'), '901234567');
 assert.strictEqual(normalizePhone('901234567'), normalizePhone('998901234567'));

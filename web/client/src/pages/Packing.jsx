@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Clock, FileWarning, ListChecks, ScanLine, Settings2, UserRound, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, tashkentToday, useApi } from '../lib';
+import { api, can, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, tashkentToday, useApi, useDetail } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { fillDays } from '../components/charts';
@@ -18,8 +18,9 @@ const code = (p) => (p.block === 0 ? `№${p.position}` : `${String(p.block).pad
 const dims = (p) => [p.length, p.width, p.thickness].filter((x) => x).map(fmtNum).join(' × ');
 
 function Due({ o }) {
+  if (o.overdue) return <Status tone="bad">Muddatdan {fmtHours(-o.left_h)} o'tdi</Status>; // ro'yxat yo'qligi qatorda ham, oynada ham alohida yozilgan
   if (!o.list_file_name) return <Status tone="warn"><FileWarning size={13} aria-hidden /> Detal ro'yxati kelmagan</Status>;
-  if (o.overdue) return <Status tone="bad">Muddatdan {fmtHours(-o.left_h)} o'tdi</Status>;
+  if (o.stopped) return <Status>To'xtatilgan — muddat hisoblanmayapti</Status>;
   if (o.left_h !== null) return <Status tone={o.left_h <= 4 ? 'warn' : null}><Clock size={13} aria-hidden /> {fmtHours(o.left_h)} qoldi</Status>;
   return <Status>Muddat yo'q</Status>;
 }
@@ -284,13 +285,8 @@ function Assign({ order, onSaved }) {
 function OrderDialog({ order, onClose, onAssigned }) {
   const [tick, setTick] = useState(0);
   const ref = useRef(null);
-  const [d, setD] = useState(null);
-  useEffect(() => {
-    if (!order) return;
-    ref.current?.showModal();
-    setD(null);
-    api(`/api/a/packing/${order.id}`).then(setD).catch(() => setD({ parts: [], scans: [], money: [], rating: null }));
-  }, [order, tick]);
+  const { data: d, error } = useDetail(order && `/api/a/packing/${order.id}`, tick);
+  useEffect(() => { if (order && !ref.current.open) ref.current.showModal(); }, [order]);
   if (!order) return null;
   const missing = d ? d.parts.filter((p) => p.scanned < p.quantity) : [];
   return (
@@ -304,7 +300,7 @@ function OrderDialog({ order, onClose, onAssigned }) {
             {order.packed_at ? ` · qadoqlandi ${fmtDt(order.packed_at)} (${fmtHours(order.hours)}da)` : ''}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {order.packed_at ? (order.late ? <Status tone="bad">Kech qadoqlandi</Status> : <Status tone="good">O'z vaqtida qadoqlandi</Status>) : <Due o={order} />}
+            {order.packed_at ? (order.late === null ? <Status>Qadoqlandi · muddatsiz</Status> : order.late ? <Status tone="bad">Kech qadoqlandi</Status> : <Status tone="good">O'z vaqtida qadoqlandi</Status>) : <Due o={order} />}
             {order.total > 0 && <span className="text-[13px] text-soft">{order.done} / {order.total} detal belgilandi</span>}
           </div>
         </div>
@@ -313,7 +309,7 @@ function OrderDialog({ order, onClose, onAssigned }) {
       {!order.packed_at && <Assign order={order} onSaved={onAssigned} />}
       {d && <Money order={order} d={d} onRated={() => setTick((t) => t + 1)} />}
       <div>
-        {d === null ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p> : (
+        {error ? <p className="px-5 py-4 text-[13px] text-bad" role="alert">Detallar yuklanmadi: {error}</p> : d === null ? <p className="px-5 py-4 text-[13px] text-faint">Yuklanmoqda…</p> : (
           <>
             <h3 className="px-5 pb-2 pt-4 text-[14px] font-semibold">{missing.length ? `Hali belgilanmagan detallar (${missing.reduce((t, p) => t + p.quantity - p.scanned, 0)} dona)` : 'Detallar'}</h3>
             {d.parts.length ? (
@@ -440,7 +436,7 @@ export default function Packing({ period, kind = 'fasad' }) {
             { key: 'packed_at', label: 'Qadoqlandi', render: (r) => fmtDt(r.packed_at), sort: (r) => r.packed_at },
             { key: 'hours', label: 'Ketgan vaqt', align: 'right', render: (r) => fmtHours(r.hours) },
             { key: 'total', label: 'Detal', align: 'right' },
-            { key: 'late', label: 'Natija', render: (r) => (r.late === null ? '—' : r.late ? <Status tone="bad">Kech</Status> : <Status tone="good">O'z vaqtida</Status>), csv: (r) => (r.late ? 'kech' : "o'z vaqtida") },
+            { key: 'late', label: 'Natija', render: (r) => (r.late === null ? '—' : r.late ? <Status tone="bad">Kech</Status> : <Status tone="good">O'z vaqtida</Status>), csv: (r) => (r.late === null ? 'muddatsiz' : r.late ? 'kech' : "o'z vaqtida") },
             { key: 'amount', label: 'Pul', align: 'right', render: (r) => (r.amount === null ? '—' : <span title={r.paid_zone ? ZONE[r.paid_zone][1] : ''}>{som(r.amount)}</span>), csv: (r) => r.amount ?? '' },
             { key: 'rating', label: 'Baho', render: (r) => (r.rating ? <Status tone={RATING[r.rating][0]}>{RATING[r.rating][1]}</Status> : <span className="text-faint">—</span>), csv: (r) => (r.rating ? RATING[r.rating][1] : '') },
           ]}

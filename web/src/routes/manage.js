@@ -44,7 +44,7 @@ function botUrl(b, env = process.env) {
   return null;
 }
 
-async function callBot(target, method, path, body) {
+async function callBot(target, method, path, body, timeout = 20e3) {
   const b = BOTS[target];
   const base = botUrl(b);
   if (!base) return { status: 503, data: { error: `${b.name} bilan aloqa sozlanmagan (${b.url})` } };
@@ -54,11 +54,14 @@ async function callBot(target, method, path, body) {
       method,
       headers: { 'Content-Type': 'application/json', 'X-Internal-Key': key },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(timeout),
     });
     return { status: res.status, data: await res.json().catch(() => ({})) };
   } catch (err) {
     console.error(`${target} internal xatosi:`, err.message);
+    if (err.name === 'TimeoutError' && method !== 'GET') { // bot ishlayotgan bo'lishi mumkin — ko'r-ko'rona qayta bosilsa ikki marta bajariladi
+      return { status: 504, data: { error: `${b.name} hali javob bermadi, lekin amal bajarilgan bo'lishi mumkin. Avval sahifani yangilab tekshiring.` } };
+    }
     return { status: 502, data: { error: `${b.name} javob bermadi. Birozdan keyin qayta urinib ko'ring.` } };
   }
 }
@@ -141,10 +144,17 @@ router.post('/employees/:id', async (req, res) => {
 /** { active: true|false } — holat aniq beriladi, ikki marta bosish teskari qilib qo'ymaydi. */
 router.post('/employees/:id/active', async (req, res) => {
   if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active true yoki false bo\'lishi kerak' });
-  const cur = (await pool.query('SELECT id, role FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0];
-  const denied = cur ? employeeDenied(req.user, cur, null) : null;
+  let cur;
+  try {
+    ({ rows: [cur] } = await pool.query('SELECT id, role FROM employees WHERE id = $1', [id(req)]));
+  } catch (err) { // rolini bilmasdan davom etmaymiz: admin/rahbar himoyasi chetlab o'tilardi
+    console.error('manage/active xatosi:', err);
+    return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
+  }
+  if (!cur) return res.status(404).json({ error: 'Xodim topilmadi' });
+  const denied = employeeDenied(req.user, cur, null);
   if (denied) return res.status(403).json({ error: denied });
-  if (cur && FULL_ROLES.includes(cur.role) && !sudoValid(req)) return res.status(403).json(SUDO_NEEDED); // admin/rahbarni bo'shatish/qaytarish
+  if (FULL_ROLES.includes(cur.role) && !sudoValid(req)) return res.status(403).json(SUDO_NEEDED); // admin/rahbarni bo'shatish/qaytarish
   const r = await bot('POST', `/employees/${id(req)}/active`, { active: req.body.active });
   if (r.status < 300) {
     const name = (await pool.query('SELECT full_name FROM employees WHERE id = $1', [id(req)]).catch(() => ({ rows: [] }))).rows[0]?.full_name;

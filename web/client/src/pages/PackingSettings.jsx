@@ -37,7 +37,7 @@ function KindForm({ kind, s, dept, reload }) {
   const [f, setF] = useState(initial);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setF(initial()), [s, dept]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setF(initial()), [JSON.stringify(initial())]); // eslint-disable-line react-hooks/exhaustive-deps -- faqat qiymat o'zgarsa: upakovkachi saqlansa yozilayotgan narx o'chmasin
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setStatus(null); };
   const shown = [...PRICES[kind], ...TIME];
   const bad = shown.filter((x) => !/^\d+$/.test(String(f[x.k]).trim())).map((x) => x.k);

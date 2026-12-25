@@ -4,6 +4,7 @@
  * (Node 18+) yetarli, yangi paket kerak emas.
  */
 const TRELLO_BASE = 'https://api.trello.com/1';
+const TIMEOUT_MS = 15e3; // Trello javob bermasa forma osilib qolmasin
 
 class TrelloLookupError extends Error {
   constructor(status, body) {
@@ -15,7 +16,7 @@ class TrelloLookupError extends Error {
 
 async function getMemberId(username) {
   const url = `${TRELLO_BASE}/members/${encodeURIComponent(username)}?key=${process.env.TRELLO_API_KEY}&token=${process.env.TRELLO_TOKEN}&fields=id`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) {
     throw new TrelloLookupError(res.status, await res.text().catch(() => ''));
   }
@@ -24,7 +25,7 @@ async function getMemberId(username) {
 }
 
 async function get(path, params = '') {
-  const res = await fetch(`${TRELLO_BASE}${path}?key=${process.env.TRELLO_API_KEY}&token=${process.env.TRELLO_TOKEN}${params}`);
+  const res = await fetch(`${TRELLO_BASE}${path}?key=${process.env.TRELLO_API_KEY}&token=${process.env.TRELLO_TOKEN}${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new TrelloLookupError(res.status, await res.text().catch(() => ''));
   return res.json();
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUp, Check, Pencil, Plus, Search } from 'lucide-react';
-import { ROLE, api, fmtBall, fmtDay } from '../lib';
+import { ROLE, api, fmtBall, fmtDay, useApi } from '../lib';
 import { Button, Card, Empty, ErrorBox, Loading, Status, cx } from '../components/ui';
 import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
 import { Field, Note } from './Employees';
@@ -13,13 +13,6 @@ import { Field, Note } from './Employees';
 
 const ballText = (p, rate) => (p === null || p === undefined ? `${fmtBall(-(rate ?? 0))} (umumiy)` : fmtBall(-p));
 const todayIso = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent
-
-function useLoad(url) {
-  const [state, setState] = useState({ data: null, error: null });
-  const load = () => api(url).then((data) => setState({ data, error: null })).catch((e) => setState({ data: null, error: e.message }));
-  useEffect(() => { load(); }, [url]);
-  return { ...state, load };
-}
 
 /** Ko'p kishini tanlash: qidiruv, belgilash, tanlanganlar soni. disabled(p) — sabab matni yoki null. */
 function PeoplePicker({ people, value, onChange, disabled = () => null, label }) {
@@ -122,11 +115,12 @@ function NewQuestionDialog({ data, preselect, onClose, onDone }) {
 function EditQuestionDialog({ q, data, onClose, onDone }) {
   const options = [...new Set([...data.points, ...(q.points !== null ? [q.points] : [])])].sort((a, b) => a - b);
   const [text, setText] = useState(q.text);
-  const [points, setPoints] = useState(q.points ?? data.points[0] ?? null);
+  const [points, setPoints] = useState(q.points); // umumiy ball bilan turgan savolga jimgina boshqa ball qo'yilmasin
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async (close) => {
     if (!text.trim()) return setError('Savol matnini yozing');
+    if (points === null) return setError('Muhimligini tanlang');
     setBusy(true);
     setError(null);
     try {
@@ -167,7 +161,7 @@ function EditQuestionDialog({ q, data, onClose, onDone }) {
 
 /** Checklist sahifasidagi blok: kimga qanday savol har kuni so'ralyapti. */
 export function QuestionsCard({ onChanged }) {
-  const { data, error, load } = useLoad('/api/checklist/questions');
+  const { data, error, reload: load } = useApi('/api/checklist/questions');
   const [dialog, setDialog] = useState(null); // { kind: 'new', preselect } | { kind: 'edit', q }
   const [msg, setMsg] = useState(null);
   const [q, setQ] = useState('');
@@ -254,7 +248,7 @@ const CL_FIELDS = [
 const parsePoints = (s) => s.split(/[\s;]+/).map((x) => x.replace(',', '.')).filter(Boolean).map(Number);
 const pointsText = (v) => (v || []).map((x) => String(x).replace('.', ',')).join(' ');
 
-function ViewerDialog({ viewer, people, onClose, onDone }) {
+function ViewerDialog({ viewer, people, taken, onClose, onDone }) {
   const [who, setWho] = useState(viewer?.id ?? '');
   const [ids, setIds] = useState(viewer?.employee_ids || []);
   const [error, setError] = useState(null);
@@ -287,7 +281,7 @@ function ViewerDialog({ viewer, people, onClose, onDone }) {
         <Field label="Kim">
           <select value={who} onChange={(e) => { setWho(Number(e.target.value) || ''); setIds((x) => x.filter((i) => i !== Number(e.target.value))); }} className={inputCls(false)}>
             <option value="">Tanlang…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+            {people.filter((p) => !taken.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
           </select>
         </Field>
       )}
@@ -297,7 +291,7 @@ function ViewerDialog({ viewer, people, onClose, onDone }) {
 }
 
 export function ChecklistSettingsTab() {
-  const { data, error, load } = useLoad('/api/checklist/settings');
+  const { data, error, reload: load } = useApi('/api/checklist/settings');
   const [f, setF] = useState(null);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
@@ -307,7 +301,7 @@ export function ChecklistSettingsTab() {
   useEffect(() => {
     const s = data?.settings;
     if (s) setF({ ...Object.fromEntries(CL_FIELDS.map((x) => [x.k, String(s[x.k])])), points: pointsText(s.points) });
-  }, [data]);
+  }, [JSON.stringify(data?.settings)]); // rahbar/nazoratchi qo'shilganda yozib turilgan, hali saqlanmagan sozlama o'chmasin
   if (error) return <ErrorBox error={error} onRetry={load} />;
   if (!data || !f) return <Loading />;
 
@@ -416,7 +410,7 @@ export function ChecklistSettingsTab() {
           </ul>
         ) : <Empty>Nazoratchi yo'q.</Empty>}
       </Card>
-      {viewer && <ViewerDialog viewer={viewer === 'new' ? null : viewer} people={people} onClose={() => setViewer(null)} onDone={load} />}
+      {viewer && <ViewerDialog viewer={viewer === 'new' ? null : viewer} people={people} taken={new Set(data.viewers.map((v) => v.id))} onClose={() => setViewer(null)} onDone={load} />}
     </div>
   );
 }

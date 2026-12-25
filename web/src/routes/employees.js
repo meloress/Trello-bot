@@ -40,6 +40,7 @@ function validate(body, departments) {
   const titleId = body?.title_id ? Number(body.title_id) : null;
 
   if (!fullName) return { error: 'Ism-familiyani kiriting', field: 'full_name' };
+  if (fullName.length > 150) return { error: 'Ism juda uzun', field: 'full_name' }; // employees.full_name VARCHAR(150)
   if (!phone) return { error: 'Telefon raqam kerak — xodim botga shu raqam orqali kiradi', field: 'phone_number' };
   if (!PHONE_RE.test(phone) || normalizePhone(phone).length < 9) return { error: "Telefon formati noto'g'ri (masalan: +998901234567)", field: 'phone_number' };
   if (!VALID_ROLES.includes(role)) return { error: 'Rolni tanlang', field: 'role' };
@@ -199,6 +200,7 @@ router.post('/', async (req, res) => {
     console.error('employees/create ulanish xatosi:', err);
     return res.status(500).json({ error: "Saqlashda xatolik" });
   }
+  let failed;
   try {
     await client.query('BEGIN');
     const result = await insertEmployee(client, v, trelloMemberId, departments);
@@ -214,11 +216,12 @@ router.post('/', async (req, res) => {
     await audit.log(req.user, 'employee.add', v.fullName, { employee_id: result.id, role: v.role, department, title });
     res.status(201).json(result);
   } catch (err) {
+    failed = err;
     await client.query('ROLLBACK').catch(() => {});
     console.error('employees/create xatosi:', err);
     res.status(500).json({ error: "Xodim qo'shishda xatolik" });
   } finally {
-    client.release();
+    client.release(failed); // xatodan keyin ulanish yopiladi: ochiq tranzaksiyali ulanish boshqa so'rovga tushmasin
   }
 });
 

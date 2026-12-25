@@ -102,3 +102,27 @@ console.log('test_login 2FA: OK');
   assert.strictEqual(mustRenew({ ...full, must_change_password: true }, '12345678'), false, 'allaqachon belgilangan');
 }
 console.log('mustRenew OK');
+
+// Bir zumda yuborilgan 30 ta parol: blokdan ko'pi bilan MAX_FAILS tasi o'tadi, to'g'ri parol hisobga yozilmaydi (2026-12-25)
+(async () => {
+  const pool = require('../src/config/db');
+  const auth = require('../src/auth');
+  const { hashPassword } = require('../src/access');
+  const row = { id: 9, login: 'ishchi', full_name: 'Ishchi', is_active: true, token_version: 1, pages: [], actions: [], password_hash: await hashPassword('Kitob-Daraxt-47') };
+  pool.query = async (sql) => ({ rows: /FROM web_users/.test(sql) ? [row] : [], rowCount: 0 });
+  process.env.WEB_SESSION_SECRET ||= 'test';
+  const send = (password, ip) => new Promise((done) => {
+    let code = 200;
+    const res = { status: (c) => { code = c; return res; }, json: () => done(code), cookie: () => {} };
+    auth.login({ body: { login: 'ishchi', password }, headers: { 'x-real-ip': ip }, socket: {} }, res);
+  });
+  for (let i = 0; i < auth.MAX_FAILS + 2; i++) assert.strictEqual(await send('Kitob-Daraxt-47', '1.1.1.1'), 200);
+  assert.strictEqual(auth.lockLeft('1.1.1.1'), 0, "to'g'ri parol urinish hisoblanmaydi");
+  const log = console.error; console.error = () => {}; // bot yo'q — ogohlantirish xatosi kutilgan
+  const codes = await Promise.all(Array.from({ length: 30 }, (_, i) => send(i === 29 ? 'Kitob-Daraxt-47' : 'xato-parol', '2.2.2.2')));
+  console.error = log;
+  assert.strictEqual(codes[29], 429, 'parallel terishda to\'g\'ri parol ham blokdan o\'tmaydi (aks holda parolni terib topsa bo\'lardi)');
+  assert.ok(auth.lockLeft('2.2.2.2') > 0);
+  console.log('test_login parallel: OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, Check, Paperclip, Repeat, RotateCcw, Send, XCircle } from 'lucide-react';
-import { api, can, currentUser, fmtBall, pickGroups, pickList } from '../lib';
+import { api, can, currentUser, fmtBall, pickGroups, pickList, useApi } from '../lib';
 import { Button, Card, Empty, ErrorBox, Loading, cx } from '../components/ui';
 import { DeleteButton, Dialog, inputCls } from '../components/Dialog';
 import { Field, Note } from './Employees';
@@ -262,7 +262,7 @@ export function TaskControls({ task, onDone }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (mode === 'reassign' && !opt) api('/api/vazifa/options').then(setOpt).catch((e) => setError(e.message)); }, [mode, opt]);
-  if (!can('vazifa.manage') || !OPEN.includes(task.status)) return null;
+  if (!can('vazifa.manage') || !currentUser()?.employee_id || !OPEN.includes(task.status)) return null; // bot kim nomidan ishlashini bilishi kerak
 
   const run = async (action, body = {}) => {
     setBusy(true);
@@ -336,9 +336,7 @@ const splitList = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 /** Sozlamalar sahifasidagi «Vazifa bot» bo'limi: Mini App'dagi admin sozlamalari va guruhlar. */
 export function VazifaSettingsTab() {
-  const [state, setState] = useState({ data: null, error: null });
-  const load = () => api('/api/vazifa/settings').then((data) => setState({ data, error: null })).catch((e) => setState({ data: null, error: e.message }));
-  useEffect(() => { load(); }, []);
+  const { reload: load, ...state } = useApi('/api/vazifa/settings');
   const [f, setF] = useState(null);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
@@ -346,7 +344,7 @@ export function VazifaSettingsTab() {
   useEffect(() => {
     const s = state.data?.settings;
     if (s) setF({ ...Object.fromEntries(VZ_FIELDS.map((x) => [x.k, String(s[x.k])])), deadline_presets: listText(s.deadline_presets), stats_times: listText(s.stats_times) });
-  }, [state.data]);
+  }, [JSON.stringify(state.data?.settings)]); // guruh uzilganda yozib turilgan sozlama o'chmasin
   if (state.error) return <ErrorBox error={state.error} onRetry={load} />;
   if (!state.data || !f) return <Loading />;
 

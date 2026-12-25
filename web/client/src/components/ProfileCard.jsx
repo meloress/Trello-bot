@@ -129,8 +129,8 @@ export default function ProfileCard({ me, onSaved }) {
     setError(null);
     const url = URL.createObjectURL(f);
     const i = new Image();
-    i.onload = () => setImg(i);
     i.onerror = () => { URL.revokeObjectURL(url); setError('Bu rasm ochilmadi. JPG yoki PNG rasm tanlang.'); };
+    i.onload = () => (i.naturalWidth && i.naturalHeight ? setImg(i) : i.onerror()); // o'lchamsiz SVG
     i.src = url;
   };
   const remove = async () => {

@@ -1,7 +1,7 @@
 // node tests/test_csv.mjs — lib.js sof yordamchilari: CSV formula himoyasi, fmtAgo, login oynasi (kerakli sahifa, xabar matni).
 import assert from 'assert';
 import {
-  auditLines, csvCell, dayLabel, deviceName, fmtAgo, fmtDt, fmtWait, loginMessage, newPasswordState, pagesMissing, pickGroups, pickList, withNeededPages,
+  auditLines, cellText, csvCell, dayLabel, deviceName, fmtAgo, fmtDt, fmtWait, loginMessage, newPasswordState, pagesMissing, pickGroups, pickList, withNeededPages,
 } from '../client/src/lib.js';
 
 assert.strictEqual(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
@@ -13,6 +13,13 @@ assert.strictEqual(csvCell('-1.5'), '-1.5');     // manfiy ball — son bo'lib q
 assert.strictEqual(csvCell(-3), '-3');
 assert.strictEqual(csvCell('Ali; Vali'), '"Ali; Vali"');
 assert.strictEqual(csvCell(null), '');
+
+// Vaqt ustuni: Excel va qidiruvda ham Toshkent vaqti (bazadan UTC satr keladi); oddiy matn va kun tegilmaydi
+const at = { key: 'at' };
+assert.strictEqual(cellText(at, { at: '2026-12-06T19:10:00.000Z' }, { year: true }), '07.12.2026 00:10');
+assert.strictEqual(cellText(at, { at: '2026-12-06' }), '2026-12-06');
+assert.strictEqual(cellText(at, { at: null }), '');
+assert.strictEqual(cellText({ key: 'at', csv: () => -3 }, {}), -3);
 
 // fmtAgo — "oxirgi kirish" (Toshkent vaqti). now = 2026-12-07 15:00 Toshkent = 10:00 UTC
 const NOW = Date.parse('2026-12-07T10:00:00Z');

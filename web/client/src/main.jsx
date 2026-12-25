@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { api, setMe } from './lib';
+import { Unauthorized, api, setMe } from './lib';
 import Login from './pages/Login';
 
 // Kirish oynasi yengil: panelning o'zi (sahifalar, grafiklar) alohida fayl — sekin telefon kirish oynasida qotmasin (2026-12-22).
@@ -16,7 +16,13 @@ const BOOT = <div className="grid min-h-screen place-items-center"><img src="/ma
 function Root() {
   const [user, setUser] = useState(GUEST ? false : null); // null (tekshirilmoqda) | false | foydalanuvchi
   const enter = (u) => { setMe(u); setUser(u); };
-  useEffect(() => { if (!GUEST) api('/api/session').then((r) => enter(r.user)).catch(() => setUser(false)); }, []);
+  useEffect(() => {
+    if (GUEST) return;
+    // Faqat server «kirmagansiz» desa kirish oynasi. Aloqa uzilgan yoki server yangilanayotgan bo'lsa — kutib qayta so'raydi.
+    const check = () => api('/api/session').then((r) => enter(r.user))
+      .catch((e) => (e instanceof Unauthorized ? setUser(false) : setTimeout(check, 3000)));
+    check();
+  }, []);
   if (user === null) return BOOT;
   if (!user) return <Login onDone={enter} preload={preload} />;
   return <Suspense fallback={BOOT}><App first={user} /></Suspense>;

@@ -3,7 +3,7 @@ import { STAGE_STATUS, fmtDt, fmtHours, fmtNum, fmtPct, qs, useApi } from '../li
 import { Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import Gantt from '../components/Gantt';
-import { OrderDialog, OrderState, Pipeline, STAGE, useOrderDialog } from '../components/Orders';
+import { OrderDialog, OrderState, Pipeline, STAGE, shortState, useOrderDialog } from '../components/Orders';
 
 const KEYS = ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST'];
 const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -165,9 +165,9 @@ export default function Orders({ period }) {
                     csv: (r) => one(r.title),
                   },
                   { key: 'strip', label: 'Bosqichlar', render: (r) => <Strip v={r} />, csv: (r) => KEYS.map((k) => `${STAGE[k]}: ${SEG[segOf(r, k)].label}`).join('; '), sort: (r) => KEYS.indexOf(r.current) },
-                  { key: 'age_days', label: 'Yoshi', align: 'right', render: (r) => (r.finished ? (r.lead_days !== null ? days(r.lead_days) : '—') : r.age_days !== null ? days(r.age_days) : '—'), sort: (r) => (r.finished ? r.lead_days : r.age_days) },
+                  { key: 'age_days', label: 'Yoshi', align: 'right', render: (r) => (r.finished ? (r.lead_days !== null ? days(r.lead_days) : '—') : r.age_days !== null ? days(r.age_days) : '—'), sort: (r) => (r.finished ? r.lead_days : r.age_days), csv: (r) => (r.finished ? r.lead_days : r.age_days) },
                   { key: 'deadline', label: 'Topshirish', render: (r) => (r.deadline ? fmtDt(r.deadline, { time: false }) : '—'), sort: (r) => r.deadline },
-                  { key: 'state', label: 'Holat', render: (r) => <OrderState v={r} />, sort: (r) => (r.finished ? r.late_days : r.left), csv: (r) => (r.finished ? (r.late_days > 0 ? `${r.late_days} kun kech topshirildi` : "o'z vaqtida") : r.left !== null ? `${r.left} kun qoldi` : '') },
+                  { key: 'state', label: 'Holat', render: (r) => <OrderState v={r} />, sort: (r) => (r.finished ? r.late_days : r.left), csv: (r) => `${!r.finished && r.stage_late > 0 && !(r.left < 0) ? `${STAGE[r.current]} ` : ''}${shortState(r)[0]}` },
                 ]}
               />
               </>

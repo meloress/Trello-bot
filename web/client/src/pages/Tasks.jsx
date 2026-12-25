@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Clock, Plus, X, XCircle } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { VAZIFA_STATUS, api, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, useApi } from '../lib';
+import { VAZIFA_STATUS, ballTone, can, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, qs, runningSum, useApi, useDetail } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Loading, Metric, PageHeader, Segmented, Status, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
@@ -147,13 +147,9 @@ function Flow({ daily, range }) {
 /** Bitta vazifa: ijrochilar, jarima va to'liq tarix (kim, qachon, nima qildi). */
 export function TaskDialog({ task, onClose, onChanged, self = false }) {
   const ref = useRef(null);
-  const [events, setEvents] = useState(null);
-  useEffect(() => {
-    if (!task) return;
-    ref.current?.showModal();
-    setEvents(null);
-    api(`/api/a/${self ? 'me/' : ''}vazifa/${task.id}`).then((d) => setEvents(d.events)).catch(() => setEvents([]));
-  }, [task, self]);
+  const { data, error } = useDetail(task && `/api/a/${self ? 'me/' : ''}vazifa/${task.id}`, task);
+  const events = data?.events;
+  useEffect(() => { if (task && !ref.current.open) ref.current.showModal(); }, [task]);
   if (!task) return null;
   const detail = (e) => {
     const d = e.data || {};
@@ -224,7 +220,7 @@ export function TaskDialog({ task, onClose, onChanged, self = false }) {
         )}
         <TaskControls key={task.id} task={task} onDone={() => { onChanged?.(); ref.current.close(); }} />
         <h3 className="mb-2 mt-5 text-[14px] font-semibold">Tarix</h3>
-        {events === null ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : events.length ? (
+        {error ? <p className="text-[13px] text-bad" role="alert">Tarix yuklanmadi: {error}</p> : !events ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : events.length ? (
           <ol className="relative space-y-3 border-l border-line pl-4">
             {events.map((e) => (
               <li key={e.id} className="relative">
@@ -371,7 +367,7 @@ export default function Tasks({ period }) {
         Hisob Vazifa botining o'zinikidek: yopilgan vazifa "kech" — bot unga kechikish soati yozgan bo'lsa (faqat ishlayotgan vaqt sanaladi,
         tekshiruvda yotgan vaqt emas). "Muddati o'tgan" — hali bajarilayotgan va muddati o'tgan vazifa. Jarima — bekor qilinmaganlari.
       </p>
-      <TaskDialog task={picked} onClose={() => setPicked(null)} onChanged={reload} />
+      <TaskDialog task={picked && (data.tasks.find((x) => x.id === picked.id) || picked)} onClose={() => setPicked(null)} onChanged={reload} />
       {creating && <NewTaskDialog onClose={() => setCreating(false)} onDone={reload} />}
     </div>
   );

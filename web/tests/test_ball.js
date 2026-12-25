@@ -1,8 +1,17 @@
 // Qo'lda ball: manba, tahrirlash mumkinligi, ball va sabab tekshiruvi. node tests/test_ball.js
 const assert = require('assert');
-const { sourceOf, editable, checkScore, checkNote, manualReason, editedReason } = require('../src/ball');
+const { hideScore, sourceOf, editable, checkScore, checkNote, manualReason, editedReason } = require('../src/ball');
 
 assert.strictEqual(sourceOf('Checklist: 3 savol'), 'checklist');
+
+// Jarimasi aytilmaydigan bo'lim (raspil): xodimning o'ziga ketadigan javobda birorta ham ball qolmasin, ishlari esa qolsin
+const hidden = hideScore({
+  employee: { full_name: 'X', total: -5.5, trello: -5.5, penalties: 2, prev_total: -3 }, logs: [{ score: -5.5 }], rank: { place: 3, of: 9 }, ball_rules: { rules: [{ score: -5.5 }] },
+  vazifa: { person: { open: 4, ball: -5.5 }, tasks: [{ id: 7, title: 'Ish', ball: -5.5, penalty_ball: 5.5, penalties: [{ ball: -5.5 }] }] },
+  checklist: { person: { pct: 80, penalty: 5.5, cells: { '2026-12-01': { state: 'none', penalty: 5.5 } } } },
+});
+assert.ok(!JSON.stringify(hidden).includes('5.5') && hidden.hide_score && hidden.rank === null && hidden.employee.prev_total === null);
+assert.deepStrictEqual([hidden.vazifa.person.open, hidden.vazifa.tasks[0].title, hidden.checklist.person.cells['2026-12-01'].state], [4, 'Ish', 'none']);
 assert.strictEqual(sourceOf('Vazifa: #5'), 'vazifa');
 assert.strictEqual(sourceOf("Qo'lda: yaxshi ish"), 'manual');
 assert.strictEqual(sourceOf('Zakaz 2600: 30 soat kech'), 'trello');

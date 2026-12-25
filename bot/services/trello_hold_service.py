@@ -449,7 +449,11 @@ async def close_card_unscored(card_id: str, *, at: datetime) -> None:
     """Karta o'chirildi yoki boshqa doskaga ko'chdi: uning hamma ochiq holdi ballsiz yopiladi — aks holda
     abadiy ochiq qolib, har 12 soatda "muddat o'tdi" yuborardi (2026-12-12 audit)."""
     async with async_session() as session:
-        ids = [t.id for t in await TaskRepository(session).list_open_by_trello_card_id(card_id)]
+        tasks = await TaskRepository(session).list_open_by_trello_card_id(card_id)
+        ids = [t.id for t in tasks]
+        for t in tasks:
+            t.deadline = None  # muddat qolsa web panel buni "kech yopilgan" bosqich deb sanardi
+        await session.commit()
     for task_id in ids:
         await resume_hold(task_id, at=at)
         try:

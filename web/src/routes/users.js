@@ -5,7 +5,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const audit = require('../audit');
-const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, setTrust, requireSudo, startSudo } = require('../auth');
+const { setSession, publicUser, USER_SQL, COOKIE_NAME, needs2fa, backupLeft, replaceBackupCodes, stepUp, notifyOwner, lockLeft, recordFail, refundFail, setTrust, requireSudo, startSudo } = require('../auth');
 const { PAGES, ACTIONS, TEMPLATES, rightsOf, can, canManage, normLogin, hashPassword, verifyPassword, passwordProblem } = require('../access');
 const { cleanName, parsePhoto, seesOthers } = require('../face');
 const { parseRange } = require('./analytics');
@@ -108,9 +108,9 @@ async function currentPasswordOk(req, res, given, field) {
   const key = `pw:${req.user.id}`;
   const wait = lockLeft(key);
   if (wait) { res.status(429).json({ error: PW_WAIT, retry_after: wait }); return false; }
+  const left = recordFail(key); // tekshirishdan oldin (auth.refundFail izohi); to'g'ri chiqsa qaytariladi
   const { rows: [row] } = await pool.query('SELECT password_hash FROM web_users WHERE id = $1', [req.user.id]);
-  if (await verifyPassword(given, row?.password_hash)) return true;
-  const left = recordFail(key);
+  if (await verifyPassword(given, row?.password_hash)) { refundFail(key); return true; }
   await audit.log(req.user, 'password.fail', '', { ip: req.headers['x-real-ip'] || '' });
   res.status(left > 0 ? 400 : 429).json(left > 0 ? { error: "Hozirgi parol noto'g'ri", field } : { error: PW_WAIT, retry_after: lockLeft(key) });
   return false;
@@ -269,6 +269,8 @@ router.post('/users/:id/password', requireSudo, wrap('users/password', async (re
   if (!t) return res.status(404).json({ error: 'Login topilmadi' });
   const denied = canManage(req.user.rights, req.user.id, t, null);
   if (denied) return res.status(403).json({ error: denied });
+  // Xodimga bog'langan login o'sha odam nomidan ishlaydi va uning balini ko'rsatadi — paroli faqat admin/rahbarda (bog'lash kabi)
+  if (t.employee_id && !req.user.rights.full) return res.status(403).json({ error: "Xodimga bog'langan loginning parolini faqat admin yoki rahbar almashtiradi" });
   const bad = badPassword(req.body?.password, t);
   if (bad) return res.status(400).json({ error: bad, field: 'password' });
   await pool.query(

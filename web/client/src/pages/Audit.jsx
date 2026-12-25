@@ -39,7 +39,7 @@ export const ACTION = {
   'checklist.question': 'Checklist savolini yozdi',
 };
 const KINDS = [
-  { id: 'changes', label: "O'zgarishlar", test: (a) => !a.startsWith('login') },
+  { id: 'changes', label: "O'zgarishlar", test: (a) => !a.startsWith('login') && !a.endsWith('.fail') },
   { id: 'employees', label: 'Xodimlar', test: (a) => a.startsWith('employee.') },
   { id: 'penalty', label: 'Ball va jarimalar', test: (a) => a === 'penalty.cancel' || a.startsWith('ball.') },
   { id: 'vazifa', label: 'Vazifalar', test: (a) => a.startsWith('vazifa.') },
@@ -73,7 +73,7 @@ export default function Audit({ period }) {
     for (const r of rows) m.set(personKey(r), { key: personKey(r), who: r.who, n: (m.get(personKey(r))?.n || 0) + 1 });
     return [...m.values()].sort((a, b) => a.who.localeCompare(b.who, 'uz'));
   }, [rows]);
-  const mine = person ? rows.filter((r) => personKey(r) === person) : rows;
+  const mine = people.some((p) => p.key === person) ? rows.filter((r) => personKey(r) === person) : rows;
   const counts = Object.fromEntries(KINDS.map((k) => [k.id, mine.filter((r) => k.test(r.action)).length]));
   const needle = q.trim().toLowerCase();
   const shown = mine.filter((r) => KINDS.find((k) => k.id === kind).test(r.action)

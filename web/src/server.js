@@ -76,9 +76,18 @@ app.use('/assets', (req, res) => res.sendStatus(404)); // eski versiya fayli: HT
 app.use(express.static(DIST, { index: false }));
 // Sessiya cookie'si yo'q odam aniq kirmagan — `data-guest`: kirish oynasi /api/session javobini kutmay chiziladi (main.jsx).
 // no-store: kirgandan keyin brauzer shu eski nusxani tiklab, yana kirish oynasini ko'rsatmasin.
+let page; // bir marta o'qiladi: deploy — yangi jarayon
 app.get('*', (req, res) => {
-  const page = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+  page ||= fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
   res.set('Cache-Control', 'no-store').send(parseCookies(req)[COOKIE_NAME] ? page : page.replace('<html', '<html data-guest'));
+});
+
+// Buzilgan yoki haddan katta so'rov: Express HTML sahifa qaytarardi, panel esa JSON kutadi
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('server xatosi:', err);
+  res.status(status).json({ error: status === 413 ? 'Yuborilgan narsa juda katta' : status < 500 ? "So'rov noto'g'ri yuborildi" : "Xatolik yuz berdi. Qayta urinib ko'ring." });
 });
 
 // Express 4 async xatoni ushlamaydi: bitta ushlanmagan xato butun panelni o'chirmasin (2026-12-12 audit)

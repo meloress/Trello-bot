@@ -39,6 +39,10 @@ const asDate = summarizePacking([
 ], [], range, NOW, 24);
 assert.deepStrictEqual(asDate.packed.map((o) => o.id), [4, 5]);
 
+// Stop listida turgan zakaz: muddati o'tgan bo'lsa ham kechikkan emas — davom etganda bot muddatni suradi
+const paused = summarizePacking([O({ id: 1, order_number: '2690', arrived_at: h(-30), deadline: h(-2), task_status: 'stopped' })], [], range, NOW, 24);
+assert.deepStrictEqual([paused.now.overdue, paused.open[0].overdue, paused.open[0].stopped], [0, false, true]);
+
 // --- Upakovka puli (TZ 2026-12-12): bot packing_money bilan bir xil qoida ---
 const { zoneOf, estimate, split, summarizeReport, settingsChanges } = require('../src/packing');
 const S = { unit: 'm2', base_price: 1500, price_sized: 1000, price_block_qr: 1400, price_block_check: 1400,

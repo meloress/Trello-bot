@@ -411,12 +411,12 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
     const e = catalog.employees.find((x) => String(x.id) === id);
     set({ employee_id: id, login: ownLogin ? f.login : suggestLogin(e?.full_name || f.full_name) });
   };
-  // Admin/rahbarga login faqat to'liq huquqli ochadi (server: canManage)
-  const free = catalog.employees.filter((e) => !e.has_login && (me.rights.full || !FULL_ROLES.includes(e.role)));
+  const free = catalog.employees.filter((e) => !e.has_login);
   // Kartada tugmalar: o'zinikini va (o'zi admin bo'lmasa) admin/rahbarnikini bu yerda o'zgartirib bo'lmaydi
   const locked = !editing ? null
     : user.id === me.id ? "Bu sizning loginingiz — parolni Profil sahifasida almashtirasiz."
-      : user.full && !me.rights.full ? "Admin yoki rahbarning loginini faqat admin yoki rahbar o'zgartira oladi." : null;
+      : user.full && !me.rights.full ? "Admin yoki rahbarning loginini faqat admin yoki rahbar o'zgartira oladi."
+        : [...user.pages, ...user.actions].some((r) => !can(r)) ? "Bu loginda sizda yo'q ruxsat bor — uni faqat admin yoki rahbar o'zgartira oladi." : null;
   const st = editing ? userState(user) : null;
 
   const nick = useFace(user?.full_name)?.nick;
@@ -512,7 +512,7 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {!user.full && <Button type="button" onClick={() => { setF({ pages: user.pages, actions: user.actions }); setMode('edit'); }}><Pencil size={14} aria-hidden /> Ruxsatlarni o'zgartirish</Button>}
-                <Button type="button" onClick={() => setReset(makePassword())}><KeyRound size={14} aria-hidden /> Parolni tiklash</Button>
+                {(me.rights.full || !user.employee_id) && <Button type="button" onClick={() => setReset(makePassword())}><KeyRound size={14} aria-hidden /> Parolni tiklash</Button>}
                 <span className="flex-1" />
                 {user.is_active
                   ? <Button type="button" variant="danger" onClick={() => setConfirmOff(true)}><Power size={14} aria-hidden /> Loginni o'chirish</Button>
@@ -525,12 +525,13 @@ function UserDialog({ catalog, user, preset, onClose, onSaved }) {
         <form onSubmit={mode === 'edit' ? saveRights : create} noValidate>
           {mode === 'create' && (
             <div className="space-y-3.5 border-b border-line px-5 py-4">
-              <Field label="Xodim" error={err('employee_id')} hint="Ro'yxatda bo'lmagan odam (masalan buxgalter) uchun bo'sh qoldiring va ismini yozing">
+              {/* xodimga bog'lashni faqat admin/rahbar qiladi (server: users/create) */}
+              {me.rights.full && <Field label="Xodim" error={err('employee_id')} hint="Ro'yxatda bo'lmagan odam (masalan buxgalter) uchun bo'sh qoldiring va ismini yozing">
                 <select value={f.employee_id} onChange={(e) => pick(e.target.value)} className={inputCls(err('employee_id'))}>
                   <option value="">Xodimga bog'lamaslik</option>
                   {free.map((e) => <option key={e.id} value={e.id}>{e.full_name} — {ROLE[e.role] || e.role}</option>)}
                 </select>
-              </Field>
+              </Field>}
               {!f.employee_id && (
                 <Field label="Ism" error={err('full_name')}>
                   <input value={f.full_name} className={inputCls(err('full_name'))}
@@ -588,7 +589,7 @@ function MissingLogins({ employees, onOpen }) {
   if (!list.length) return null;
   return (
     <Card title="Bu admin va rahbarlarda shaxsiy login yo'q"
-      hint="Panelga kirsa, umumiy zaxira parol bilan kiradi — jurnalda kim nima qilgani alohida ko'rinmaydi. Har biriga o'z loginini oching.">
+      hint="Logini ochilmaguncha panelga kira olmaydi. Har biriga o'z loginini oching.">
       <ul className="flex flex-wrap gap-2">
         {list.map((e) => (
           <li key={e.id} className="w-full sm:w-auto">
@@ -611,7 +612,7 @@ export function PanelAccess({ employee }) {
   if (error || !data) return null; // asosiy sahifaga xalal bermasin
   const u = data.users.find((x) => x.employee_id === employee.id);
   const st = u && userState(u);
-  const blocked = !u && FULL_ROLES.includes(employee.role) && !getMe().rights.full;
+  const blocked = !u && !getMe().rights.full;
   return (
     <section className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card border border-line bg-panel px-5 py-4">
       <h2 className="flex items-center gap-2 text-[14px] font-semibold text-ink"><KeyRound size={15} className="text-soft" aria-hidden />Panelga kirishi</h2>
@@ -629,7 +630,7 @@ export function PanelAccess({ employee }) {
         <>
           <span className="text-[13px] text-soft">Logini yo'q — panelga kira olmaydi.</span>
           {blocked
-            ? <span className="text-[12.5px] text-faint">Admin yoki rahbarga loginni faqat admin yoki rahbar ochadi.</span>
+            ? <span className="text-[12.5px] text-faint">Xodimga loginni faqat admin yoki rahbar ochadi.</span>
             : <a href={`#/users/new-${employee.id}`} className="ml-auto inline-flex items-center gap-1.5 text-[13.5px] font-medium text-brand hover:underline"><UserPlus size={14} aria-hidden /> Login ochish</a>}
         </>
       )}
@@ -641,7 +642,7 @@ export default function Users({ param }) {
   const { data, error, loading, reload } = useApi('/api/users');
   // #/users/12 — "Kim nima qildi"dagi havola shu loginning kartasini ochadi; #/users/new-34 — Xodim sahifasidan, shu xodimga yangi login
   const preset = /^new-(\d+)$/.exec(param || '')?.[1];
-  const [open, setOpenState] = useState(Number(param) > 0 ? { id: Number(param) } : preset ? { preset: Number(preset) } : null); // null | { id } | { preset } (yangi)
+  const [open, setOpenState] = useState(Number(param) > 0 ? { id: Number(param) } : preset && getMe().rights.full ? { preset: Number(preset) } : null); // null | { id } | { preset } (yangi)
   const setOpen = (v) => { setOpenState(v); if (!v && param) go('users'); };
   const [filter, setFilter] = useState('all');
 

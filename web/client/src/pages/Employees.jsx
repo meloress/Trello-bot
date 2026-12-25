@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BellOff, Check, Crown, Flag, Info, Link2Off, Pause, Play, Plus, RotateCcw, Trophy, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, go, podium, qs, raceAt, raceFrames, useApi } from '../lib';
+import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, getMe, go, podium, qs, raceAt, raceFrames, useApi } from '../lib';
 import { Bar as PctBar, Button, Card, ErrorBox, Face, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
@@ -209,7 +209,7 @@ function Race({ people, daily, period }) {
     <Card title="Oy poygasi" hint="Davr boshidan har kun oxiridagi jami ball: kim kimni quvib o'tdi. Teng ballda — alifbo bo'yicha"
       actions={(
         <>
-          <span className="race-day num" aria-live="polite">{dayName(days[day])}</span>
+          <span className="race-day num" aria-live={playing ? 'off' : 'polite'}>{dayName(days[day])}</span>
           <Button onClick={toggle} aria-label={playing ? "To'xtatish" : 'Boshlash'}>
             {playing ? <Pause size={15} aria-hidden /> : t >= last ? <RotateCcw size={15} aria-hidden /> : <Play size={15} aria-hidden />}
             {playing ? "To'xtatish" : t >= last ? 'Qaytadan' : 'Davom'}
@@ -349,7 +349,7 @@ function StageLoad({ rows }) {
 }
 
 function Readiness({ rows }) {
-  const noTrello = rows.filter((r) => !r.has_trello && [...FIELD, 'seller'].includes(r.role));
+  const noTrello = rows.filter((r) => !r.has_trello && r.needs_trello);
   const noTg = rows.filter((r) => !r.has_telegram);
   if (!noTrello.length && !noTg.length) return null;
   const chip = (r) => (
@@ -490,10 +490,13 @@ const EMPTY = { full_name: '', phone_number: '', role: 'worker', department_id: 
 const words = (s) => (s || '').toLowerCase().split(/[^a-zа-яёʻ'’]+/i).filter((w) => w.length >= 4);
 
 export function Field({ label, error, hint, children }) {
-  return (
-    <div>
-      <span className="block text-[13px] font-medium text-soft">{label}</span>
-      {children}
+  const id = useId();
+  const plain = isValidElement(children) && ['input', 'select', 'textarea'].includes(children.type);
+  return ( // yorliq maydonga bog'langan: bosilsa maydon ochiladi, ekran o'quvchi nomini aytadi
+    <div role={plain ? undefined : 'group'} aria-labelledby={plain ? undefined : id}>
+      {plain ? <label htmlFor={id} className="block text-[13px] font-medium text-soft">{label}</label>
+        : <span id={id} className="block text-[13px] font-medium text-soft">{label}</span>}
+      {plain ? cloneElement(children, { id, 'aria-invalid': error ? true : undefined }) : children}
       {error ? <p className="mt-1 text-[12.5px] text-bad" role="alert">{error}</p>
         : hint && <p className="mt-1 text-[12px] text-faint">{hint}</p>}
     </div>
@@ -623,7 +626,9 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
         <button type="button" onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
 
-      {saved ? (
+      {editId && !cur ? ( // ma'lumot kelguncha forma ochilmaydi: yozilgani ustidan yozilib ketardi
+        error ? <p className="px-5 py-6 text-[13.5px] text-bad" role="alert">{error.message}</p> : <div className="px-5 py-5"><Loading compact /></div>
+      ) : saved ? (
         <div className="space-y-4 px-5 py-5">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-good/15 text-good"><Check size={20} aria-hidden /></span>
@@ -666,7 +671,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
             <p className={heading}>Ish joyi</p>
             <Field label="Rol" error={err('role')}>
               <div role="radiogroup" aria-label="Rol" className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {ROLE_ORDER.map((r) => (
+                {ROLE_ORDER.filter((r) => getMe().rights.full || !['admin', 'supervisor'].includes(r)).map((r) => (
                   <button key={r} type="button" role="radio" aria-checked={form.role === r && !form.title_id} name={r === form.role ? 'role' : undefined}
                     onClick={() => set('role', r)}
                     className={cx('flex flex-col justify-start rounded-lg border px-3 py-2 text-left transition-colors',
@@ -710,7 +715,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
             {dep && form.role === 'worker' && dep.brigades.length > 1 && (
               <Field label="Brigada" hint="Bo'limda bir nechta brigada bor — qaysi biriga qo'shilishini tanlang">
                 <select name="brigade_id" value={form.brigade_id} onChange={on('brigade_id')} className={input('brigade_id')}>
-                  <option value="">Tanlanmagan</option>
+                  {!(editId && cur?.brigade_id && !moved) && <option value="">Tanlanmagan</option>}
                   {dep.brigades.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
               </Field>
@@ -741,6 +746,8 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
                 hint={picked ? `@${picked.username}` : `Nazorat Trello doskasining a'zolari: ${free.length} tasi hali hech kimga bog'lanmagan`}>
                 <select name="trello_username" value={form.trello_username} onChange={on('trello_username')} className={input('trello_username')}>
                   <option value="">Trello'siz</option>
+                  {/* doskadan chiqib ketgan akkaunt ham ko'rinsin — uzib qo'yish mumkin bo'lsin */}
+                  {cur?.trello_username && !free.some(own) && <option value={cur.trello_username}>@{cur.trello_username} — doskada yo'q</option>}
                   {free.length > 0 && (
                     <optgroup label="Bog'lanmagan">
                       {free.map((m) => <option key={m.id} value={m.username}>{m.full_name} (@{m.username})</option>)}

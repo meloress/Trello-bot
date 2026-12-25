@@ -15,6 +15,7 @@
  */
 const express = require('express');
 const pool = require('../config/db');
+const { hideScore } = require('../ball');
 const { summarizeOrders, personStages, personKey, stagePeople } = require('../orders');
 const { summarizeVazifa } = require('../vazifa');
 const { summarizeChecklist } = require('../checklist');
@@ -60,6 +61,9 @@ const TITLE_OF = '(SELECT t.name FROM web_employee_titles et JOIN web_titles t O
 const EMP_SCOPE = `
   SELECT e.id, e.full_name, e.role, ${TITLE_OF} AS title, e.department_id, d.name AS department,
          e.trello_member_id IS NOT NULL AS has_trello, e.telegram_id IS NOT NULL AS has_telegram,
+         -- Trello akkaunti kerakmi: yorliq (raspil) va upakovka bo'limlari hamda bo'limsiz ishchi usiz ishlaydi
+         (e.role = 'seller' OR (e.role IN ('worker', 'brigadier') AND d.id IS NOT NULL
+           AND coalesce(d.trello_label, '') = '' AND coalesce(d.trello_start_list, '') = '')) AS needs_trello,
          e.phone_number, e.created_at AS joined_at
   FROM employees e LEFT JOIN departments d ON d.id = e.department_id
   WHERE e.is_active AND (d.module IS NULL OR d.module <> 'mebel')`;
@@ -205,12 +209,18 @@ function prevRange([from, to]) {
   return [day(from, -len), day(from, -1)];
 }
 
-/** Bot yozgan zakaz tahlillari (order_topics.view): har zakaz raqamiga eng yangisi. Ustun yo'q bo'lsa null. */
-async function orderViews() {
+/**
+ * Bot yozgan zakaz tahlillari (order_topics.view): har zakaz raqamiga eng yangisi. Ustun yo'q bo'lsa null.
+ * Kuzatuvi tugagan, lekin yopilmagan karta (arxivlangan, o'chirilgan) olinmaydi — tahlili qotib qoladi va har kuni "yana kech" bo'lardi.
+ * Bir vaqtdagi so'rovlar (bitta sahifaning ikki qismi, bir nechta ochiq oyna) bitta javobni bo'lishadi.
+ */
+let viewsBusy = null;
+const orderViews = () => (viewsBusy ||= loadViews().finally(() => { viewsBusy = null; }));
+async function loadViews() {
   try {
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (view->>'number') view FROM order_topics
-       WHERE view IS NOT NULL AND view->>'number' IS NOT NULL
+       WHERE view IS NOT NULL AND view->>'number' IS NOT NULL AND (finished_at IS NULL OR (view->>'finished')::boolean)
        ORDER BY view->>'number', view->>'at' DESC`
     );
     return rows.map((r) => r.view);
@@ -374,6 +384,7 @@ async function employeeRowsFull(range) {
   const people = views ? personStages(views, { from: range[0], to: range[1] }) : null;
   const prev = new Map(prevRows.map((r) => [r.id, r]));
   return {
+    views,
     orders_ready: !!views,
     rows: rows.map((r) => {
       const p = prev.get(r.id);
@@ -401,7 +412,8 @@ router.get('/employees', handler('employees', async (req, range) => {
       range
     ).then((x) => x.rows),
   ]);
-  return { ...base, race };
+  const { views, ...rest } = base; // views — faqat server ichida
+  return { ...rest, race };
 }));
 
 router.get(
@@ -418,9 +430,14 @@ router.get(
  * so'rovdan emas — faqat loginga bog'langan xodim (req.user.employee_id). Ruxsat 'any' (access.js): boshqa xodimni
  * ko'rishning yo'li yo'q. Vazifa tarixi — faqat o'zi ijrochi bo'lgan vazifa; checklist javoblari — faqat o'ziniki.
  */
-router.get('/me', handler('me', async (req, range) => (req.user.employee_id
-  ? employeeDetail(req.user.employee_id, range)
-  : { error: "Loginingiz xodimga bog'lanmagan — adminga ayting" })));
+router.get('/me', handler('me', async (req, range) => {
+  if (!req.user.employee_id) return { error: "Loginingiz xodimga bog'lanmagan — adminga ayting" };
+  const [d, silent] = await Promise.all([employeeDetail(req.user.employee_id, range), scoreHidden(req.user)]);
+  return silent && !d.error ? hideScore(d) : d;
+}));
+/** Bo'limi ballni xodimga aytmaydigan (raspil) loginmi. Admin/rahbar ballni baribir hamma joyda ko'radi. */
+const scoreHidden = async (user) => !user.rights.full && Boolean((await pool.query(
+  'SELECT d.silent_penalty FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.id = $1', [user.employee_id])).rows[0]?.silent_penalty);
 
 router.get('/me/vazifa/:id', async (req, res) => {
   const id = Number(req.params.id);
@@ -428,7 +445,8 @@ router.get('/me/vazifa/:id', async (req, res) => {
   try {
     const own = await safe('SELECT 1 FROM vazifa_assignees WHERE task_id = $1 AND employee_id = $2', [id, req.user.employee_id]);
     if (!own?.length) return res.status(404).json({ error: 'Topilmadi' });
-    res.json({ events: await vazifaEvents(id) });
+    const [events, silent] = await Promise.all([vazifaEvents(id), scoreHidden(req.user)]);
+    res.json({ events: silent ? events.filter((e) => !e.kind.startsWith('penalty')) : events });
   } catch (err) {
     console.error('analytics/me/vazifa xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });
@@ -449,13 +467,10 @@ router.get('/me/checklist', async (req, res) => {
 /** Bitta xodimning hamma ma'lumoti (Xodim sahifasi va Mening sahifam). */
 async function employeeDetail(id, range) {
   {
-    const { rows } = await employeeRowsFull(range);
-    const employee = rows.find((r) => r.id === id) || null;
-    if (!employee) return { error: 'Xodim topilmadi' }; // mebel / bo'shagan xodimning ballari ko'rinmasin
-    const views = employee ? await orderViews() : null;
-    const order_items = views ? personStages(views, { from: range[0], to: range[1] }).get(personKey(employee.full_name))?.items || [] : null;
     const r = { from: range[0], to: range[1] };
-    const [logs, stages, vTasks, clEmps, clDays, clQuestions, clAnswers] = await Promise.all([
+    // Hammasi bir-biriga bog'liq emas — bitta to'lqinda so'raladi (avval 5 ta ketma-ket edi)
+    const [{ rows, views }, logs, stages, vTasks, clEmps, clDays, clQuestions, clAnswers, profile, packing, open, rules, plus] = await Promise.all([
+      employeeRowsFull(range),
       pool.query(
         `SELECT id, score::float8 AS score, reason, created_at, ${SOURCE_SQL} AS source FROM kpi_logs
          WHERE employee_id = $3 AND created_at >= ${SINCE} AND created_at < ${UNTIL} ORDER BY created_at DESC`,
@@ -479,8 +494,6 @@ async function employeeDetail(id, range) {
       safe(`SELECT a.employee_id, a.question_id, to_char(a.day, 'YYYY-MM-DD') AS day, a.answered_at
             FROM checklist_answers a
             WHERE a.employee_id = $3 AND a.day BETWEEN $1::date AND $2::date`, [...range, id]),
-    ]);
-    const [profile, packing] = await Promise.all([
       // brigadasi, brigadiri (o'zi brigadir bo'lsa — yo'q), keyingi oylik kuni
       safe(`SELECT to_char(e.next_payment_date, 'YYYY-MM-DD') AS next_payment_date, b.name AS brigade, bb.full_name AS brigadier
             FROM employees e LEFT JOIN brigades b ON b.id = e.brigade_id LEFT JOIN employees bb ON bb.id = b.brigadier_id AND bb.id <> e.id
@@ -489,7 +502,19 @@ async function employeeDetail(id, range) {
       safe(`SELECT r.order_id, o.order_number, o.kind, r.pieces, r.amount, r.time_zone, r.completed_at
             FROM packing_records r JOIN packing_orders o ON o.id = r.order_id
             WHERE r.employee_id = $3 AND r.completed_at >= ${SINCE} AND r.completed_at < ${UNTIL} ORDER BY r.completed_at DESC`, [...range, id]),
+      pool.query(
+        `SELECT o.* FROM (${OPEN_STAGES}) o JOIN task_assignments ta ON ta.task_id = o.id
+         WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
+        [id]
+      ).then((x) => x.rows),
+      // Ball tarixidagi "Nega?" izohi uchun: jarima jadvali (umumiy + bo'limniki) va bonus sozlamalari (lib.js explainBall)
+      safe(`SELECT min_hours_late, max_hours_late, score, department_id FROM penalty_rules
+            WHERE department_id IS NULL OR department_id = (SELECT department_id FROM employees WHERE id = $1) ORDER BY min_hours_late`, [id]),
+      safe('SELECT plus_ball_per_day, plus_ball_max_days FROM app_settings LIMIT 1'),
     ]);
+    const employee = rows.find((x) => x.id === id) || null;
+    if (!employee) return { error: 'Xodim topilmadi' }; // mebel / bo'shagan xodimning ballari ko'rinmasin
+    const order_items = views ? personStages(views, r).get(personKey(employee.full_name))?.items || [] : null;
     // Vazifa bot: shu xodim ijrochi (rad etmagan) bo'lgan vazifalar — botning o'z ta'riflari bilan
     let vazifa = null;
     if (vTasks) {
@@ -506,19 +531,8 @@ async function employeeDetail(id, range) {
     const field = rows.filter((x) => ['worker', 'brigadier'].includes(x.role)).sort((x, y) => y.total - x.total);
     const place = field.findIndex((x) => x.id === id);
     const rank = place >= 0 ? { place: place + 1, of: field.length } : null;
-    const open = await pool.query(
-      `SELECT o.* FROM (${OPEN_STAGES}) o JOIN task_assignments ta ON ta.task_id = o.id
-       WHERE ta.employee_id = $1 ORDER BY o.deadline NULLS LAST`,
-      [id]
-    );
-    // Ball tarixidagi "Nega?" izohi uchun: jarima jadvali (umumiy + bo'limniki) va bonus sozlamalari (lib.js explainBall)
-    const [rules, plus] = await Promise.all([
-      safe(`SELECT min_hours_late, max_hours_late, score, department_id FROM penalty_rules
-            WHERE department_id IS NULL OR department_id = $1 ORDER BY min_hours_late`, [employee.department_id]),
-      safe('SELECT plus_ball_per_day, plus_ball_max_days FROM app_settings LIMIT 1'),
-    ]);
     const ball_rules = { rules: rules || [], ...(plus?.[0] || {}) };
-    return { employee, logs, stages, open: open.rows, checklist, vazifa, order_items, rank, profile: profile?.[0] || null, packing, ball_rules };
+    return { employee, logs, stages, open, checklist, vazifa, order_items, rank, profile: profile?.[0] || null, packing, ball_rules };
   }
 }
 
@@ -713,7 +727,7 @@ const packingSettings = () => safe('SELECT * FROM packing_settings').then((rows)
 async function packingData(range, mine = null, kind = null) {
   {
     const [allOrders, allScans, depts, settings] = await Promise.all([
-      safe(`SELECT o.id, o.order_number, o.kind, o.corpus_mode, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline,
+      safe(`SELECT o.id, o.order_number, o.kind, o.corpus_mode, o.card_name, o.arrived_at, o.packed_at, o.list_file_name, o.list_uploaded_at, t.deadline, t.status AS task_status,
                    coalesce((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name) ORDER BY e.full_name)
                              FROM employees e WHERE e.id = ANY(o.assignee_ids)), '[]') AS assignees,
                    coalesce(sum(p.quantity), 0)::int AS total, coalesce(sum(p.scanned), 0)::int AS done, count(p.id)::int AS codes,
@@ -723,7 +737,7 @@ async function packingData(range, mine = null, kind = null) {
                    (SELECT rt.rating FROM packing_ratings rt WHERE rt.order_id = o.id) AS rating
             FROM packing_orders o LEFT JOIN packing_parts p ON p.order_id = o.id LEFT JOIN tasks t ON t.id = o.task_id
             WHERE (o.packed_at IS NULL OR (o.packed_at >= ${SINCE} AND o.packed_at < ${UNTIL})) AND ($3::text IS NULL OR o.kind = $3)
-            GROUP BY o.id, t.deadline`, [...range, kind]),
+            GROUP BY o.id, t.deadline, t.status`, [...range, kind]),
       safe(`SELECT s.employee_id, e.full_name AS name, p.order_id, s.manual, s.scanned_at
             FROM packing_scans s JOIN packing_parts p ON p.id = s.part_id JOIN employees e ON e.id = s.employee_id
             JOIN packing_orders o ON o.id = p.order_id
@@ -900,7 +914,7 @@ router.get('/badges', async (req, res) => {
       badgeCache.set(key, cached);
     }
     // Faqat ko'ra oladigan sahifalarining belgilari (kalit = sahifa id'si; tasks = Vazifalar)
-    res.json(Object.fromEntries(Object.entries(cached.data).filter(([page]) => can(req.user.rights, page))));
+    res.json(Object.fromEntries(Object.entries(cached.data).filter(([page]) => can(req.user.rights, page.split('_')[0]))));
   } catch (err) {
     console.error('analytics/badges xatosi:', err);
     res.status(500).json({ error: "Ma'lumotni olishda xatolik" });

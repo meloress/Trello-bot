@@ -30,7 +30,8 @@ function summarizePacking(orders, scans, range, now = Date.now(), slaHours = 24,
       due,
       progress: pct(o.done, o.total),
       hours: o.arrived_at ? Math.round(((end - Date.parse(o.arrived_at)) / H) * 10) / 10 : null,
-      overdue: !o.packed_at && !!due && Date.parse(due) < now,
+      stopped: !o.packed_at && o.task_status === 'stopped', // Stop listida: muddat to'xtagan, davom etganda bot suradi
+      overdue: !o.packed_at && o.task_status !== 'stopped' && !!due && Date.parse(due) < now,
       late: o.packed_at && due ? Date.parse(o.packed_at) > Date.parse(due) : null,
       left_h: !o.packed_at && due ? Math.round(((Date.parse(due) - now) / H) * 10) / 10 : null,
     };

@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowLeft, BellOff, Briefcase, Building2, CalendarDays, Camera, ChevronDown, Link2, Link2Off, MessageSquareText, Pencil, Phone, Plus, Send,
   UserCheck, UserRound, UserX, Users, Wallet,
 } from 'lucide-react';
-import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi, useFace } from '../lib';
+import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, canEditEmployee, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi, useFace } from '../lib';
 import { Button, Card, ErrorBox, Face, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
@@ -171,7 +171,7 @@ function Inactive({ id, onDone }) {
           <p className="mt-1 text-[12.5px] text-faint">Bot unga xabar yubormaydi va Trello ishini hisoblamaydi. Ball tarixi saqlangan.</p>
           {err && <p className="mt-2 text-[13px] text-bad" role="alert">{err}</p>}
         </div>
-        {can('employee.edit') && <Button variant="primary" onClick={back} disabled={busy}><UserCheck size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : 'Qayta faollashtirish'}</Button>}
+        {canEditEmployee(data) && <Button variant="primary" onClick={back} disabled={busy}><UserCheck size={15} aria-hidden /> {busy ? 'Saqlanmoqda…' : 'Qayta faollashtirish'}</Button>}
       </section>
     </div>
   );
@@ -224,7 +224,7 @@ function ProfileHero({ data, self, actions }) {
             <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
             <p className="mt-1 text-[14px] text-soft">{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}{nick && !self ? ` · o'ziga qo'ygan ismi: ${nick}` : ''}</p>
           </div>
-          <div className="flex w-full gap-3 sm:w-auto">
+          {!data.hide_score && <div className="flex w-full gap-3 sm:w-auto">
             <div className="pf-tile min-w-0 flex-1 sm:flex-none">
               <span className="text-[12px] font-medium text-faint">Jami ball · davrda</span>
               <span className={cx('num font-display text-[28px] font-bold leading-none', e.total ? ballTone(e.total) : 'text-ink')}>{ball}</span>
@@ -242,7 +242,7 @@ function ProfileHero({ data, self, actions }) {
                 <span className="text-[12px] text-soft">ishchi va brigadirlar, ball bo'yicha</span>
               </div>
             )}
-          </div>
+          </div>}
         </div>
         <dl className="pf-facts mt-5 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-line pt-4 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {facts.map(([Icon, label, value]) => (
@@ -260,10 +260,10 @@ function ProfileHero({ data, self, actions }) {
             {e.has_telegram ? <Send size={13} aria-hidden /> : <BellOff size={13} aria-hidden />}
             {e.has_telegram ? 'Telegram bot ulangan' : 'Telegram ulanmagan — bot xabarlari yetib bormaydi'}
           </span>
-          <span className={cx('pf-chip', e.has_trello ? 'is-good' : 'is-warn')}>
+          {(e.has_trello || e.needs_trello) && <span className={cx('pf-chip', e.has_trello ? 'is-good' : 'is-warn')}>
             {e.has_trello ? <Link2 size={13} aria-hidden /> : <Link2Off size={13} aria-hidden />}
             {e.has_trello ? "Trello bog'langan" : "Trello bog'lanmagan — Trello'dagi ishi hisoblanmaydi"}
-          </span>
+          </span>}
         </div>
       </div>
     </section>
@@ -324,7 +324,7 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
     <div className={cx('space-y-5', loading && 'opacity-60')}>
       <ProfileHero data={data} self={self}
         actions={self ? <Button onClick={() => go('profile')}><Camera size={14} aria-hidden /> Rasm va ism</Button>
-          : manage && can('employee.edit') && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>} />
+          : manage && canEditEmployee(e) && <Button onClick={() => setEditing(true)}><Pencil size={14} aria-hidden /> Tahrirlash</Button>} />
       {editing && <EmployeeForm editId={e.id} onClose={() => setEditing(false)} onSaved={reload} />}
 
       <Attention data={data} />
@@ -346,14 +346,14 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
           tone={vp?.on_time_pct !== null && vp?.on_time_pct !== undefined && vp.on_time_pct < 70 ? 'bad' : null} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+      {!data.hide_score && <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Card title="Ball kunlar bo'yicha">
           <BallChart data={fillDays([...daily.values()], data.range.from, data.range.to, { trello: 0, checklist: 0, vazifa: 0, manual: 0 })} height={220} />
         </Card>
         <Card title="Ball tarkibi" hint="Qaysi botdan qancha jarima va bonus">
           <BallMix logs={data.logs} />
         </Card>
-      </div>
+      </div>}
 
       {data.order_items?.length > 0 && (
         <Card title="Zakaz bosqichlari" hint="Botning zakaz tahlilida shu xodim bajargan bosqichlar: hozirgilari tepada, keyin davrda tugatganlari" pad={false}>
@@ -424,7 +424,7 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
       )}
 
       {ball && <BallDialog employee={e} log={ball.log} onClose={() => setBall(null)} onSaved={reload} />}
-      <Card title="Ball tarixi" hint="Har bir jarima va bonus — sababi bilan" pad={false}
+      {!data.hide_score && <Card title="Ball tarixi" hint="Har bir jarima va bonus — sababi bilan" pad={false}
         actions={manage && can('full') && <Button onClick={() => setBall({})}><Plus size={14} aria-hidden /> Ball qo'shish</Button>}>
         <DataTable
           rows={data.logs}
@@ -445,7 +445,7 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
             }] : []),
           ]}
         />
-      </Card>
+      </Card>}
 
       {data.stages.length > 0 && <Card title="Trello'da yopilgan ishlari" hint="Kartaga a'zo bo'lgan vaqtlari: muddati bo'lsa — ball shu bo'yicha yozilgan" pad={false}>
         <DataTable
@@ -469,8 +469,8 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
         />
       </Card>}
 
-      <AnswersDialog person={answers} period={period} self={self} onClose={() => setAnswers(null)} onChanged={reload} />
-      <TaskDialog task={task} self={self} onClose={() => setTask(null)} onChanged={reload} />
+      <AnswersDialog person={answers && (cp || answers)} period={period} self={self} onClose={() => setAnswers(null)} onChanged={reload} />
+      <TaskDialog task={task && (data.vazifa?.tasks.find((x) => x.id === task.id) || task)} self={self} onClose={() => setTask(null)} onChanged={reload} />
     </div>
   );
 }

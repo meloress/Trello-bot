@@ -87,6 +87,7 @@ async function requireAuth(req, res, next) {
 /** Har /api yo'li: access.rightFor xaritasi bo'yicha. Xaritada yo'q yo'l — rad. */
 function guard(req, res, next) {
   const path = req.originalUrl.split('?')[0];
+  if (path.split('/').some((s) => /^\d+$/.test(s) && Number(s) > 2147483647)) return res.status(404).json({ error: 'Topilmadi' }); // bazadagi id'dan katta
   if (req.user.must_change_password && !path.startsWith('/api/me')) {
     return res.status(403).json({ error: 'Avval parolingizni almashtiring', must_change_password: true });
   }
@@ -149,6 +150,12 @@ function recordFail(key, now = Date.now(), max = MAX_FAILS) {
     for (const [k, f] of fails) if (now - f.first >= WINDOW_MS) fails.delete(k);
   }
   return max - next.count;
+}
+/** Oldindan yozilgan urinishni qaytarib olish. Urinish parol tekshirilishidan OLDIN yoziladi: scrypt ~50 ms ketadi, bir
+ * zumda yuborilgan yuzta so'rov hammasi "hali blok yo'q" deb o'tib ketardi (2026-12-25). */
+function refundFail(key) {
+  const f = fails.get(key);
+  if (f && (f.count -= 1) <= 0) fails.delete(key);
 }
 
 /* ---------- Ikki bosqichli kirish (2026-12-13, audit M-1): admin/rahbar — parol + Telegram kodi ----------
@@ -215,16 +222,18 @@ async function backupLeft(userId) {
 async function replaceBackupCodes(userId) {
   const codes = makeBackupCodes();
   const client = await pool.connect();
+  let failed;
   try {
     await client.query('BEGIN');
     await client.query('DELETE FROM web_backup_codes WHERE user_id = $1', [userId]);
     for (const c of codes) await client.query('INSERT INTO web_backup_codes (user_id, code_hash) VALUES ($1, $2)', [userId, backupHash(c)]);
     await client.query('COMMIT');
   } catch (err) {
+    failed = err;
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
-    client.release();
+    client.release(failed); // xatodan keyin ulanish yopiladi (ochiq tranzaksiya boshqaga o'tmasin)
   }
   return codes;
 }
@@ -232,9 +241,9 @@ async function replaceBackupCodes(userId) {
 /** Parol to'g'ri, 2FA kerak: kod yuboriladi, cookie hali berilmaydi. */
 async function startTwoFactor(req, res, user, tv, row, ip) {
   const key = `code:${user.id}`;
+  const left = await backupLeft(user.id); // tekshirish va hisoblash orasida kutish bo'lmasin
   const wait = lockLeft(key, Date.now(), MAX_CODES);
   if (wait) return res.status(429).json({ error: "Juda ko'p kod so'raldi. Birozdan keyin qayta urinib ko'ring.", retry_after: wait });
-  const left = await backupLeft(user.id);
   if (!row.has_telegram && !left) {
     return res.status(403).json({ error: "Kirish kodi Telegram'ga yuboriladi, lekin sizning Telegram'ingiz botga ulanmagan. Botda /start bosing yoki adminga ayting." });
   }
@@ -316,9 +325,9 @@ async function stepUp(req, res, purpose) {
   const id = String(req.body?.challenge || '');
   if (!id) {
     const key = `code:${user.id}`;
+    const left = needs2fa(user) ? await backupLeft(user.id) : null;
     const wait = lockLeft(key, Date.now(), MAX_CODES);
     if (wait) { res.status(429).json({ error: "Juda ko'p kod so'raldi. Birozdan keyin qayta urinib ko'ring.", retry_after: wait }); return false; }
-    const left = needs2fa(user) ? await backupLeft(user.id) : null;
     if (!user.has_telegram && !left) { res.status(403).json({ error: NO_CHANNEL, no_channel: true }); return false; }
     recordFail(key, Date.now(), MAX_CODES);
     const { id: cid, code } = newChallenge(user.id, null, Date.now(), purpose);
@@ -413,12 +422,16 @@ async function login(req, res) {
   const acctLock = () => (name ? lockLeft(acctKey(name), Date.now(), MAX_ACCOUNT_FAILS) : 0);
   const locked = Math.max(lockLeft(ip), acctLock());
   if (locked) return res.status(429).json({ error: TOO_MANY, retry_after: locked });
+  const ipLeft = recordFail(ip); // parol to'g'ri chiqsa qaytariladi (refundFail izohi)
+  const acctLeft = name ? recordFail(acctKey(name), Date.now(), MAX_ACCOUNT_FAILS) : MAX_ACCOUNT_FAILS;
+  const refund = () => { refundFail(ip); refundFail(acctKey(name)); };
   let user = null;
   let tv = 0;
   try {
     const { rows: [row] } = name ? await pool.query(`${USER_SQL} WHERE lower(w.login) = $1`, [name]) : { rows: [] };
     const ok = await verifyPassword(password, row ? row.password_hash : await DUMMY_HASH);
     if (row && ok) {
+      refund();
       if (!row.is_active || row.employee_active === false) {
         fails.delete(ip);
         return res.status(403).json({ error: "Bu login o'chirib qo'yilgan. Adminga murojaat qiling." });
@@ -432,13 +445,12 @@ async function login(req, res) {
       if (needs2fa(user) && !trusted(req, user.id, tv)) return await startTwoFactor(req, res, user, tv, row, ip);
     }
   } catch (err) {
+    if (!user) refund(); // baza xatosi — odamning aybi emas
     console.error('login xatosi:', err);
     return res.status(503).json({ error: "Baza bilan aloqa yo'q. Birozdan keyin qayta urinib ko'ring." });
   }
 
   if (!user) {
-    const ipLeft = recordFail(ip);
-    const acctLeft = name ? recordFail(acctKey(name), Date.now(), MAX_ACCOUNT_FAILS) : MAX_ACCOUNT_FAILS;
     await audit.log({ id: null, login: name || '-' }, 'login.fail', '', { ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) });
     if (ipLeft === 0 || acctLeft === 0) { // blok aynan shu urinishda boshlandi — bir marta xabar (audit M-5)
       const why = acctLeft === 0 ? `«${name}» loginiga 15 daqiqada ${MAX_ACCOUNT_FAILS} ta` : `bitta IP'dan 15 daqiqada ${MAX_FAILS} ta`;
@@ -486,5 +498,5 @@ async function logout(req, res) {
 module.exports = {
   requireAuth, guard, login, verifyLogin, logout, setSession, publicUser, sessionInfo, issueToken, parseToken, sessionUser, USER_SQL, COOKIE_NAME,
   needs2fa, mustRenew, setTrust, trusted, TRUST_COOKIE, stepUp, stepUpNeeded, requireSudo, startSudo, sudo, sudoValid, SUDO_NEEDED, notifyOwner, backupLeft, replaceBackupCodes, makeBackupCodes, normBackup, newChallenge, liveChallenge, codeMatches, failTry, CODE_TRIES,
-  lockLeft, recordFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
+  lockLeft, recordFail, refundFail, acctKey, MAX_FAILS, MAX_ACCOUNT_FAILS, WINDOW_MS, parseCookies,
 };

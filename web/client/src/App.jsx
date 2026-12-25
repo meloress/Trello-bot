@@ -217,6 +217,8 @@ export default function App({ first }) {
   const [authed, setAuthedState] = useState(true); // true | false | 'expired'
   const [user, setUser] = useState(first);
   const setAuthed = (v, u) => { if (u !== undefined) { setMe(u); setUser(u); } setAuthedState(v); };
+  // Shu oynada boshqa odam kirishi mumkin: oldingisining tanlovi, ochiq zakazi va menyu sonlari unga ko'rinmasin
+  const entered = (u) => { setScope('mine'); setFound(null); setSearch(false); setBadges({}); setAuthed(true, u); };
   const [period, setPeriodState] = useState(storedPeriod);
   const [menu, setMenu] = useState(false);
   const [badges, setBadges] = useState({});
@@ -238,11 +240,23 @@ export default function App({ first }) {
   useEffect(() => {
     if (authed !== true || !user || user.must_change_password) return undefined;
     loadBadges();
-    const t = setInterval(loadBadges, 5 * 60e3);
+    const t = setInterval(() => document.hidden || loadBadges(), 5 * 60e3);
     return () => clearInterval(t);
   }, [authed, user, loadBadges]);
 
-  useEffect(() => { if (authed === true && user && !user.must_change_password) loadFaces(); }, [authed, user]);
+  useEffect(() => { if (authed === true && user && !user.must_change_password) loadFaces(); }, [authed, user?.id, user?.must_change_password]);
+
+  // Panel kunlab ochiq turadi: yarim tundan keyin «Bu oy», «7 kun» yangi kunni ham olsin
+  useEffect(() => {
+    const roll = () => setPeriodState((p) => {
+      if (p.preset === 'custom') return p;
+      const r = presetRange(p.preset);
+      return r.from === p.from && r.to === p.to ? p : { preset: p.preset, ...r };
+    });
+    const t = setInterval(roll, 60e3);
+    document.addEventListener('visibilitychange', roll);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', roll); };
+  }, []);
 
   // Ctrl+K / Cmd+K — qidiruv (e.code: kirill klaviaturada ham ishlaydi). Ochiq oyna ustiga chiqmaydi.
   useEffect(() => {
@@ -279,7 +293,7 @@ export default function App({ first }) {
     try { localStorage.setItem('period', JSON.stringify(p)); } catch (e) { /* bo'sh */ }
   };
 
-  if (authed !== true) return <Login expired={authed === 'expired'} preload={(u) => u && warm(u)} onDone={(u) => setAuthed(true, u)} />;
+  if (authed !== true) return <Login expired={authed === 'expired'} preload={(u) => u && warm(u)} onDone={entered} />;
   const relogin = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => setAuthed(false));
   const refreshMe = () => api('/api/session').then((r) => setAuthed(true, r.user)).catch(() => {}); // profilda ism/rasm almashdi
   const signOut = async () => {

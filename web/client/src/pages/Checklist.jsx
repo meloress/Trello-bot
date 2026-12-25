@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellOff, X } from 'lucide-react';
-import { ROLE, api, can, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, runningPct, useApi } from '../lib';
+import { ROLE, can, fmtBall, fmtDay, fmtDt, fmtNum, fmtPct, go, qs, runningPct, useApi, useDetail } from '../lib';
 import { Bar as PctBar, Card, ErrorBox, Loading, Metric, PageHeader, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import CancelPenalty from '../components/CancelPenalty';
@@ -113,13 +113,9 @@ function Readiness({ notStarted }) {
 /** Bitta xodimning javoblari kunlar bo'yicha (matni bilan). */
 export function AnswersDialog({ person, period, onClose, onChanged, self = false }) {
   const ref = useRef(null);
-  const [answers, setAnswers] = useState(null);
-  useEffect(() => {
-    if (!person) return;
-    ref.current?.showModal();
-    setAnswers(null);
-    api(`/api/a/${self ? 'me/checklist' : `checklist/${person.id}`}?${qs(period)}`).then((d) => setAnswers(d.answers)).catch(() => setAnswers([]));
-  }, [person, period, self]);
+  const { data, error } = useDetail(person && `/api/a/${self ? 'me/checklist' : `checklist/${person.id}`}?${qs(period)}`);
+  const answers = data?.answers;
+  useEffect(() => { if (person && !ref.current.open) ref.current.showModal(); }, [person]);
   if (!person) return null;
   const byDay = new Map();
   for (const a of answers || []) byDay.set(a.day, [...(byDay.get(a.day) || []), a]);
@@ -140,7 +136,7 @@ export function AnswersDialog({ person, period, onClose, onChanged, self = false
         <button onClick={() => ref.current.close()} aria-label="Yopish" className="-m-2 shrink-0 rounded-lg p-3 text-soft hover:bg-sunken"><X size={18} /></button>
       </header>
       <div className="px-5 py-4">
-        {answers === null ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : (days.length ? days : [...byDay.keys()]).map((d) => {
+        {error ? <p className="text-[13px] text-bad" role="alert">Javoblar yuklanmadi: {error}</p> : !answers ? <p className="text-[13px] text-faint">Yuklanmoqda…</p> : (days.length ? days : [...byDay.keys()]).map((d) => {
           const c = person.cells?.[d];
           const list = byDay.get(d) || [];
           return (
@@ -277,7 +273,7 @@ export default function Checklist({ period }) {
         Hisob Checklist botining o'zinikidek: faqat savol yetib borgan (yoki botni bloklagan) yopilgan kunlar sanaladi — botni hech ochmagan xodimga savol
         yetmaydi va bu uning aybi emas. Shanba checklisti yakshanba kechqurun keladi, lekin shanba sanasiga yoziladi. Jarima — bekor qilinmaganlari.
       </p>
-      <AnswersDialog person={picked} period={period} onClose={() => setPicked(null)} onChanged={reload} />
+      <AnswersDialog person={picked && (data.people.find((x) => x.id === picked.id) || picked)} period={period} onClose={() => setPicked(null)} onChanged={reload} />
     </div>
   );
 }
