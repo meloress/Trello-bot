@@ -235,6 +235,7 @@ async def _send(
     *,
     reply_markup: InlineKeyboardMarkup | None = None,
     report_block: bool = True,
+    parse_mode: str | None = None,
 ) -> bool:
     """Bitta chatga (xodim yoki sex guruhi) xabar yuboradi. Xato tizimni
     qulatmaydi — faqat log qiladi.
@@ -244,7 +245,8 @@ async def _send(
     if telegram_id is None:
         return False
     try:
-        await bot.send_message(telegram_id, text, reply_markup=reply_markup)
+        await bot.send_message(telegram_id, text, reply_markup=reply_markup,
+                               **({"parse_mode": parse_mode} if parse_mode else {}))
         return True
     except TelegramForbiddenError:
         logger.warning("Xodim botni bloklagan yoki chatni o'chirgan (telegram_id=%s)", telegram_id)

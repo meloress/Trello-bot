@@ -108,7 +108,8 @@ async def _run() -> None:
     async def fake_admins():
         return [111, 222]
 
-    async def fake_send(bot, chat_id, text, *, reply_markup=None, report_block=True):
+    async def fake_send(bot, chat_id, text, *, reply_markup=None, report_block=True, parse_mode=None):
+        assert ("<code>" in text) == (parse_mode == "HTML"), text  # teg faqat HTML bilan, aks holda odam tegni ko'radi
         sent.append((bot, chat_id, text, report_block))
         markups.append(reply_markup.inline_keyboard[0][0].callback_data if reply_markup else None)
         return chat_id == 111
@@ -246,12 +247,12 @@ async def _run() -> None:
             assert sent == []
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "042917"}) == 502  # fake_send: 777 yetmadi
             assert [(c, "042917" in t) for _, c, t, _ in sent] == [(777, True)]
-            assert "kirish kodi" in sent[0][2]
+            assert "kirish kodi: <code>042917</code>\n" in sent[0][2]  # bir bosishda nusxa
             # Muhim amal kodi (2026-12-13): matn amalni aytadi — kirish kodi bilan adashtirilmaydi; noma'lum purpose — 400
             sent.clear()
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "x"}) == 400
             assert await status("POST", "/security/code", good, {"employee_id": 7, "code": "123456", "purpose": "password"}) == 502
-            assert "parolni almashtirish kodi: 123456" in sent[0][2] and "kirish kodi" not in sent[0][2], sent
+            assert "parolni almashtirish kodi: <code>123456</code>" in sent[0][2] and "kirish kodi" not in sent[0][2], sent
             # login_id berilsa — «Bu men emasman» tugmasi shu loginga; berilmasa/noto'g'ri bo'lsa — tugmasiz
             markups.clear()
             for lid in (61, None, "61", True, -1):

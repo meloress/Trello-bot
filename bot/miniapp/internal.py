@@ -271,16 +271,18 @@ async def security_code(request: web.Request) -> web.Response:
         return err("purpose")
     login_id = _login_id(body.get("login_id"))
     tail = " Pastdagi tugmani bosing — login darhol yopiladi." if login_id else ""
+    # <code> — Telegramda kodning ustiga bir bosishda nusxa olinadi (2026-12-25). Matnda foydalanuvchi yozgan narsa yo'q.
     if action:  # parol almashtirish / zaxira kod / loginlar — kirish kodi emas (2026-12-13)
-        text = (f"🔐 Web panel: {action} kodi: {code}\n\n"
+        text = (f"🔐 Web panel: {action} kodi: <code>{code}</code>\n\n"
                 "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
                 f"Siz hozir {action}ni so'ramagan bo'lsangiz — panelingiz kimdadir ochiq qolgan, kodni bermang.{tail}")
     else:
-        text = (f"🔐 Web panelga kirish kodi: {code}\n\n"
+        text = (f"🔐 Web panelga kirish kodi: <code>{code}</code>\n\n"
                 "5 daqiqa amal qiladi va bir marta ishlatiladi. Kodni hech kimga aytmang.\n"
                 f"Siz hozir panelga kirmayotgan bo'lsangiz — parolingizni kimdir bilib olgan.{tail}")
     kb = not_me_keyboard(login_id) if login_id else None
-    if not await notification_service._send(bot, employee.telegram_id, text, reply_markup=kb, report_block=False):
+    if not await notification_service._send(bot, employee.telegram_id, text, reply_markup=kb, report_block=False,
+                                             parse_mode="HTML"):
         return err("not_sent", 502)
     return web.json_response({"ok": True})
 
