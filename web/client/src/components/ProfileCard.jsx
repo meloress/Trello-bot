@@ -140,18 +140,17 @@ export default function ProfileCard({ me, onSaved }) {
     setBusy(false);
   };
   return (
-    <section className="pf-hero rounded-card border border-line bg-panel shadow-card">
-      <div className="pf-cover" />
-      <div className="flex flex-col gap-x-5 gap-y-3 px-5 pb-5 sm:flex-row sm:px-6">
-        <div className="relative z-[1] w-[104px] shrink-0">
-          <span className="pf-av font-display"><Face name={me.full_name} /></span>
+    <section className="rounded-card border border-line bg-panel">
+      <div className="flex flex-col gap-x-5 gap-y-3 p-5 sm:flex-row sm:p-6">
+        <div className="relative z-[1] w-[104px] shrink-0" style={{ '--av': '96px' }}>
+          <span className="pf-av"><Face name={me.full_name} /></span>
           <button type="button" onClick={() => file.current.click()} aria-label={photo ? 'Rasmni almashtirish' : "Rasm qo'yish"} title={photo ? 'Rasmni almashtirish' : "Rasm qo'yish"}
-            className="absolute -right-1 top-3 z-[2] grid h-9 w-9 place-items-center rounded-full border-[3px] border-panel bg-brand text-white hover:brightness-110">
+            className="absolute -right-1 -top-1 z-[2] grid h-9 w-9 place-items-center rounded-full border-[3px] border-panel bg-brand text-brand-ink">
             <Camera size={15} aria-hidden />
           </button>
           <input ref={file} type="file" accept="image/*" onChange={pick} className="hidden" aria-hidden tabIndex={-1} />
         </div>
-        <div className="min-w-0 flex-1 sm:pt-3">
+        <div className="min-w-0 flex-1">
           {editing ? <NameForm me={me} save={save} onDone={() => setEditing(false)} /> : (
             <h2 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink [overflow-wrap:anywhere]">{me.display_name || me.full_name}</h2>
           )}

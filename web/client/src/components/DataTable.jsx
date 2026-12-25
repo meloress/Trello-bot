@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
 import { cellText, downloadCsv } from '../lib';
 import { Button, Empty, cx } from './ui';
@@ -10,9 +10,6 @@ import { Button, Empty, cx } from './ui';
  */
 export default function DataTable({ columns, rows, initialSort, search = true, exportName, onRowClick, empty, rowTone, toolbar }) {
   const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
-  // Qatorlar faqat birinchi ochilishda ketma-ket chiqadi: saralashda React qatorni ko'chiradi va animatsiya qayta boshlanardi.
-  const [fresh, setFresh] = useState(true);
-  useEffect(() => { const t = setTimeout(() => setFresh(false), 800); return () => clearTimeout(t); }, []);
   const [q, setQ] = useState('');
 
   const shown = useMemo(() => {
@@ -54,7 +51,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Qidirish"
                 aria-label="Jadvaldan qidirish"
-                className="w-full rounded-full border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink transition-shadow placeholder:text-faint focus:border-brand focus:bg-panel focus:outline-none focus:ring-4 focus:ring-brand/10"
+                className="w-full rounded-lg border border-line bg-sunken py-1.5 pl-8 pr-3 text-[13px] text-ink transition-shadow placeholder:text-faint focus:border-brand focus:bg-panel focus:outline-none focus:ring-4 focus:ring-brand/10"
               />
             </label>
           )}
@@ -63,7 +60,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
           {shown.length > 1 && (
             <select aria-label="Saralash" value={sort ? `${sort.key}:${sort.dir}` : ''}
               onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort(key ? { key, dir: Number(dir) } : null); }}
-              className="rounded-full border border-line bg-sunken px-3 py-1.5 text-[13px] text-ink sm:hidden">
+              className="rounded-lg border border-line bg-sunken px-3 py-1.5 text-[13px] text-ink sm:hidden">
               <option value="">Saralash</option>
               {visible.filter((c) => c.label).flatMap((c) => [
                 <option key={`${c.key}:-1`} value={`${c.key}:-1`}>{c.label} ↓</option>,
@@ -115,7 +112,7 @@ export default function DataTable({ columns, rows, initialSort, search = true, e
                   tabIndex={onRowClick ? 0 : undefined}
                   onKeyDown={onRowClick ? (e) => { if (e.key !== 'Enter' || e.target !== e.currentTarget) return; e.preventDefault(); /* aks holda shu Enter ochilgan oynaning «Yopish»ini bosadi */ onRowClick(r, e.currentTarget); } : undefined}
                   className={cx(
-                    fresh && 'ui-row', 'border-b border-line transition-colors last:border-0',
+                    'border-b border-line transition-colors last:border-0',
                     onRowClick && 'dt-click cursor-pointer',
                     rowTone?.(r) === 'bad' && 'shadow-[inset_3px_0_0_rgb(var(--bad))]'
                   )}

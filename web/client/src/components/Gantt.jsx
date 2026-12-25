@@ -50,7 +50,7 @@ export default function Gantt({ rows, onOpen, empty }) {
                   {bars.map((b) => {
                     const span = b.e - b.s;
                     return (
-                      <span key={b.key} className={cx('gt-bar', `is-${b.kind === 'late' ? 'ontime' : b.kind}`)} style={{ ...pos(b.s, b.e), '--t': b.track }}
+                      <span key={b.key} className={cx('gt-bar', `is-${b.kind === 'late' ? 'ontime' : b.kind}`, b.e - b.cut > span * 0.7 && 'is-red')} style={{ ...pos(b.s, b.e), '--t': b.track }}
                         title={`${STAGE[b.key]}${b.kind === 'wait' ? ' (hali boshlanmagan)' : ''}: ${fmtDt(new Date(b.s).toISOString(), { time: false })} – ${b.e === now ? 'hozir' : fmtDt(new Date(b.e).toISOString(), { time: false })}`}>
                         {b.cut < b.e && <span className="gt-over" style={{ width: `${((b.e - b.cut) / span) * 100}%` }} />}
                         <span className={cx('gt-text', STAGE[b.key].length > 6 && 'is-long')}>{STAGE[b.key]}</span>

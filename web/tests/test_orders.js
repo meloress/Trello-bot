@@ -33,6 +33,8 @@ assert.deepStrictEqual(s.overdue.map((o) => [o.number, o.left]), [['1', -2]]);
 // 3-zakaz 12.12 — 6 kun qoldi: 7 kunlik oynaga kiradi; 2-zakaz 30.12 — kirmaydi
 assert.deepStrictEqual(s.due_soon.map((o) => [o.number, o.left]), [['3', 6]]);
 assert.deepStrictEqual(s.behind.map((o) => [o.number, o.stage_late]), [['2', 3]]);
+// zakaz oynasidagi bosqich ham shu bugungi sonni aytadi (tepada 3 kun, pastda boshqa son bo'lmasin)
+assert.strictEqual(s.behind[0].stages.find((x) => x.key === 'KROY').late_days, 3);
 // bosqichlar (2026-12-09): GIPLAB kroy ichida, o'rnida Raspil
 assert.deepStrictEqual(s.pipeline.map((p) => p.key), ['KONTROL', 'KROY', 'RASPIL', 'SEH', 'UST']);
 assert.strictEqual(s.pipeline.find((p) => p.key === 'RASPIL').now, 1);

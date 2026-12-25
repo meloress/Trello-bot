@@ -14,7 +14,7 @@ const weekday = (day) => WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()];
 
 // Katak holati: rang yolg'iz emas — legenda + sichqoncha ustida matn.
 export const CELL = {
-  full: { label: "Hammasiga javob berdi", cls: 'bg-good' },
+  full: { label: "Hammasiga javob berdi", cls: 'bg-brand' },
   partial: { label: 'Qisman javob berdi', cls: 'bg-warn' },
   none: { label: 'Umuman javob bermadi', cls: 'bg-bad' },
   blocked: { label: 'Botni bloklagan (jarima yoziladi)', cls: 'bg-bad/40 ring-1 ring-inset ring-bad' },
@@ -97,7 +97,7 @@ function Readiness({ notStarted }) {
   if (!notStarted.length) return null;
   const chips = (xs) => <div className="mt-2 flex flex-wrap gap-1.5">{xs.map((x) => <span key={x.id} className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[12.5px] text-ink">{x.name}</span>)}</div>;
   return (
-    <section className="rounded-card border border-warn/40 bg-warn/[0.06] px-5 py-4">
+    <section className="rounded-card border border-warn/40 bg-panel px-5 py-4">
       <h2 className="text-[15px] font-semibold text-ink">Savoli bor, lekin natija to'liq hisoblanmayapti</h2>
       {notStarted.length > 0 && (
         <div className="mt-3">
@@ -191,17 +191,17 @@ export default function Checklist({ period }) {
 
       <Readiness notStarted={data.not_started} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric obj="checklist" label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
+      <div className="ledger">
+        <Metric label="Javob foizi" value={fmtPct(t.pct)} sub={`${t.answered} / ${t.asked} savol · ${t.people} xodim`}
           tone={t.pct !== null && t.pct < 70 ? 'bad' : null}
           delta={t.pct !== null ? { cur: t.pct, prev: prev.pct, better: 'up', unit: 'pp', fmt: fmtNum } : null}
           spark={{ values: runningPct(fillDays(data.daily, data.range.from, data.range.to, { asked: 0, answered: 0 }), (d) => d.answered, (d) => d.asked), label: 'Davr boshidan har kuni: javob foizi' }} />
-        <Metric obj="good" label="To'liq javob berilgan kunlar" value={fmtPct(t.full_pct)}
+        <Metric label="To'liq javob berilgan kunlar" value={fmtPct(t.full_pct)}
           sub={`${t.full_days} / ${t.days} kun · ${t.zero_days} kun umuman javobsiz`}
           delta={t.full_pct !== null ? { cur: t.full_pct, prev: prev.full_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric obj="late" label="Kech yozilgan javoblar" value={t.late_answers} sub={`${data.settings?.deadline_time || '21:00'} dan keyin — qabul qilinadi, lekin jarima qoladi`}
+        <Metric label="Kech yozilgan javoblar" value={t.late_answers} sub={`${data.settings?.deadline_time || '21:00'} dan keyin — qabul qilinadi, lekin jarima qoladi`}
           tone={t.late_answers ? 'bad' : null} />
-        <Metric obj="ball" label="Jarima" value={t.penalty ? fmtBall(-t.penalty) : '0'}
+        <Metric label="Jarima" value={t.penalty ? fmtBall(-t.penalty) : '0'}
           sub={`${rate ? `odatda ${fmtNum(rate)} ball har javobsiz savolga` : ''}${t.cancelled ? ` · ${t.cancelled} kun jarimasi bekor qilingan` : ''}`}
           tone={t.penalty ? 'bad' : null}
           delta={{ cur: -t.penalty, prev: prevAny ? -prev.penalty : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />

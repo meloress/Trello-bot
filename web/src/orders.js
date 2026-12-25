@@ -31,7 +31,8 @@ function summarizeOrders(views, range, now = new Date()) {
     left: v.left, stage_late: v.stageLate, deadline: v.deadline, start: v.start, where: v.where,
     stopped: v.stopped, stop_hours: v.stop_hours, routes: v.routes,
     age_days: v.start ? daysBetween(tashkentDay(v.start), today) : null,
-    stages: v.stages,
+    // hozirgi bosqich kechikishi ham bugungi: bot yozgani ertalabdan beri eskirgan bo'lishi mumkin
+    stages: v.stageLate > 0 ? v.stages.map((s) => (s.key === v.current ? { ...s, late_days: v.stageLate } : s)) : v.stages,
   });
 
   const states = { late: 0, stopped: 0, kontrol: 0, ontime: 0 };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
-import Obj from './Obj';
+import Icon from './Icon';
 import { api, can, go, qs, roleName } from '../lib';
 import { searchHits } from '../gantt';
 import { STAGE } from './Orders';
@@ -29,9 +29,9 @@ export default function Palette({ pages, period, onClose, onOrder }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = useMemo(() => [
-    ...pages.map((n) => ({ id: `p-${n.id}`, text: n.label, sub: 'sahifa', obj: n.obj, run: () => go(n.id) })),
-    ...data.orders.map((v) => ({ id: `o-${v.number}`, text: v.title.replace(/\s+/g, ' ').trim(), sub: v.finished ? 'topshirilgan' : STAGE[v.current] || 'zakaz', obj: 'seh', run: () => onOrder(v) })),
-    ...data.people.map((e) => ({ id: `e-${e.id}`, text: e.full_name, sub: e.department || roleName(e), obj: 'me', run: () => go(`employees/${e.id}`) })),
+    ...pages.map((n) => ({ id: `p-${n.id}`, text: n.label, sub: 'sahifa', icon: n.icon, run: () => go(n.id) })),
+    ...data.orders.map((v) => ({ id: `o-${v.number}`, text: v.title.replace(/\s+/g, ' ').trim(), sub: v.finished ? 'topshirilgan' : STAGE[v.current] || 'zakaz', icon: 'korpus', run: () => onOrder(v) })),
+    ...data.people.map((e) => ({ id: `e-${e.id}`, text: e.full_name, sub: e.department || roleName(e), icon: 'me', run: () => go(`employees/${e.id}`) })),
   ], [pages, data, onOrder]);
   const hits = q.trim() ? searchHits(items, q, 9) : items.slice(0, pages.length);
   const cur = Math.min(at, hits.length - 1);
@@ -57,7 +57,7 @@ export default function Palette({ pages, period, onClose, onOrder }) {
         {hits.map((h, i) => (
           <li key={h.id} id={`cp-${i}`} role="option" aria-selected={i === cur} onClick={() => run(h)} onPointerMove={() => i !== cur && setAt(i)}
             className={cx('flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-[14px]', i === cur ? 'bg-brand/10 text-ink' : 'text-ink')}>
-            <Obj name={h.obj} size={26} />
+            <Icon name={h.icon} size={18} className={cx('shrink-0', i === cur ? 'text-brand' : 'text-faint')} />
             <span className="min-w-0 flex-1 truncate">{h.text}</span>
             <span className="shrink-0 text-[12.5px] text-soft">{h.sub}</span>
             <CornerDownLeft size={14} className={cx('hidden shrink-0 text-brand sm:block', i !== cur && 'invisible')} aria-hidden />

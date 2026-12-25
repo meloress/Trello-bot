@@ -689,11 +689,11 @@ export default function Users({ param }) {
         actions={<Button variant="primary" onClick={() => setOpen({ preset: null })}><UserPlus size={15} aria-hidden /> Login ochish</Button>}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric obj="users" label="Jami loginlar" value={counts.all} sub={`${linked} tasi xodimga bog'langan`} onClick={() => setFilter('all')} />
-        <Metric obj="good" label="Ishlayapti" value={counts.active} sub={`oxirgi 7 kunda ${recent} kishi kirgan`} onClick={() => setFilter('active')} />
-        <Metric obj="late" label="Hali kirmagan" value={counts.waiting} sub="o'z parolini hali qo'ymagan" onClick={() => setFilter('waiting')} />
-        <Metric obj="lock" label="O'chirilgan" value={counts.off} sub="bu loginlar bilan kirib bo'lmaydi" onClick={() => setFilter('off')} />
+      <div className="ledger">
+        <Metric label="Jami loginlar" value={counts.all} sub={`${linked} tasi xodimga bog'langan`} onClick={() => setFilter('all')} />
+        <Metric label="Ishlayapti" value={counts.active} sub={`oxirgi 7 kunda ${recent} kishi kirgan`} onClick={() => setFilter('active')} />
+        <Metric label="Hali kirmagan" value={counts.waiting} sub="o'z parolini hali qo'ymagan" onClick={() => setFilter('waiting')} />
+        <Metric label="O'chirilgan" value={counts.off} sub="bu loginlar bilan kirib bo'lmaydi" onClick={() => setFilter('off')} />
       </div>
 
       {getMe().rights.full && <MissingLogins employees={data.employees} onOpen={(id) => setOpen({ preset: id })} />}

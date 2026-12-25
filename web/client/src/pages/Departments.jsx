@@ -27,7 +27,7 @@ function DeptCard({ d, staff, onOpen }) {
         </p>
         {staff.length ? (
           <div className="mt-2.5 flex items-center gap-2">
-            <span className="flex -space-x-1.5">
+            <span className="flex gap-1">
               {staff.slice(0, 4).map((e) => <span key={e.id} className="rounded-full ring-2 ring-panel"><Avatar name={e.full_name} size={26} /></span>)}
             </span>
             <span className="min-w-0 truncate text-[12.5px] text-soft">
@@ -187,24 +187,24 @@ export default function Departments({ period }) {
     <div className={cx('space-y-5', loading && 'opacity-60')}>
       <PageHeader title="Bo'limlar" sub="Nazorat Trello bo'limlari: kim ishlaydi, davrdagi natija va hozirgi yuklama" />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric obj="departments" label="Faol bo'limlar" value={visible.length}
+      <div className="ledger">
+        <Metric label="Faol bo'limlar" value={visible.length}
           sub={empty.length ? `${empty.length} tasida xodim yo'q: ${empty.map((d) => d.name).join(', ')}` : 'hammasida xodim bor'}
           />
-        <Metric obj="ontime" label="Trello bosqichlari o'z vaqtida" value={fmtPct(onTime)}
+        <Metric label="Trello bosqichlari o'z vaqtida" value={fmtPct(onTime)}
           sub={`${sum('stages')} bosqich yakunlandi · ${sum('scored') - sum('on_time')} tasi kech`}
           tone={onTime !== null && onTime < 60 ? 'bad' : null}
           delta={onTime !== null ? { cur: onTime, prev: pct(sum('prev_on_time'), sum('prev_scored')), better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric obj="trello" label="Hozir ochiq ishlar" value={sum('open_now')} sub={sum('late_now') ? `${sum('late_now')} tasi muddatidan o'tgan` : "muddatidan o'tgani yo'q"}
+        <Metric label="Hozir ochiq ishlar" value={sum('open_now')} sub={sum('late_now') ? `${sum('late_now')} tasi muddatidan o'tgan` : "muddatidan o'tgani yo'q"}
           tone={sum('late_now') ? 'bad' : null} />
-        <Metric obj="ball" label="Bo'limlar balli" value={fmtBall(ball)} sub={`${sum('penalties')} ta jarima · xodimlar baliga qarab`}
+        <Metric label="Bo'limlar balli" value={fmtBall(ball)} sub={`${sum('penalties')} ta jarima · xodimlar baliga qarab`}
           tone={ball < 0 ? 'bad' : ball > 0 ? 'good' : null} delta={ballDelta(ball, prevAny ? prevBall : null)} />
       </div>
 
       {data.pipeline ? (
         <Pipeline o={{ pipeline: data.pipeline }} />
       ) : (
-        <Card title="Ishlab chiqarish oqimi"><p className="text-[13.5px] text-faint">Botning zakaz tahlili hali yig'ilmagan.</p></Card>
+        <Card title="Bosqichlar: reja va amalda"><p className="text-[13.5px] text-faint">Botning zakaz tahlili hali yig'ilmagan.</p></Card>
       )}
 
       <section>
@@ -243,7 +243,7 @@ export default function Departments({ period }) {
         />
       </Card>
       <p className="text-[12.5px] leading-relaxed text-faint">
-        "Ishlab chiqarish oqimi" — botning zakaz tahlili (Trello bilan birga yangilanadi, zakaz rasmlari bilan bir xil). Bo'lim kartalari va jadval — Trello'da kartaga
+        "Bosqichlar: reja va amalda" — botning zakaz tahlili (Trello bilan birga yangilanadi, zakaz rasmlari bilan bir xil). Bo'lim kartalari va jadval — Trello'da kartaga
         a'zo qilingan xodimlarning bosqichlari: o'z vaqtida foizi faqat muddati bor va 10 daqiqadan uzoq bosqichlardan hisoblanadi.
         Ball — bo'lim xodimlariga uchala botdan va qo'lda yozilgan jarima va bonuslar yig'indisi.
       </p>

@@ -1,16 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertTriangle, Check, Clock, Flag, PauseCircle, Truck, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, Clock, PauseCircle, X } from 'lucide-react';
 import { fmtDt, fmtNum, fmtPct } from '../lib';
-import { Card, Face, Status, cx, useCountUp } from './ui';
-import Obj from './Obj';
-import lineFilm from '../assets/line.mp4';
-import lineStill from '../assets/line.webp';
+import { Card, Face, Status, cx } from './ui';
 
 /* Zakazlar — botning zakaz tahlilidan (order_topics.view): Umumiy holatning asosiy qismi. */
 
 export const STAGE = { KONTROL: 'Kontrol', KROY: 'Kroy', RASPIL: 'Raspil', SEH: 'Seh', UST: 'Ustanovka' };
-const STAGE_OBJ = { KONTROL: 'kontrol', KROY: 'kroy', RASPIL: 'raspil', SEH: 'seh', UST: 'ust' };
 const STATES = [
   { key: 'late', label: 'Kechikmoqda', color: 'var(--st-bad)', hint: "topshirish muddati o'tgan yoki bosqich rejadan chiqqan" },
   { key: 'stopped', label: 'Stopda', color: 'var(--st-warn)', hint: "Trello'da stop listida" },
@@ -62,14 +58,14 @@ export function shortState(v) {
   return [v.left ? `${days(v.left)} qoldi` : 'bugun topshiriladi', v.left <= 2 ? 'text-warn' : 'text-soft'];
 }
 
-function Tile({ v, onOpen, i }) {
+function Tile({ v, onOpen }) {
   const late = lateBy(v);
   const [text, tone] = shortState(v);
   return (
     <button onClick={(e) => onOpen(v, e.currentTarget)} title={clean(v.title)} className={cx('bd-tile', late > 0 && 'is-late')}
-      style={{ '--heat': `${Math.round(6 + Math.min(late, 24) * 0.8)}%`, animationDelay: `${Math.min(i, 9) * 28}ms` }}>
+      style={late > 0 ? { '--late': `${Math.min(100, Math.round((late / LATE_FULL) * 100))}%` } : undefined}>
       <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="num font-display text-[13.5px] font-semibold text-ink">{v.number}</span>
+        <span className="num text-[14px] font-semibold text-ink">{v.number}</span>
         <span className={cx('num whitespace-nowrap text-[12px] font-medium', tone)}>{text}</span>
       </span>
       <span className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-soft">{shortName(v)}</span>
@@ -80,63 +76,24 @@ function Tile({ v, onOpen, i }) {
 /** "6 tasi kech" / "rejada" / filtrda "10 tadan" */
 const stationNote = (p, shown) => (shown !== undefined ? `${p.now} tadan` : p.now_late > 0 ? `${p.now_late} tasi kech` : p.now ? 'rejada' : "bo'sh");
 
-/**
- * Jonli sex (film/line.py): konveyerda shkaf besh bekatdan o'tib yig'iladi. Kadr teng beshga bo'linadi va ustunlar ustiga tushadi.
- * Bekat chirog'i zakazlardan: kech qolgani bor — qizil, bo'sh — o'chgan. Ekranda ko'rinmasa film to'xtaydi.
- */
-function Line({ pipeline, shown, onPick }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const v = ref.current;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return undefined; // rasm turadi
-    v.muted = true;
-    v.src = lineFilm;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); });
-    io.observe(v);
-    return () => { io.disconnect(); v.pause(); v.removeAttribute('src'); v.load(); };
-  }, []);
+/** Bosqich boshi: nomi, soni va kechikkanlar ulushi (chiziqda qizil qismi). */
+function LaneHead({ p, last, shown }) {
+  const filtered = shown !== undefined; // filtrda — topilganlar soni, izohi "9 tadan"
+  const late = filtered ? 0 : p.now_late;
+  const n = shown ?? p.now;
   return (
-    <div className="ln">
-      <div className="ln-in">
-        <video ref={ref} poster={lineStill} loop muted playsInline disablePictureInPicture disableRemotePlayback preload="none" tabIndex={-1} aria-hidden />
-        <ol>
-          {pipeline.map((p) => {
-            const n = shown?.[p.key];
-            const late = n === undefined && p.now_late > 0;
-            return (
-              <li key={p.key} className={cx(late ? 'is-late' : !(n ?? p.now) && 'is-empty')}>
-                <span className="ln-lamp" aria-hidden />
-                <button onClick={() => onPick(p.key)} className="ln-sign">
-                  <b className="num font-display">{n ?? p.now}</b>
-                  <span>{STAGE[p.key]}<small>{stationNote(p, n)}</small></span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+    <div className="bd-head">
+      <p className="flex items-center gap-1 text-[14px] font-semibold text-ink">{STAGE[p.key]}{!last && <ChevronRight size={15} className="text-faint" aria-hidden />}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className={cx('num text-[28px] font-semibold leading-none tracking-tight', n ? 'text-ink' : 'text-faint')}>{n}</span>
+        <span className={cx('text-[12.5px]', late > 0 ? 'font-medium text-bad' : 'text-soft')}>{stationNote(p, shown)}</span>
+      </p>
+      <span className="bd-meter" aria-hidden><i style={{ width: `${n && late ? (late / n) * 100 : 0}%` }} /></span>
     </div>
   );
 }
 
-/** Bosqich boshi: 3D buyumi, burchagida soni; keyingi bosqichga nuqtalar oqadi. `dup` — katta ekranda sex bekati ustida bor. */
-function LaneHead({ p, last, shown, dup }) {
-  const filtered = shown !== undefined; // filtrda bekat — topilganlar soni, izohi "9 tadan"
-  const late = !filtered && p.now_late > 0;
-  return (
-    <div className={cx('bd-head obj-host', dup && 'is-dup')}>
-      <span className="bd-obj"><Obj name={STAGE_OBJ[p.key]} size={52} /><b className={cx('num', late && 'is-late')}>{shown ?? p.now}</b></span>
-      <span className="min-w-0">
-        <span className="block text-[14px] font-semibold leading-tight text-ink">{STAGE[p.key]}</span>
-        <span className={cx('block whitespace-nowrap text-[12px]', late ? 'font-medium text-bad' : 'text-soft')}>
-          {stationNote(p, shown)}
-        </span>
-      </span>
-      {!last && <span className={cx('ui-flow bd-flow', !p.now && 'is-idle')} aria-hidden />}
-    </div>
-  );
-}
-
+const LATE_FULL = 30; // birka tagidagi chiziq: 30 kun va undan ko'p kechikish — to'la
 const LANE_MAX = 10; // undan ko'pi «yana N ta» ostida — taxta bir ekranga sig'sin
 
 /**
@@ -147,27 +104,23 @@ export function Board({ o, onOpen }) {
   const [focus, setFocus] = useState(null);
   const [more, setMore] = useState({});
   const total = o.open || 0;
-  const shownTotal = useCountUp(total);
   const pick = (k) => setFocus((f) => (f === k ? null : k));
   const list = o.list.filter(focus ? FOCUS[focus].test : () => true).sort(worstFirst);
   const lost = list.filter((v) => !STAGE[v.current]);
-  const lanes = useRef({});
-  const toLane = (k) => lanes.current[k]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const facts = [
     { k: 'overdue', n: o.overdue.length, label: "muddati o'tgan", bad: o.overdue.length > 0 },
     { k: 'due', n: o.due_soon.length, label: '7 kunda topshiriladi' },
   ];
   return (
     <section className="bd-wrap rounded-card border border-line bg-panel shadow-card" aria-label="Ishlab chiqarishdagi zakazlar">
-      <div className="bd-night night">
       <div className="bd-top">
         <p className="flex items-baseline gap-2.5">
-          <span className="num font-display text-[46px] font-semibold leading-none tracking-tight text-ink">{shownTotal}</span>
+          <span className="num font-display text-[46px] font-semibold leading-none tracking-tight text-ink">{total}</span>
           <span className="text-[13.5px] leading-snug text-soft"><b className="block text-[15px] font-semibold text-ink">zakaz ishda</b>
             {o.avg_age_days !== null ? `o'rtacha ${fmtNum(o.avg_age_days)} kundan beri` : ''}</span>
         </p>
         <div className="min-w-0">
-          <div className="ui-reveal flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full bg-sunken" role="img"
+          <div className="flex h-2 w-full gap-[2px] overflow-hidden rounded-sm bg-sunken" role="img"
             aria-label={STATES.map((s) => `${s.label}: ${o.states[s.key]}`).join(', ')}>
             {STATES.filter((s) => o.states[s.key]).map((s) => (
               <span key={s.key} className="bd-share" style={{ flexGrow: o.states[s.key], background: s.color, opacity: focus && focus !== s.key ? 0.25 : 1 }} />
@@ -178,7 +131,7 @@ export function Board({ o, onOpen }) {
               const n = o.list.filter(FOCUS[s.key].test).length; // stopdagi zakaz kechikkan bo'lsa ham stopda sanaladi (chiziqda — bir marta)
               return (
                 <button key={s.key} onClick={() => pick(s.key)} aria-pressed={focus === s.key} title={s.hint} disabled={!n} className="bd-pick">
-                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />{s.label} <b className="num">{n}</b>
+                  <span className="h-2 w-2 rounded-[2px]" style={{ background: s.color }} aria-hidden />{s.label} <b className="num">{n}</b>
                 </button>
               );
             })}
@@ -197,8 +150,6 @@ export function Board({ o, onOpen }) {
           </a>
         </div>
       </div>
-      <Line pipeline={o.pipeline} onPick={toLane} shown={focus ? Object.fromEntries(o.pipeline.map((p) => [p.key, list.filter((v) => v.current === p.key).length])) : undefined} />
-      </div>
       {focus && (
         <p className="flex flex-wrap items-center gap-x-3 border-b border-line bg-brand/[0.06] px-5 py-2 text-[13px] text-ink" role="status">
           {FOCUS[focus].title}: {list.length} ta zakaz ko'rsatilyapti
@@ -210,10 +161,10 @@ export function Board({ o, onOpen }) {
           const rows = list.filter((v) => v.current === p.key);
           const cut = more[p.key] ? rows : rows.slice(0, LANE_MAX);
           return (
-            <li key={p.key} className="bd-lane" ref={(el) => { lanes.current[p.key] = el; }}>
-              <LaneHead dup p={p} last={i === o.pipeline.length - 1} shown={focus ? rows.length : undefined} />
+            <li key={p.key} className="bd-lane">
+              <LaneHead p={p} last={i === o.pipeline.length - 1} shown={focus ? rows.length : undefined} />
               <div className="bd-tiles">
-                {cut.map((v, k) => <Tile key={v.number} v={v} onOpen={onOpen} i={k} />)}
+                {cut.map((v) => <Tile key={v.number} v={v} onOpen={onOpen} />)}
                 {rows.length > LANE_MAX && (
                   <button onClick={() => setMore({ ...more, [p.key]: !more[p.key] })} className="rounded-lg py-1.5 text-[12.5px] font-medium text-brand hover:bg-sunken">
                     {more[p.key] ? "Kamroq ko'rsatish" : `Yana ${rows.length - LANE_MAX} ta`}
@@ -249,10 +200,10 @@ export function Pipeline({ o }) {
                 <>
                   {p.avg_days !== null && (
                     <dl className="bd-dur">
-                      <dt>amalda</dt><dd><span className={cx('ui-grow', p.avg_plan_days !== null && p.avg_days > p.avg_plan_days ? 'bg-bad' : 'bg-good')} style={{ width: `${(p.avg_days / max) * 100}%` }} /></dd>
+                      <dt>amalda</dt><dd><span className={cx(p.avg_plan_days !== null && p.avg_days > p.avg_plan_days ? 'bg-bad' : 'bg-brand')} style={{ width: `${(p.avg_days / max) * 100}%` }} /></dd>
                       <dd className="num font-semibold text-ink">{days(fmtNum(p.avg_days))}</dd>
                       {p.avg_plan_days !== null && (<>
-                        <dt>reja</dt><dd><span className="ui-grow bg-faint/60" style={{ width: `${(p.avg_plan_days / max) * 100}%` }} /></dd>
+                        <dt>reja</dt><dd><span className="bg-faint/50" style={{ width: `${(p.avg_plan_days / max) * 100}%` }} /></dd>
                         <dd className="num">{days(fmtNum(p.avg_plan_days))}</dd>
                       </>)}
                     </dl>
@@ -296,28 +247,24 @@ export function OrderState({ v }) {
 const stageKind = (s, order) => (s.late_days > 0 ? 'late' : s.key === order.current ? 'cur' : s.real_e ? 'done' : s.done && !(s.real_s || s.real_e) ? 'skip' : 'todo');
 
 /**
- * Zakaz yo'li xaritasi: bekatlar Kontrol → … → Ustanovka, yo'l hozirgi bekatgacha chizilib boradi, mashina shu yerga yetib keladi.
+ * Zakaz yo'li xaritasi: bekatlar Kontrol → … → Ustanovka, chiziq hozirgi bekatgacha to'ldirilgan.
  * Har bekat ustida kim ishlagani (bosh harflar), ostida rejaga nisbatan: «+N kun» kech / «vaqtida» / «hozir».
  */
 function RouteMap({ order }) {
   const st = order.stages;
   const at = order.current ? Math.max(0, st.findIndex((s) => s.key === order.current)) : st.length - 1;
   const pos = (k) => (k / (st.length - 1)) * 100;
-  const lateAny = st.some((s) => s.late_days > 0);
   return (
     <div className="rm" role="img" aria-label={st.map((s) => `${STAGE[s.key]}: ${s.late_days > 0 ? `${s.late_days} kun kech` : stageKind(s, order) === 'cur' ? 'hozir shu yerda' : s.real_e ? "o'z vaqtida" : 'hali emas'}`).join('; ')}>
       <div className="rm-road">
-        <span className={cx('rm-fill', lateAny && 'is-late')} style={{ '--to': `${pos(at)}%` }} />
-        <span className={cx('rm-car', !order.current && 'is-done')} style={{ '--at': pos(at) }}>
-          {order.current ? <Truck size={14} strokeWidth={2.4} /> : <Flag size={13} strokeWidth={2.6} />}
-        </span>
+        <span className="rm-fill" style={{ '--to': `${pos(at)}%` }} />
       </div>
       <ol>
         {st.map((s, k) => {
           const kind = stageKind(s, order);
           const who = (s.who || '').split(/\s*·\s*/).filter(Boolean).slice(0, 2);
           return (
-            <li key={s.key} className={cx('rm-stop', `is-${kind}`)} style={{ left: `${pos(k)}%`, animationDelay: `${200 + k * 110}ms` }}>
+            <li key={s.key} className={cx('rm-stop', `is-${kind}`)} style={{ left: `${pos(k)}%` }}>
               <span className="rm-who">
                 {who.map((n) => <span key={n} title={n}><Face name={n} /></span>)}
               </span>
@@ -363,13 +310,12 @@ export function OrderDialog({ order, onClose }) {
           const real = s.real_s || s.real_e;
           const kind = stageKind(s, order);
           return (
-            <li key={s.key} className={cx('ui-tl relative grid grid-cols-[28px_1fr] gap-x-3 pb-5 last:pb-0', `is-${kind}`)} style={{ animationDelay: `${120 + i * 70}ms` }}>
+            <li key={s.key} className={cx('ui-tl relative grid grid-cols-[28px_1fr] gap-x-3 pb-5 last:pb-0', `is-${kind}`)}>
               {i < order.stages.length - 1 && <span className="ui-tl-line absolute bottom-0 left-[13px] top-[30px] w-0.5 rounded-full" aria-hidden />}
               <span className="ui-tl-node mt-0.5" aria-hidden>
                 {kind === 'done' ? <Check size={14} strokeWidth={3} /> : kind === 'late' ? <AlertTriangle size={13} strokeWidth={2.6} /> : null}
               </span>
-              <div className={cx('obj-host relative min-w-0 rounded-xl py-2.5 pl-3.5 pr-[78px]', cur ? 'bg-brand/[0.07] ring-1 ring-brand/25' : 'bg-sunken/60')}>
-                <Obj name={STAGE_OBJ[s.key]} size={64} className={cx('tl-obj', kind === 'todo' && 'is-dim')} />
+              <div className={cx('min-w-0 rounded-lg px-3.5 py-2.5', cur ? 'bg-brand/[0.07] ring-1 ring-brand/25' : 'bg-sunken/60')}>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-[14px] font-semibold text-ink">
                     {STAGE[s.key]}{cur && <span className="ml-1.5 text-[12px] font-medium text-brand">hozir shu yerda</span>}

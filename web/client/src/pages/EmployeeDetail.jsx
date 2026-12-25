@@ -4,7 +4,7 @@ import {
   UserCheck, UserRound, UserX, Users, Wallet,
 } from 'lucide-react';
 import { ROLE, STAGE_STATUS, roleName, api, ballTone, can, canEditEmployee, explainBall, fmtBall, fmtDay, fmtDt, fmtHours, fmtNum, fmtPct, go, qs, useApi, useFace } from '../lib';
-import { Button, Card, ErrorBox, Face, Loading, Metric, Status, cx, useCountUp } from '../components/ui';
+import { Button, Card, ErrorBox, Face, Loading, Metric, Status, cx } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { BallChart, SOURCES, fillDays } from '../components/charts';
 import { Avatar, EmployeeForm } from './Employees';
@@ -69,7 +69,7 @@ function Attention({ data }) {
   }
   if (!items.length) return null;
   return (
-    <section className="rounded-card border border-bad/30 bg-bad/[0.04] px-5 py-4">
+    <section className="rounded-card border border-bad/30 bg-panel px-5 py-4">
       <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink"><AlertTriangle size={16} className="text-bad" aria-hidden />Hozir kechikayotganlari ({items.length})</h2>
       <ul className="mt-2 grid gap-x-6 gap-y-2 md:grid-cols-2">
         {items.map((x) => (
@@ -190,13 +190,11 @@ export default function EmployeeDetail({ period, param }) {
   return <div className="space-y-5">{back}<EmployeeView data={data} period={period} loading={loading} reload={reload} /></div>;
 }
 
-const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
 
 /** Profil boshi: rangli muqova, katta avatar, ism, jami ball (sanaydi), reytingdagi o'rni va shaxsiy ma'lumotlar. */
 function ProfileHero({ data, self, actions }) {
   const e = data.employee;
   const p = data.profile || {};
-  const ball = useCountUp(fmtBall(e.total));
   const nick = useFace(e.full_name)?.nick;
   const facts = [
     [Building2, "Bo'lim", e.department],
@@ -210,24 +208,18 @@ function ProfileHero({ data, self, actions }) {
   const rank = data.rank;
   const diff = e.prev_total === null || e.prev_total === undefined ? null : Math.round((e.total - e.prev_total) * 100) / 100;
   return (
-    <section className="pf-hero rounded-card border border-line bg-panel shadow-card">
-      <div className="pf-cover">
-        <div className="relative flex items-start justify-between gap-3 px-5 pt-4 sm:px-6">
-          <span className="pf-tag">{self ? 'Mening sahifam' : 'Xodim kartasi'}</span>
-          {actions}
-        </div>
-      </div>
-      <div className="px-5 pb-5 sm:px-6">
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-          <span className="pf-av font-display" aria-hidden><Face name={e.full_name} /></span>
-          <div className="min-w-[12rem] flex-1 pt-3">
+    <section className="rounded-card border border-line bg-panel">
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+          <span className="pf-av" aria-hidden><Face name={e.full_name} /></span>
+          <div className="min-w-[12rem] flex-1">
             <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">{e.full_name}</h1>
             <p className="mt-1 text-[14px] text-soft">{roleName(e, true)}{e.department ? ` · ${e.department}` : ''}{nick && !self ? ` · o'ziga qo'ygan ismi: ${nick}` : ''}</p>
           </div>
           {!data.hide_score && <div className="flex w-full gap-3 sm:w-auto">
             <div className="pf-tile min-w-0 flex-1 sm:flex-none">
               <span className="text-[12px] font-medium text-faint">Jami ball · davrda</span>
-              <span className={cx('num font-display text-[28px] font-bold leading-none', e.total ? ballTone(e.total) : 'text-ink')}>{ball}</span>
+              <span className={cx('num text-[28px] font-semibold leading-none', e.total ? ballTone(e.total) : 'text-ink')}>{fmtBall(e.total)}</span>
               <span className="text-[12px] text-soft">
                 {e.penalties} jarima{diff !== null && diff !== 0 ? <> · oldingidan <span className={ballTone(diff)}>{fmtBall(diff)}</span></> : ''}
               </span>
@@ -235,19 +227,20 @@ function ProfileHero({ data, self, actions }) {
             {rank && (
               <div className="pf-tile min-w-0 flex-1 sm:flex-none">
                 <span className="text-[12px] font-medium text-faint">Reytingda</span>
-                <span className="flex items-center gap-2.5">
-                  <span className={cx('pf-medal num font-display', rank.place <= 3 ? MEDAL[rank.place] : 'is-plain')}>{rank.place}</span>
-                  <span className="text-[13px] leading-tight text-soft"><b className="font-semibold text-ink">{rank.place}-o'rin</b><br />{rank.of} kishi ichida</span>
+                <span className="flex items-baseline gap-1.5">
+                  <b className="num text-[28px] font-semibold leading-none text-ink">{rank.place}</b>
+                  <span className="text-[13px] text-soft">/ {rank.of} kishi</span>
                 </span>
                 <span className="text-[12px] text-soft">ishchi va brigadirlar, ball bo'yicha</span>
               </div>
             )}
           </div>}
+          {actions}
         </div>
-        <dl className="pf-facts mt-5 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-line pt-4 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+        <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-line pt-4 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {facts.map(([Icon, label, value]) => (
             <div key={label} className="flex min-w-0 items-center gap-3">
-              <span className="pf-ico" aria-hidden><Icon size={16} /></span>
+              <Icon size={17} strokeWidth={1.6} className="shrink-0 text-faint" aria-hidden />
               <div className="min-w-0">
                 <dt className="text-[12px] text-faint">{label}</dt>
                 <dd className="truncate text-[14px] font-medium text-ink">{value}</dd>
@@ -330,18 +323,18 @@ export function EmployeeView({ data, period, loading, reload, self = false }) {
       <Attention data={data} />
       {manage && can('users.manage') && <PanelAccess employee={e} />}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric obj="orders" label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
+      <div className="ledger">
+        <Metric label="Zakaz bosqichlari rejada" value={fmtPct(os?.on_time_pct ?? null)}
           sub={os ? `${os.done} bosqich tugatdi · ${os.late} tasi kech${os.avg_late_days ? ` (o'rtacha +${fmtNum(os.avg_late_days)} kun)` : ''}` : "bot tahlili hali yig'ilmagan"}
           tone={os && os.on_time_pct !== null && os.on_time_pct < 60 ? 'bad' : null} />
-        <Metric obj="trello" label="Hozir qo'lida" value={(os?.now || 0) + e.open_now + vOpen}
+        <Metric label="Hozir qo'lida" value={(os?.now || 0) + e.open_now + vOpen}
           sub={`${os?.now || 0} zakaz bosqichi${os?.now_late ? ` (${os.now_late} kech)` : ''} · ${e.open_now} Trello · ${vOpen} vazifa${vp?.overdue ? ` (${vp.overdue} kech)` : ''}`}
           tone={os?.now_late || e.late_now || vp?.overdue ? 'bad' : null} />
-        <Metric obj="checklist" label="Checklist javobi" value={fmtPct(clPct)}
+        <Metric label="Checklist javobi" value={fmtPct(clPct)}
           sub={cp ? `${cp.answered} / ${cp.asked} savol · ${cp.days} kun` : data.checklist ? "davrda savol yuborilmagan" : "checklist botiga bog'lanmagan"}
           tone={clPct !== null && clPct !== undefined && clPct < 70 ? 'bad' : null}
           delta={e.checklist_pct !== null ? { cur: e.checklist_pct, prev: e.prev_checklist_pct, better: 'up', unit: 'pp', fmt: fmtNum } : null} />
-        <Metric obj="tasks" label="Vazifalar o'z vaqtida" value={fmtPct(vp?.on_time_pct ?? null)}
+        <Metric label="Vazifalar o'z vaqtida" value={fmtPct(vp?.on_time_pct ?? null)}
           sub={vp ? `${vp.given} berildi · ${vp.done} yopildi · ${vp.late} kech${vp.refused ? ` · ${vp.refused} rad etdi` : ''}` : "davrda vazifa berilmagan"}
           tone={vp?.on_time_pct !== null && vp?.on_time_pct !== undefined && vp.on_time_pct < 70 ? 'bad' : null} />
       </div>

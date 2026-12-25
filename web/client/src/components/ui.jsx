@@ -1,7 +1,6 @@
-import { createContext, forwardRef, useContext, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { formatParts, numberParts, sparkPath, useFace } from '../lib';
-import Obj from './Obj';
+import { forwardRef, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox } from 'lucide-react';
+import { sparkPath, useFace } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -11,65 +10,6 @@ export function Face({ name }) {
   const [broken, setBroken] = useState(null); // ochilmagan rasm manzili
   if (photo && photo !== broken) return <img src={photo} alt="" onError={() => setBroken(photo)} draggable={false} className="h-full w-full rounded-full object-cover" />;
   return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-}
-
-const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/**
- * Formatlangan raqamni sanab ko'rsatadi: birinchi marta 0 dan, keyin avvalgi qiymatdan yangisiga (380 ms).
- * Son bo'lmagan qiymat ("—", "3 / 10") o'zgarmay qaytadi; animatsiya o'chirilgan bo'lsa — darhol yakuniy qiymat.
- */
-export function useCountUp(value) {
-  const parts = numberParts(value);
-  const target = parts?.n;
-  const last = useRef(0);
-  const [x, setX] = useState(() => (reduceMotion() ? target : 0));
-  useEffect(() => {
-    if (target === undefined) return undefined;
-    if (reduceMotion()) { last.current = target; setX(target); return undefined; }
-    const from = last.current;
-    let t0 = performance.now();
-    let raf;
-    const step = (t) => {
-      if (document.documentElement.classList.contains('entering')) t0 = t; // kirish yorug'ligi ostida sanab yubormasin
-      const k = Math.max(0, Math.min(1, (t - t0) / 380));
-      const v = from + (target - from) * (1 - (1 - k) ** 3);
-      last.current = v;
-      setX(k < 1 ? v : target);
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
-  return parts ? formatParts(parts, x ?? target) : value;
-}
-
-/**
- * 3D egilish: `.ui-tilt` elementi sichqoncha tomonga og'adi (`data-tilt` — eng katta burchak, default 7°).
- * Bitta umumiy tinglovchi; faqat sichqonchali qurilmada va animatsiya yoqilgan bo'lsa.
- */
-export function installTilt() {
-  if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches || reduceMotion()) return;
-  let el = null;
-  let raf = 0;
-  const reset = (t) => { t.classList.remove('is-tilting'); t.style.removeProperty('--rx'); t.style.removeProperty('--ry'); };
-  document.addEventListener('pointermove', (e) => {
-    const t = e.target instanceof Element ? e.target.closest('.ui-tilt') : null;
-    if (t !== el) { if (el) reset(el); el = t; }
-    if (!t) return;
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => {
-      const r = t.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      const max = Number(t.dataset.tilt) || 7;
-      t.classList.add('is-tilting');
-      t.style.setProperty('--ry', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
-      t.style.setProperty('--rx', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
-      t.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
-      t.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-    });
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => { if (el) reset(el); el = null; });
 }
 
 export function Card({ title, hint, actions, children, className, pad = true }) {
@@ -90,26 +30,24 @@ export function Card({ title, hint, actions, children, className, pad = true }) 
 }
 
 /** Ko'rsatkich: katta raqam + izoh. `tone` — good/bad (faqat ma'noli holat uchun). */
-export function Metric({ label, value, sub, tone, onClick, delta, spark, obj }) {
-  const shown = useCountUp(value);
+export function Metric({ label, value, sub, tone, onClick, delta, spark }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
       onClick={onClick}
       className={cx(
-        'ui-tilt flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-4 py-3.5 text-left shadow-card',
-        onClick && 'hover:border-brand/50'
+        'metric flex min-w-0 flex-col gap-1 rounded-card border border-line bg-panel px-5 py-4 text-left',
+        onClick && 'transition-colors hover:bg-sunken'
       )}
     >
-      {obj && <Obj name={obj} size={54} className="metric-obj" />}
-      <span className={cx('text-[13px] text-soft', obj && 'pr-11')}>{label}</span>
+      <span className="text-[13px] text-soft">{label}</span>
       <span
         className={cx(
-          'num font-display text-[21px] font-semibold leading-tight tracking-tight sm:text-[26px]',
+          'num font-display text-[24px] font-semibold leading-tight tracking-tight sm:text-[28px]',
           tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : 'text-ink'
         )}
       >
-        {shown ?? '—'}
+        {value ?? '—'}
       </span>
       {sub && <span className="text-[12.5px] leading-snug text-faint">{sub}</span>}
       {delta && <Delta {...delta} />}
@@ -125,18 +63,18 @@ export function Spark({ values, tone, label }) {
   if (!p) return null;
   const color = tone === 'bad' ? 'var(--st-bad)' : tone === 'good' ? 'var(--st-good)' : 'rgb(var(--brand))';
   return (
-    <span className="ui-wipe relative mt-1.5 block h-7 w-full" role="img" aria-label={label}>
+    <span className="relative mt-1.5 block h-7 w-full" role="img" aria-label={label}>
       <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.22" />
+            <stop offset="0" stopColor={color} stopOpacity="0.12" />
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={p.area} fill={`url(#${id})`} />
-        <path d={p.line} fill="none" stroke={color} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <path d={p.line} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="ui-spark-dot absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${p.last.x}%`, top: `${p.last.y}%`, background: color, color }} aria-hidden />
+      <span className="ui-spark-dot absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${p.last.x}%`, top: `${p.last.y}%`, background: color, color }} aria-hidden />
     </span>
   );
 }
@@ -157,7 +95,7 @@ export function Delta({ cur, prev, better = 'up', unit = '', fmt = (v) => String
   return (
     <span className={cx('inline-flex flex-wrap items-center gap-x-1 text-[12px] font-medium', good ? 'text-good' : 'text-bad')}>
       <span className="inline-flex items-center whitespace-nowrap">
-        <Arrow size={13} aria-hidden className="ui-pop" />
+        <Arrow size={13} aria-hidden />
         {diff > 0 ? '+' : '−'}
         {fmt(Math.abs(diff))}
         {unit === 'pp' ? ' p.p.' : ''}
@@ -173,7 +111,7 @@ export function Status({ tone, children }) {
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 justify-self-start whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium',
+        'inline-flex items-center gap-1 justify-self-start whitespace-nowrap rounded px-2 py-0.5 text-[12px] font-medium',
         tone === 'bad' && 'bg-bad/10 text-bad',
         tone === 'good' && 'bg-good/10 text-good',
         tone === 'warn' && 'bg-warn/10 text-warn',
@@ -212,7 +150,7 @@ export function Button({ variant = 'ghost', className, ...props }) {
     <button
       {...props}
       className={cx(
-        'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100 sm:min-h-0',
+        'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 disabled:opacity-50 sm:min-h-0',
         variant === 'primary' && 'bg-brand text-brand-ink hover:bg-brand/90',
         variant === 'ghost' && 'border border-line bg-panel text-ink hover:bg-sunken',
         variant === 'danger' && 'bg-bad text-panel hover:bg-bad/90',
@@ -231,8 +169,8 @@ export function Loading({ compact }) {
         ['w-3/4', 'w-full', 'w-5/6', 'w-2/3'].map((w) => <div key={w} className={cx('skel h-4 rounded-md', w)} aria-hidden />)
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="skel h-[96px]" aria-hidden />)}
+          <div className="ledger">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="skel h-[104px] !rounded-none" aria-hidden />)}
           </div>
           <div className="skel h-[280px]" aria-hidden />
           <div className="skel h-[180px]" aria-hidden />
@@ -244,7 +182,7 @@ export function Loading({ compact }) {
 
 export function ErrorBox({ error, onRetry }) {
   return (
-    <div className="rounded-card border border-bad/30 bg-bad/5 px-5 py-4 text-[14px] text-bad">
+    <div className="rounded-card border border-bad/30 bg-panel px-5 py-4 text-[14px] text-bad">
       Ma'lumot olinmadi: {String(error).replace(/\.$/, '')}.{' '}
       {onRetry && (
         <button className="font-medium underline" onClick={onRetry}>
@@ -256,29 +194,24 @@ export function ErrorBox({ error, onRetry }) {
 }
 
 /**
- * Bo'sh holat: kichik rasm + bir og'iz izoh. tone="good" — "hammasi joyida" (yashil belgi), aks holda bo'sh quti.
+ * Bo'sh holat: kichik belgi + bir og'iz izoh. tone="good" — "hammasi joyida".
  * compact — kartaning ichida (kamroq joy).
  */
 export function Empty({ children, tone, compact }) {
   const good = tone === 'good';
   return (
     <div className={cx('flex flex-col items-center gap-2.5 px-4 text-center text-[13.5px] leading-snug', compact ? 'py-6' : 'py-10', good ? 'text-soft' : 'text-faint')}>
-      <Obj name={good ? 'good' : 'empty'} size={compact ? 64 : 88} className="ui-empty" />
+      {good ? <CheckCircle2 size={24} strokeWidth={1.5} className="text-good" aria-hidden /> : <Inbox size={24} strokeWidth={1.5} aria-hidden />}
       <span className="max-w-[360px]">{children}</span>
     </div>
   );
 }
 
-/** Ochiq sahifaning 3D buyumi (App.jsx beradi) — PageHeader yonida turadi va sichqonchaga qarab buriladi. */
-export const PageObj = createContext(null);
-
 export function PageHeader({ title, sub, actions }) {
-  const obj = useContext(PageObj);
   return (
-    <div className="ph mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-      {obj && <Obj name={obj} size={124} follow className="ph-obj" />}
+    <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="min-w-0 flex-1 basis-[200px]">
-        <h1 className="text-balance font-display text-[24px] font-semibold leading-tight tracking-tight text-ink [overflow-wrap:anywhere] sm:text-[30px]">{title}</h1>
+        <h1 className="text-balance font-display text-[24px] font-semibold leading-tight tracking-[-.02em] text-ink [overflow-wrap:anywhere] sm:text-[28px]">{title}</h1>
         {sub && <p className="mt-1.5 max-w-[72ch] text-pretty text-[13.5px] leading-snug text-soft">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -293,7 +226,7 @@ export function Bar({ pct, tone = 'brand' }) {
     <div className="flex items-center gap-2">
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-sunken">
         <div
-          className={cx('ui-grow h-full rounded-full', tone === 'bad' ? 'bg-bad' : tone === 'good' ? 'bg-good' : 'bg-brand')}
+          className={cx('h-full rounded-full', tone === 'bad' ? 'bg-bad' : 'bg-brand')}
           style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
         />
       </div>

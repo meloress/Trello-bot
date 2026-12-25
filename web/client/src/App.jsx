@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { LogOut, Menu, Moon, RefreshCw, Search, Sun, X } from 'lucide-react';
 import { MONTHS, PRESETS, api, can, currentUser, loadFaces, onSudo, presetRange, qs, setMe, tashkentToday, useRoute, warmUp } from './lib';
 import { askSudo } from './components/SudoDialog';
 import Palette from './components/Palette';
 import { OrderDialog } from './components/Orders';
-import { PageObj, Segmented, cx, installTilt } from './components/ui';
-import Obj, { installSwing } from './components/Obj';
+import { Segmented, cx } from './components/ui';
+import Icon from './components/Icon';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import Employees from './pages/Employees';
@@ -28,40 +27,40 @@ import { Avatar } from './pages/Employees';
 // Guruhlar: zakaz oqimi va odamlar. `badge` — /api/a/badges kaliti va uning ma'nosi (menyuda son + izoh).
 const GROUPS = [
   // Loginga bog'langan xodimning o'z sahifasi (ishchi logini faqat shuni ko'radi); bosh sahifa bo'lmaydi, agar boshqasi ochiq bo'lsa
-  { label: 'Shaxsiy', items: [{ id: 'me', label: 'Mening sahifam', obj: 'me', page: MyPage, self: true }] },
+  { label: 'Shaxsiy', items: [{ id: 'me', label: 'Mening sahifam', icon: 'me', page: MyPage, self: true }] },
   {
     label: 'Ishlab chiqarish',
     items: [
-      { id: 'overview', label: 'Umumiy holat', obj: 'overview', page: Overview, scoped: true },
-      { id: 'orders', label: 'Zakaz bosqichlari', obj: 'orders', page: Orders, scoped: true, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
-      { id: 'departments', label: "Bo'limlar", obj: 'departments', page: Departments, scoped: true },
+      { id: 'overview', label: 'Umumiy holat', icon: 'overview', page: Overview, scoped: true },
+      { id: 'orders', label: 'Zakaz bosqichlari', icon: 'orders', page: Orders, scoped: true, badge: ['orders', "ta zakaz kechikmoqda: topshirish muddati o'tgan yoki bosqich rejadan chiqqan"] },
+      { id: 'departments', label: "Bo'limlar", icon: 'departments', page: Departments, scoped: true },
       // TZ §1: ikki alohida bo'lim; ikkalasi bitta 'packing' huquqi bilan ochiladi (allowed: n.right || n.id)
-      { id: 'packing', label: 'Fasad upakovka', obj: 'packing', page: Packing, props: { kind: 'fasad' }, scoped: true, badge: ['packing_fasad', 'ta fasad zakaz upakovkada kechikmoqda'] },
-      { id: 'packing-korpus', right: 'packing', label: 'Korpus upakovka', obj: 'korpus', page: Packing, props: { kind: 'korpus' }, scoped: true, badge: ['packing_korpus', 'ta korpus zakaz upakovkada kechikmoqda'] },
-      { id: 'claims', label: "Montaj da'volari", obj: 'claims', page: Claims, scoped: true, badge: ['claims', "ta da'vo qaror kutmoqda"] },
+      { id: 'packing', label: 'Fasad upakovka', icon: 'fasad', page: Packing, props: { kind: 'fasad' }, scoped: true, badge: ['packing_fasad', 'ta fasad zakaz upakovkada kechikmoqda'] },
+      { id: 'packing-korpus', right: 'packing', label: 'Korpus upakovka', icon: 'korpus', page: Packing, props: { kind: 'korpus' }, scoped: true, badge: ['packing_korpus', 'ta korpus zakaz upakovkada kechikmoqda'] },
+      { id: 'claims', label: "Montaj da'volari", icon: 'claims', page: Claims, scoped: true, badge: ['claims', "ta da'vo qaror kutmoqda"] },
     ],
   },
   {
     label: 'Odamlar',
     items: [
-      { id: 'employees', label: 'Xodimlar', obj: 'employees', page: Employees },
-      { id: 'tasks', label: 'Vazifalar', obj: 'tasks', page: Tasks, badge: ['tasks', "ta vazifa e'tibor kutmoqda"] },
-      { id: 'checklist', label: 'Checklist', obj: 'checklist', page: Checklist },
+      { id: 'employees', label: 'Xodimlar', icon: 'employees', page: Employees },
+      { id: 'tasks', label: 'Vazifalar', icon: 'tasks', page: Tasks, badge: ['tasks', "ta vazifa e'tibor kutmoqda"] },
+      { id: 'checklist', label: 'Checklist', icon: 'checklist', page: Checklist },
     ],
   },
   {
     label: 'Boshqaruv',
     items: [
-      { id: 'users', label: 'Panelga kirish', obj: 'users', page: UsersPage, right: 'users.manage', noPeriod: true },
-      { id: 'settings', label: 'Sozlamalar', obj: 'settings', page: Settings, right: 'settings.manage', noPeriod: true },
-      { id: 'audit', label: 'Kim nima qildi', obj: 'audit', page: Audit, right: 'users.manage' },
+      { id: 'users', label: 'Panelga kirish', icon: 'users', page: UsersPage, right: 'users.manage', noPeriod: true },
+      { id: 'settings', label: 'Sozlamalar', icon: 'settings', page: Settings, right: 'settings.manage', noPeriod: true },
+      { id: 'audit', label: 'Kim nima qildi', icon: 'audit', page: Audit, right: 'users.manage' },
     ],
   },
 ];
 const NAV = GROUPS.flatMap((g) => g.items);
 // scoped: sotuvchi kirganda sukut bo'yicha faqat o'z zakazlari (server: src/seller.js), tepada «Hammasi»ga o'tadi
 const SCOPES = [{ id: 'mine', label: 'Mening zakazlarim' }, { id: 'all', label: 'Hammasi' }];
-const PROFILE = { id: 'profile', label: 'Profil', obj: 'profile', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
+const PROFILE = { id: 'profile', label: 'Profil', icon: 'me', page: Profile, noPeriod: true }; // noPeriod: davrga bog'liq emas — tanlagich ko'rinmaydi
 // Telefon pastki menyusi: avval shular (ruxsati borlari), yetmasa — menyu tartibidagi keyingisi
 const TABS = ['overview', 'orders', 'employees', 'tasks', 'packing'];
 const TAB_LABEL = { overview: 'Holat', orders: 'Zakazlar', packing: 'Fasad', 'packing-korpus': 'Korpus', me: 'Sahifam', claims: "Da'volar", audit: 'Tarix', users: 'Loginlar' };
@@ -77,7 +76,7 @@ function NoAccess({ page, open }) {
     : <>Kerak bo'lsa, adminga ayting — u «Panelga kirish» sahifasida ruxsat beradi.</>;
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
-      <Obj name="lock" size={104} follow />
+      <Icon name="users" size={36} className="text-faint" />
       <h1 className="mt-4 font-display text-[19px] font-semibold tracking-tight text-ink">«{page.label}» sahifasi sizga yopiq</h1>
       <p className="mt-2 min-h-[42px] text-[14px] leading-relaxed text-soft">{admins && who}</p>
       <div className="mt-6 w-full border-t border-line pt-5">
@@ -88,7 +87,7 @@ function NoAccess({ page, open }) {
               {open.map((n) => (
                 <a key={n.id} href={`#/${n.id}`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-[13.5px] text-ink hover:border-brand hover:text-brand">
-                  <Obj name={n.obj} size={22} /> {n.label}
+                  <Icon name={n.icon} size={17} /> {n.label}
                 </a>
               ))}
             </div>
@@ -128,23 +127,11 @@ function ThemeToggle() {
       ? document.documentElement.dataset.theme === 'dark'
       : window.matchMedia('(prefers-color-scheme: dark)').matches
   );
-  // Yangi rang tugma turgan joydan doira bo'lib butun ekranga yoyiladi (View Transitions; yo'q brauzerda — darhol)
-  const flip = (e) => {
+  const flip = () => {
     const next = dark ? 'light' : 'dark';
-    const apply = () => {
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem('theme', next); } catch (err) { /* bo'sh */ }
-      setDark(!dark);
-    };
-    const root = document.documentElement;
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    root.style.setProperty('--vt-x', `${x}px`);
-    root.style.setProperty('--vt-y', `${y}px`);
-    root.style.setProperty('--vt-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
-    root.classList.add('vt-theme');
-    document.startViewTransition(() => flushSync(apply)).finished.finally(() => root.classList.remove('vt-theme'));
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (err) { /* bo'sh */ }
+    setDark(!dark);
   };
   return (
     <button onClick={flip} aria-label={dark ? 'Yorug\' rejim' : "Qorong'i rejim"} className="rounded-lg p-2 text-rail-soft hover:bg-white/5 hover:text-rail-ink">
@@ -193,7 +180,7 @@ function greeting() {
 function Badge({ n, text }) {
   if (!n) return null;
   return (
-    <span title={`${n} ${text}`} className="ui-ping relative ml-auto min-w-[20px] rounded-full bg-bad px-1.5 py-px text-center text-[11.5px] font-semibold tabular-nums text-white">
+    <span title={`${n} ${text}`} className="rail-badge ml-auto text-[12px] font-semibold tabular-nums">
       {n > 99 ? '99+' : n}
       <span className="sr-only"> {text}</span>
     </span>
@@ -320,7 +307,7 @@ export default function App({ first }) {
       >
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
           <a href={`#/${home.id}`} className="flex items-center gap-3">
-            <img src="/mark-white.png" alt="" className="rail-mark h-9 w-auto" draggable={false} />
+            <img src="/mark-white.png" alt="" className="h-8 w-auto" draggable={false} />
             <span>
               <span className="block font-display text-[17px] font-semibold leading-tight tracking-tight">Melores</span>
               <span className="block text-[12px] text-rail-soft">Ishlab chiqarish nazorati</span>
@@ -343,13 +330,13 @@ export default function App({ first }) {
                       href={`#/${n.id}`}
                       aria-current={active ? 'page' : undefined}
                       className={cx(
-                        'group relative isolate flex items-center gap-2.5 rounded-lg px-2.5 py-[3px] text-[14px] transition-colors',
+                        'group relative isolate flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
                         active ? 'font-medium text-rail-ink' : 'text-rail-soft hover:bg-white/5 hover:text-rail-ink'
                       )}
                     >
                       {/* Tanlangan joy foni: sahifa almashganda yangi joyga sirpanib o'tadi (view-transition-name) */}
                       {active && <span aria-hidden className="nav-pill absolute inset-0 -z-10 rounded-lg" />}
-                      <Obj name={n.obj} size={34} className={cx('rail-obj', active && 'is-on')} />
+                      <Icon name={n.icon} />
                       {n.label}
                       {n.badge && <Badge n={badges[n.badge[0]]} text={n.badge[1]} />}
                     </a>
@@ -409,22 +396,20 @@ export default function App({ first }) {
       </header>
 
       <main id="main" className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
-          <PageObj.Provider value={item.obj}>
           {Page ? <Page key={`${pageId}/${param}/${tick}`} {...item.props} period={pagePeriod} param={param} onLoggedOut={() => setAuthed(false, null)} onProfile={refreshMe} />
             : <NoAccess key={`${pageId}/${tick}`} page={item} open={visible} />}
-          </PageObj.Provider>
       </main>
 
       {/* Telefon: asosiy sahifalar bosh barmoq ostida; qolgani «Menyu»da */}
       <nav aria-label="Tezkor menyu" className="tabbar lg:hidden">
         {tabs.map((n) => (
           <a key={n.id} href={`#/${n.id}`} aria-current={n.id === item.id ? 'page' : undefined}>
-            <span className="relative"><Obj name={n.obj} size={34} className="-my-[3px] block" />{n.badge && badges[n.badge[0]] > 0 && <i aria-hidden />}</span>{TAB_LABEL[n.id] || n.label}
+            <span className="relative"><Icon name={n.icon} size={22} />{n.badge && badges[n.badge[0]] > 0 && <i aria-hidden />}</span>{TAB_LABEL[n.id] || n.label}
           </a>
         ))}
-        <button onClick={() => setSearch(true)}><Search size={21} className="m-[3.5px]" aria-hidden />Qidirish</button>
+        <button onClick={() => setSearch(true)}><Search size={21} strokeWidth={1.6} aria-hidden />Qidirish</button>
         <button onClick={() => setMenu(true)} aria-expanded={menu}>
-          <span className="relative"><Menu size={21} className="m-[3.5px]" aria-hidden />{visible.some((n) => !tabs.includes(n) && n.badge && badges[n.badge[0]] > 0) && <i aria-hidden />}</span>Menyu
+          <span className="relative"><Menu size={21} strokeWidth={1.6} aria-hidden />{visible.some((n) => !tabs.includes(n) && n.badge && badges[n.badge[0]] > 0) && <i aria-hidden />}</span>Menyu
         </button>
       </nav>
       {search && <Palette pages={visible} period={pagePeriod} onClose={() => setSearch(false)} onOrder={setFound} />}
@@ -432,6 +417,3 @@ export default function App({ first }) {
     </div>
   );
 }
-
-installTilt();
-installSwing();

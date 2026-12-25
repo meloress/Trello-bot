@@ -1,8 +1,8 @@
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BellOff, Check, Crown, Flag, Info, Link2Off, Pause, Play, Plus, RotateCcw, Trophy, UserMinus, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, BellOff, Check, Info, Link2Off, Pause, Play, Plus, UserMinus, UserPlus, X } from 'lucide-react';
 import { Bar as RBar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MONTHS, ROLE, api, roleName, ballTone, can, fmtBall, fmtPct, getMe, go, podium, qs, raceAt, raceFrames, useApi } from '../lib';
-import { Bar as PctBar, Button, Card, ErrorBox, Face, Loading, Metric, PageHeader, Segmented, cx, Empty, useCountUp } from '../components/ui';
+import { Bar as PctBar, Button, Card, ErrorBox, Face, Loading, Metric, PageHeader, Segmented, cx, Empty } from '../components/ui';
 import DataTable from '../components/DataTable';
 import { DeptDialog } from './Settings';
 import { TitleDialog } from './Titles';
@@ -103,58 +103,13 @@ const COLUMNS = [
   },
 ];
 
-const MEDAL = ['', 'ui-medal-1', 'ui-medal-2', 'ui-medal-3'];
-const PLINTH = [0, 76, 50, 30];
-
-/** Shohsupaning bitta o'rni: halqali avatar + medal tangasi, ball (sanaydi), sabab chiplari, ostida yaltiroq poydevor. */
-function Seat({ r, place }) {
-  const ball = useCountUp(fmtBall(r.total));
-  const st = r.order_stages;
-  const plan = st ? st.done - st.late : 0;
-  const chips = [
-    plan ? [`${plan} bosqich rejada`, 'good'] : st?.done ? [`${st.done} bosqich tugatdi`, ''] : null,
-    r.checklist_asked ? [`checklist ${fmtPct(r.checklist_pct)}`, r.checklist_pct >= 90 ? 'good' : ''] : null,
-  ].filter(Boolean);
-  return (
-    <li className={cx('ui-seat', MEDAL[place])} style={{ '--d': `${(3 - place) * 150}ms` }} aria-label={`${place}-o'rin: ${r.full_name}`}>
-      {place === 1 && (
-        <>
-          <span className="ui-rays" aria-hidden />
-          {[0, 1, 2, 3].map((i) => <span key={i} className="ui-star" aria-hidden />)}
-        </>
-      )}
-      <div className="ui-seat-body">
-        {place === 1 && <Crown className="ui-crown" size={26} strokeWidth={1.8} aria-hidden />}
-        <button onClick={() => go(`employees/${r.id}`)} className="ui-seat-card ui-tilt group" data-tilt="8">
-          <span className="ui-seat-ring" style={{ '--s': `${place === 1 ? 68 : 54}px` }}>
-            <span className="ui-seat-av"><Face name={r.full_name} /></span>
-            <span className="ui-coin num font-display" aria-hidden>{place}</span>
-          </span>
-          <span className="mt-2.5 line-clamp-2 w-full break-normal text-[12px] font-semibold leading-tight text-ink group-hover:text-brand sm:text-[14px]">{r.full_name}</span>
-          <span className="w-full truncate text-[11.5px] text-faint">{r.department || roleName(r)}</span>
-          <span className="mt-2 flex items-baseline gap-1">
-            <span className={cx('num font-display font-bold leading-none', place === 1 ? 'text-[26px] sm:text-[30px]' : 'text-[21px] sm:text-[24px]', r.total ? ballTone(r.total) : 'text-ink')}>{ball}</span>
-            <span className="text-[11px] font-medium text-faint">ball</span>
-          </span>
-          {chips.length > 0 && (
-            <span className="mt-2 flex flex-wrap justify-center gap-1">
-              {chips.map(([t, tone]) => <span key={t} className={cx('ui-chip', tone && `is-${tone}`)}>{t}</span>)}
-            </span>
-          )}
-        </button>
-      </div>
-      <span className="ui-plinth" style={{ height: PLINTH[place] }} aria-hidden><span className="font-display">{place}</span></span>
-    </li>
-  );
-}
-
-const RACE_ROW = 44;
+const RACE_ROW = 38;
 const dayName = (d) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 
 /**
- * Oy poygasi: davr boshidan har kun oxiridagi jami ball. Kunlar orasida ball uzluksiz oqadi (requestAnimationFrame, raceAt),
+ * Ball kunma-kun: davr boshidan har kun oxiridagi jami ball. Kunlar orasida ball uzluksiz oqadi (requestAnimationFrame, raceAt),
  * kim kimni o'tganda qator o'rnini CSS transform bilan almashtiradi; chiziqlar ham faqat transform — sahifa qayta o'lchanmaydi.
- * Ekranga kelganda bir marta o'zi yuradi; surgich bosilsa shu kunga silliq o'tadi. Teng ballda — alifbo bo'yicha.
+ * Oxirgi kun ko'rinib turadi; «Ko'rsatish» boshidan yurgizadi, surgich shu kunga o'tkazadi. Teng ballda — alifbo bo'yicha.
  */
 function Race({ people, daily, period }) {
   const sorted = useMemo(() => [...people].sort((a, b) => a.full_name.localeCompare(b.full_name, 'uz')), [people]);
@@ -164,16 +119,10 @@ function Race({ people, daily, period }) {
   const stepMs = Math.max(220, Math.min(650, 9000 / Math.max(1, days.length)));
   const [t, setT] = useState(last);
   const [anim, setAnim] = useState(null); // null | 'play' | 'seek'
-  const tRef = useRef(last), goal = useRef(last), box = useRef(null);
+  const tRef = useRef(last), goal = useRef(last);
   const put = (v) => { tRef.current = v; setT(v); };
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => { goal.current = last; put(last); setAnim(null); }, [last]);
-  useEffect(() => { // ko'ringanda bir marta boshidan yuradi
-    if (still || !box.current || typeof IntersectionObserver !== 'function') return undefined;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); put(0); setAnim('play'); } }, { threshold: 0.35 });
-    io.observe(box.current);
-    return () => io.disconnect();
-  }, [still, last]);
   useEffect(() => {
     if (!anim) return undefined;
     let raf, prev = performance.now();
@@ -206,27 +155,27 @@ function Race({ people, daily, period }) {
   };
   const seek = (v) => { goal.current = v; if (still) { put(v); setAnim(null); } else setAnim('seek'); };
   return (
-    <Card title="Oy poygasi" hint="Davr boshidan har kun oxiridagi jami ball: kim kimni quvib o'tdi. Teng ballda — alifbo bo'yicha"
+    <Card title="Ball kunma-kun" hint="Davr boshidan tanlangan kungacha yig'ilgan ball. Teng ballda — alifbo bo'yicha"
       actions={(
         <>
           <span className="race-day num" aria-live={playing ? 'off' : 'polite'}>{dayName(days[day])}</span>
           <Button onClick={toggle} aria-label={playing ? "To'xtatish" : 'Boshlash'}>
-            {playing ? <Pause size={15} aria-hidden /> : t >= last ? <RotateCcw size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-            {playing ? "To'xtatish" : t >= last ? 'Qaytadan' : 'Davom'}
+            {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+            {playing ? "To'xtatish" : t >= last ? "Ko'rsatish" : 'Davom'}
           </Button>
         </>
       )}>
-      <div ref={box} className="race relative" style={{ height: sorted.length * RACE_ROW }}>
+      <div className="race relative" style={{ height: sorted.length * RACE_ROW }}>
         <span className="race-zero" style={{ left: `calc(var(--race-name) + (100% - var(--race-name) - var(--race-val) - 12px) * ${zero / 100})` }} aria-hidden />
         {sorted.map((p) => {
           const k = rank.get(p.id), v = val.get(p.id);
           const neg = v < 0 && lo < 0 ? v / lo : 0, pos = v > 0 && hi > 0 ? v / hi : 0;
           return (
             <button key={p.id} onClick={() => go(`employees/${p.id}`)} title={`${p.full_name}: ${fmtBall(v)}`}
-              className={cx('race-row', k < 3 && `ui-medal-${k + 1}`, k === 0 && 'is-lead')} style={{ transform: `translate3d(0, ${k * RACE_ROW}px, 0)`, zIndex: sorted.length - k }}>
+              className="race-row" style={{ transform: `translate3d(0, ${k * RACE_ROW}px, 0)`, zIndex: sorted.length - k }}>
               <span className="race-rank num">{k + 1}</span>
               <span className="flex min-w-0 items-center gap-2">
-                <Avatar name={p.full_name} size={26} />
+                <Avatar name={p.full_name} size={24} />
                 <span className="truncate text-[13px] font-medium text-ink">{p.full_name}</span>
               </span>
               <span className="race-lane">
@@ -238,7 +187,7 @@ function Race({ people, daily, period }) {
                 </span>
               </span>
               <span className={cx('num text-right text-[13px] font-semibold', v < 0 ? 'text-bad' : v > 0 ? 'text-good' : 'text-soft')}>
-                {k === 0 && <Flag size={12} className="mr-1 inline text-brand" aria-hidden />}{fmtBall(v)}
+                {fmtBall(v)}
               </span>
             </button>
           );
@@ -251,35 +200,33 @@ function Race({ people, daily, period }) {
   );
 }
 
-/** Shohsupa: davrning eng yaxshi uchtasi (lib.js podium). O'rtada 1-o'rin, chapda 2, o'ngda 3; bo'sh o'rin ham ko'rinadi. */
-function Podium({ rows }) {
+/** Davrning eng yaxshi uchtasi (lib.js podium) — oddiy ro'yxat. */
+function Best({ rows }) {
   const top = podium(rows);
   if (!top.length) return null;
   return (
-    <section className="ui-stage min-w-0 rounded-card border border-line bg-panel shadow-card">
-      <header className="relative flex items-start gap-3 px-5 pt-4">
-        <span className="ui-trophy" aria-hidden><Trophy size={18} strokeWidth={2} /></span>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink">Davrning eng yaxshilari</h2>
-          <p className="mt-0.5 text-[13px] text-soft">Jarimasizlar orasidan: ball, keyin rejada tugatgan bosqichlari va checklist bo'yicha</p>
-        </div>
-      </header>
-      <ol className="relative mx-auto grid max-w-[700px] grid-cols-3 items-end gap-2 px-3 pt-12 sm:gap-5 sm:px-6">
-        {[[top[1], 2], [top[0], 1], [top[2], 3]].map(([r, place]) => (r ? <Seat key={place} r={r} place={place} /> : (
-          <li key={place} className={cx('ui-seat is-empty', MEDAL[place])} style={{ '--d': `${(3 - place) * 150}ms` }}>
-            <div className="ui-seat-body">
-              <div className="ui-seat-card">
-                <span className="ui-seat-ring" style={{ '--s': '54px' }}><span className="ui-seat-av"><UserPlus size={20} aria-hidden /></span></span>
-                <span className="mt-2.5 text-[13px] font-semibold text-soft">{place}-o'rin bo'sh</span>
-                <span className="mt-0.5 text-[11.5px] leading-snug text-faint">keyingi jarimasiz xodim uchun</span>
-              </div>
-            </div>
-            <span className="ui-plinth" style={{ height: PLINTH[place] }} aria-hidden><span className="font-display">{place}</span></span>
-          </li>
-        )))}
+    <Card title="Davrning eng yaxshilari" hint="Jarimasizlar orasidan: ball, keyin rejada tugatgan bosqichlari va checklist bo'yicha" pad={false}>
+      <ol className="divide-y divide-line">
+        {top.map((r, i) => {
+          const st = r.order_stages;
+          const plan = st ? st.done - st.late : 0;
+          const why = [plan ? `${plan} bosqich rejada` : st?.done ? `${st.done} bosqich tugatdi` : null, r.checklist_asked ? `checklist ${fmtPct(r.checklist_pct)}` : null].filter(Boolean).join(' · ');
+          return (
+            <li key={r.id}>
+              <button onClick={() => go(`employees/${r.id}`)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-sunken">
+                <span className="num w-4 text-[13px] text-faint">{i + 1}</span>
+                <Avatar name={r.full_name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium text-ink">{r.full_name}</span>
+                  <span className="block truncate text-[12.5px] text-soft">{[r.department || roleName(r), why].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className={cx('num text-[15px] font-semibold', r.total ? ballTone(r.total) : 'text-ink')}>{fmtBall(r.total)}</span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
-      <div className="ui-floor" aria-hidden />
-    </section>
+    </Card>
   );
 }
 
@@ -353,12 +300,12 @@ function Readiness({ rows }) {
   const noTg = rows.filter((r) => !r.has_telegram);
   if (!noTrello.length && !noTg.length) return null;
   const chip = (r) => (
-    <button key={r.id} onClick={() => go(`employees/${r.id}`)} className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[12.5px] text-ink hover:border-brand/50">
+    <button key={r.id} onClick={() => go(`employees/${r.id}`)} className="rounded border border-line bg-panel px-2 py-0.5 text-[12.5px] text-ink hover:border-brand/50">
       {r.full_name}
     </button>
   );
   return (
-    <section className="rounded-card border border-warn/40 bg-warn/[0.06] px-5 py-4">
+    <section className="rounded-card border border-line bg-panel px-5 py-4">
       <h2 className="text-[15px] font-semibold text-ink">Ma'lumot to'liq emas — statistika shu xodimlarda kam ko'rsatadi</h2>
       {noTrello.length > 0 && (
         <div className="mt-3">
@@ -421,20 +368,20 @@ export default function Employees({ period }) {
 
       <Readiness rows={all} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric obj="employees" label="Faol xodimlar" value={all.length}
+      <div className="ledger">
+        <Metric label="Faol xodimlar" value={all.length}
           sub={`${roleCount(FIELD)} ishchi va brigadir · ${roleCount(['seller'])} sotuvchi · ${roleCount(['admin', 'supervisor', 'observer'])} rahbariyat`} />
-        <Metric obj="good" label="Jarimasiz ishlaganlar" value={`${field.filter((r) => r.total >= 0).length} / ${field.length}`}
+        <Metric label="Jarimasiz ishlaganlar" value={`${field.filter((r) => r.total >= 0).length} / ${field.length}`}
           sub="ishchi va brigadirlardan, tanlangan davrda" tone={field.some((r) => r.total < 0) ? null : 'good'} />
-        <Metric obj="orders" label="Zakaz bosqichlari rejada" value={fmtPct(onPlan)}
+        <Metric label="Zakaz bosqichlari rejada" value={fmtPct(onPlan)}
           sub={data.orders_ready ? `${done} bosqich tugatildi · ${late} tasi kech` : "bot tahlili hali yig'ilmagan"}
           tone={onPlan !== null && onPlan < 60 ? 'bad' : null} />
-        <Metric obj="ball" label="Jami ball" value={fmtBall(total)} sub={`${rows.filter((r) => r.total < 0).length} xodimda jarima · checklist ${fmtPct(clPct)}`}
+        <Metric label="Jami ball" value={fmtBall(total)} sub={`${rows.filter((r) => r.total < 0).length} xodimda jarima · checklist ${fmtPct(clPct)}`}
           tone={total < 0 ? 'bad' : total > 0 ? 'good' : null}
           delta={{ cur: Math.round(total * 100) / 100, prev: prevAny ? Math.round(prevTotal * 100) / 100 : null, better: 'up', fmt: (v) => fmtBall(v).replace(/^[+−]/, ''), fmtPrev: fmtBall }} />
       </div>
 
-      <Podium rows={rows.filter((r) => FIELD.includes(r.role))} />
+      <Best rows={rows.filter((r) => FIELD.includes(r.role))} />
 
       <Race people={rows.filter((r) => FIELD.includes(r.role))} daily={data.race} period={period} />
 
@@ -770,7 +717,7 @@ export function EmployeeForm({ editId, onClose, onSaved }) {
                 Ismga o'xshash:
                 {suggest.map((m) => (
                   <button key={m.id} type="button" onClick={() => set('trello_username', m.username)}
-                    className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-ink hover:border-brand/50">
+                    className="rounded border border-line bg-panel px-2 py-0.5 text-ink hover:border-brand/50">
                     {m.full_name}
                   </button>
                 ))}
