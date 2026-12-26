@@ -91,8 +91,8 @@ const ROUTES = [
   // Narx bazasi (2026-12-26)
   ['GET', /^\/api\/prices(\/history)?$/, ['prices']],
   ['POST', /^\/api\/prices\/(items|materials|links|items\/\d+\/restore)$/, ['prices.manage']],
-  ['PUT', /^\/api\/prices\/(materials|(items|links)\/\d+)$/, ['prices.manage']],
-  ['DELETE', /^\/api\/prices\/(materials|(items|links)\/\d+)$/, ['prices.manage']],
+  ['PUT', /^\/api\/prices\/(materials|links|items\/\d+)$/, ['prices.manage']],
+  ['DELETE', /^\/api\/prices\/(materials|links|items\/\d+)$/, ['prices.manage']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

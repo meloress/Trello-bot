@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Eye, EyeOff, Inbox, Search, X } from 'lucide-react';
 import { sparkPath, useFace } from '../lib';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -159,6 +159,20 @@ export function Button({ variant = 'ghost', className, ...props }) {
     />
   );
 }
+
+/** Qidiruv maydoni: yozilgani bir bosishda tozalanadi. */
+export const SearchBox = forwardRef(function SearchBox({ value, onChange, label, className, ...props }, ref) {
+  return (
+    <div className={cx('relative flex items-center', className)}>
+      <Search size={15} className="pointer-events-none absolute left-2.5 text-faint" aria-hidden />
+      <input ref={ref} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} placeholder={label} autoComplete="off" spellCheck={false} {...props}
+        className="h-[38px] w-full rounded-lg border border-line bg-sunken pl-8 pr-9 text-[13.5px] text-ink placeholder:text-faint focus:border-brand focus:bg-panel focus:outline-none focus:ring-4 focus:ring-brand/10 sm:h-[34px]" />
+      {value && (
+        <button type="button" onClick={() => onChange('')} aria-label="Qidiruvni tozalash" className="absolute right-0 flex h-full w-9 items-center justify-center rounded-lg text-faint hover:text-ink"><X size={15} /></button>
+      )}
+    </div>
+  );
+});
 
 /** Yuklanish skeleti. compact — karta/oyna ichida (qatorlar), aks holda sahifa (ko'rsatkichlar + katta blok). */
 export function Loading({ compact }) {

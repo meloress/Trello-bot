@@ -7,7 +7,7 @@
 const express = require('express');
 const db = require('../config/narxDb');
 const audit = require('../audit');
-const { BOLIM, item, material, link, diff } = require('../prices');
+const { BOLIM, item, material, link, groups, linkLog, diff } = require('../prices');
 
 const router = express.Router();
 
@@ -50,16 +50,17 @@ const one = async (c, sql, args) => (await c.query(sql, args)).rows[0];
 const ITEM = 'id, nom, bolim, narx::float8 AS narx, faol, ozgardi::text AS ozgardi';
 const LINK = 'id, bazis, kvadrat, plan, plan_kerakmas, birlik, list_m2::float8 AS list_m2, izoh';
 
+// Ro'yxatdagi detal: oldingi — oxirgi o'zgarishdagi eski narx (birinchi yozuvda yo'q)
+const LIST = `SELECT d.id, d.nom, d.bolim, d.narx::float8 AS narx, d.faol, d.ozgardi::text AS ozgardi,
+    h.eski::float8 AS oldingi, h.vaqt AS narx_vaqti, h.kim, (SELECT count(*)::int FROM boglash b WHERE b.plan = d.nom) AS boglangan
+  FROM detal d LEFT JOIN LATERAL (SELECT eski, vaqt, kim FROM narx_tarix t WHERE t.detal_id = d.id ORDER BY t.id DESC LIMIT 1) h ON true`;
+
 router.get('/', run(async (c) => ({
   bolimlar: BOLIM,
-  // oldingi — oxirgi o'zgarishdagi eski narx (birinchi yozuvda yo'q)
-  items: (await c.query(`SELECT d.id, d.nom, d.bolim, d.narx::float8 AS narx, d.faol, d.ozgardi::text AS ozgardi,
-      h.eski::float8 AS oldingi, h.vaqt AS narx_vaqti, h.kim, (SELECT count(*)::int FROM boglash b WHERE b.plan = d.nom) AS boglangan
-    FROM detal d LEFT JOIN LATERAL (SELECT eski, vaqt, kim FROM narx_tarix t WHERE t.detal_id = d.id ORDER BY t.id DESC LIMIT 1) h ON true
-    ORDER BY d.nom`)).rows,
-  materials: (await c.query(`SELECT m.nom AS id, m.nom, (SELECT count(*)::int FROM boglash b WHERE b.kvadrat = m.nom) AS boglangan
+  items: (await c.query(`${LIST} ORDER BY d.nom`)).rows,
+  materials: (await c.query(`SELECT m.nom AS id, m.nom, (SELECT count(DISTINCT b.bazis)::int FROM boglash b WHERE b.kvadrat = m.nom) AS boglangan
     FROM kvadrat_material m ORDER BY m.nom`)).rows,
-  links: (await c.query(`SELECT ${LINK} FROM boglash ORDER BY bazis, id`)).rows,
+  links: groups((await c.query(`SELECT ${LINK} FROM boglash ORDER BY bazis, id`)).rows),
 })));
 
 router.get('/history', run(async (c, req) => {
@@ -91,12 +92,13 @@ router.put('/items/:id(\\d+)', run(async (c, req) => {
   const v = checked(item(req.body));
   const cur = await getItem(c, req.params.id);
   // Oyna ochiq turganda boshqa odam o'zgartirgan bo'lsa, uning narxi bilinmay bosilib ketmasin
-  if (req.body.ozgardi !== cur.ozgardi) throw new Refuse(409, "Bu detalni hozirgina boshqa odam o'zgartirdi. Oynani yopib, qayta oching");
+  if (req.body.ozgardi !== cur.ozgardi) throw new Refuse(409, "Bu detalni hozirgina boshqa odam o'zgartirdi. Yangi narxini ko'rib, qaytadan yozing");
   await freeName(c, v.nom, cur.id);
   const changes = diff({ nom: cur.nom, bolim: cur.bolim, narx: cur.narx }, v);
-  if (!Object.keys(changes).length) return { ok: true };
-  await c.query('UPDATE detal SET nom = $2, bolim = $3, narx = $4 WHERE id = $1', [cur.id, v.nom, v.bolim, v.narx]);
-  return { ok: true, log: ['price.edit', v.nom, { section: 'item', id: cur.id, changes }] };
+  const changed = Object.keys(changes).length > 0;
+  if (changed) await c.query('UPDATE detal SET nom = $2, bolim = $3, narx = $4 WHERE id = $1', [cur.id, v.nom, v.bolim, v.narx]);
+  // yangilangan qator qaytadi: ro'yxatda joyida yozilganda sahifa hamma narxni qayta so'ramaydi
+  return { item: await one(c, `${LIST} WHERE d.id = $1`, [cur.id]), log: changed && ['price.edit', v.nom, { section: 'item', id: cur.id, changes }] };
 }));
 
 // Tarixi bor detal bazadan o'chmaydi (narx_tarix unga bog'langan) — «Ishlatilmaydi»ga o'tadi; hech qachon narxi bo'lmagani o'chadi.
@@ -106,7 +108,8 @@ router.delete('/items/:id(\\d+)', run(async (c, req) => {
   if (used.length) throw new Refuse(409, `Avval bog'lashni o'zgartiring: bu detalga ${used.join(', ')} bog'langan`);
   const gone = await c.query('DELETE FROM detal d WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM narx_tarix h WHERE h.detal_id = d.id)', [cur.id]);
   if (!gone.rowCount) await c.query('UPDATE detal SET faol = false WHERE id = $1', [cur.id]);
-  return { ok: true, log: ['price.delete', cur.nom, { section: 'item', id: cur.id, narx: cur.narx, kept: !gone.rowCount }] };
+  const kept = !gone.rowCount; // «Ishlatilmaydi»da qoldi — sahifa «Qaytarish»ni ko'rsatadi
+  return { kept, log: ['price.delete', cur.nom, { section: 'item', id: cur.id, narx: cur.narx, kept }] };
 }));
 
 router.post('/items/:id(\\d+)/restore', run(async (c, req) => {
@@ -147,39 +150,50 @@ router.delete('/materials', run(async (c, req) => {
   return { ok: true, log: ['price.delete', nom, { section: 'material' }] };
 }));
 
-/* ---------- Bog'lash: Bazisdagi nom -> 1C nomlari ---------- */
+/* ---------- Bog'lash: bitta Bazis nomi -> 1C'dagi bir yoki bir nechta detal. Saqlash shu nomning qatorlarini yangidan yozadi ---------- */
 
 const LINK_COLS = ['bazis', 'kvadrat', 'plan', 'plan_kerakmas', 'birlik', 'list_m2', 'izoh'];
-async function checkLink(c, v, id = 0) {
-  if (v.plan && !(await one(c, 'SELECT 1 FROM detal WHERE nom = $1 AND faol', [v.plan]))) throw new Refuse(400, "Bunday detal yo'q. Ro'yxatdan tanlang", 'plan');
-  if (v.kvadrat && !(await one(c, 'SELECT 1 FROM kvadrat_material WHERE nom = $1', [v.kvadrat]))) throw new Refuse(400, "Bunday material yo'q. Ro'yxatdan tanlang", 'kvadrat');
-  if (await one(c, 'SELECT 1 FROM boglash WHERE bazis = $1 AND plan IS NOT DISTINCT FROM $2 AND id <> $3', [v.bazis, v.plan, id])) {
-    throw new Refuse(409, "Bu nom shu detalga allaqachon bog'langan", 'plan');
+async function getLink(c, bazis) {
+  const { rows } = await c.query(`SELECT ${LINK} FROM boglash WHERE bazis = $1 ORDER BY id FOR UPDATE`, [String(bazis || '')]);
+  if (!rows.length) throw new Refuse(404, "Bu nom ro'yxatda yo'q. Sahifani yangilang");
+  return groups(rows)[0];
+}
+async function freeBazis(c, bazis) {
+  if (await one(c, 'SELECT 1 FROM boglash WHERE bazis = $1', [bazis])) throw new Refuse(409, "Bu nom ro'yxatda bor, o'shani oching", 'bazis');
+}
+async function writeLink(c, rows) {
+  if (rows[0].kvadrat && !(await one(c, 'SELECT 1 FROM kvadrat_material WHERE nom = $1', [rows[0].kvadrat]))) throw new Refuse(400, "Bunday material yo'q. Ro'yxatdan tanlang", 'kvadrat');
+  for (const [i, v] of rows.entries()) {
+    if (v.plan && !(await one(c, 'SELECT 1 FROM detal WHERE nom = $1 AND faol', [v.plan]))) throw new Refuse(400, "Bunday detal yo'q. Ro'yxatdan tanlang", `plan.${i}`);
+    await c.query(`INSERT INTO boglash (${LINK_COLS}) VALUES ($1, $2, $3, $4, $5, $6, $7)`, LINK_COLS.map((k) => v[k]));
   }
 }
 
 router.post('/links', run(async (c, req) => {
-  const v = checked(link(req.body));
-  await checkLink(c, v);
-  const { id } = await one(c, `INSERT INTO boglash (${LINK_COLS}) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, LINK_COLS.map((k) => v[k]));
-  return { id, log: ['price.add', v.bazis, { section: 'link', id, ...v }] };
+  const rows = checked(link(req.body));
+  await freeBazis(c, rows[0].bazis);
+  await writeLink(c, rows);
+  return { ok: true, log: ['price.add', rows[0].bazis, { section: 'link', ...linkLog(groups(rows)[0]) }] };
 }));
 
-router.put('/links/:id(\\d+)', run(async (c, req) => {
-  const v = checked(link(req.body));
-  const cur = await one(c, `SELECT ${LINK} FROM boglash WHERE id = $1 FOR UPDATE`, [req.params.id]);
-  if (!cur) throw new Refuse(404, "Bu bog'lash bazada yo'q. Sahifani yangilang");
-  const changes = diff(cur, v);
+router.put('/links', run(async (c, req) => {
+  const rows = checked(link(req.body));
+  const { bazis } = rows[0];
+  const cur = await getLink(c, req.body.was);
+  // Har saqlashda id'lar yangilanadi: eskisi mos kelsa, oyna ochilgandan beri hech kim tegmagan
+  if (String(cur.ids) !== String(req.body.ids)) throw new Refuse(409, "Bu nomni hozirgina boshqa odam o'zgartirdi. Oynani yopib, qayta oching");
+  if (bazis !== cur.bazis) await freeBazis(c, bazis);
+  const changes = diff(linkLog(cur), linkLog(groups(rows)[0]));
   if (!Object.keys(changes).length) return { ok: true };
-  await checkLink(c, v, cur.id);
-  await c.query(`UPDATE boglash SET ${LINK_COLS.map((k, i) => `${k} = $${i + 2}`)} WHERE id = $1`, [cur.id, ...LINK_COLS.map((k) => v[k])]);
-  return { ok: true, log: ['price.edit', v.bazis, { section: 'link', id: cur.id, changes }] };
+  await c.query('DELETE FROM boglash WHERE bazis = $1', [cur.bazis]);
+  await writeLink(c, rows);
+  return { ok: true, log: ['price.edit', bazis, { section: 'link', changes }] };
 }));
 
-router.delete('/links/:id(\\d+)', run(async (c, req) => {
-  const cur = await one(c, `DELETE FROM boglash WHERE id = $1 RETURNING ${LINK}`, [req.params.id]);
-  if (!cur) throw new Refuse(404, "Bu bog'lash bazada yo'q. Sahifani yangilang");
-  return { ok: true, log: ['price.delete', cur.bazis, { section: 'link', ...cur }] };
+router.delete('/links', run(async (c, req) => {
+  const cur = await getLink(c, req.query.bazis);
+  await c.query('DELETE FROM boglash WHERE bazis = $1', [cur.bazis]);
+  return { ok: true, log: ['price.delete', cur.bazis, { section: 'link', ...linkLog(cur) }] };
 }));
 
 module.exports = router;

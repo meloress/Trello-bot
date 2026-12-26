@@ -457,6 +457,76 @@ html.vt-order::view-transition-old(root), html.vt-order::view-transition-new(roo
 dialog.cp[open] { animation: cp-in 180ms var(--ease-out) backwards; }
 @keyframes cp-in { from { opacity: 0; transform: translateY(-10px) scale(.985); } }
 
+/* «O'chirilsinmi?» so'ralganda oynada faqat shu savolning tugmalari qoladi (Dialog.jsx DeleteButton) */
+footer:has(> .dlg-confirm) > button { display: none; }
+
+/* ---------- Narxlar (pages/Prices.jsx, PriceLinks.jsx): chapda bo'limlar, o'ngda varaq — narx qatorning o'zida yoziladi ---------- */
+.nx { display: grid; gap: 20px; }
+.nx-rail { display: none; }
+.nx-place { position: relative; display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 8px 12px; border: 1px solid transparent; border-radius: 6px; text-align: left; font-size: 14px; font-weight: 500; }
+.nx-place:hover { background: rgb(var(--line) / 0.45); }
+.nx-place[aria-pressed='true'] { border-color: rgb(var(--line)); background: rgb(var(--panel)); color: rgb(var(--brand)); font-weight: 600; box-shadow: var(--shadow-card); }
+.nx-place.is-split { margin-top: 21px; }
+.nx-place.is-split::before { content: ''; position: absolute; inset: -12px 12px auto; height: 1px; background: rgb(var(--line)); }
+.nx-hint { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.35; color: rgb(var(--soft)); }
+
+.nx-tools { position: sticky; top: 58px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px 12px 20px; border-radius: 8px 8px 0 0; background: rgb(var(--panel)); }
+.nx-find { flex: 1 1 220px; max-width: 320px; }
+.nx-select { height: 34px; padding: 0 8px; border: 1px solid rgb(var(--line)); border-radius: 6px; font-size: 13px; color: rgb(var(--ink)); background: rgb(var(--sunken)); }
+.nx-stuck { min-height: 34px; padding: 0 10px; border: 1px solid rgb(var(--bad) / 0.4); border-radius: 6px; font-size: 13px; font-weight: 500; color: rgb(var(--bad)); background: rgb(var(--bad) / 0.06); }
+.nx-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 20px; border-top: 1px solid rgb(var(--line)); font-size: 13px; font-weight: 600; background: rgb(var(--sunken)); }
+
+.nx-row { display: grid; grid-template-columns: minmax(0, 400px) 128px minmax(210px, 1fr) 32px; align-items: center; column-gap: 16px; min-height: 46px; padding: 5px 12px 5px 20px; border-top: 1px solid rgb(var(--line) / 0.7); }
+.nx-row:hover { background: rgb(var(--sunken) / 0.7); }
+.nx-row.is-open { background: rgb(var(--brand) / 0.05); }
+.nx-row.is-fresh { animation: nx-mark 2.4s ease-out; }
+.nx-name { min-width: 0; padding: 6px 0; text-align: left; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.nx-name:hover { color: rgb(var(--brand)); text-decoration: underline; text-underline-offset: 3px; }
+.nx-price { display: flex; align-items: center; justify-content: flex-end; gap: 5px; width: 100%; height: 34px; padding: 0 10px; border: 1px solid rgb(var(--line)); border-radius: 6px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; background: rgb(var(--panel)); }
+.nx-price > span[aria-hidden] { font-weight: 400; color: rgb(var(--faint)); }
+button.nx-price { cursor: text; transition: border-color 120ms; }
+button.nx-price:hover { border-color: rgb(var(--brand)); }
+.nx-price.is-none { justify-content: center; border-style: dashed; border-color: rgb(var(--warn) / 0.6); font-size: 13px; font-weight: 500; color: rgb(var(--warn)); }
+.nx-price.is-text { border-color: transparent; background: none; }
+.nx-price.is-saving { opacity: .6; }
+.nx-price.is-saved { animation: nx-mark 1.6s ease-out; }
+@keyframes nx-mark { from { background-color: rgb(var(--brand) / 0.2); } }
+.nx-price.is-edit { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgb(var(--brand) / 0.14); cursor: text; }
+.nx-price.is-edit input { width: 100%; min-width: 0; text-align: right; font-weight: 600; background: transparent; outline: none; scroll-margin: 170px 0 150px; } /* yopishqoq tepa qator va telefon menyusi ostida qolmasin */
+.nx-price.is-bad { border-color: rgb(var(--bad)); box-shadow: 0 0 0 3px rgb(var(--bad) / 0.12); }
+.nx-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 13px; line-height: 1.35; color: rgb(var(--soft)); }
+.nx-undo { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; font-weight: 500; color: rgb(var(--brand)); }
+.nx-undo:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nx-more { grid-area: 1 / 4; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: rgb(var(--faint)); }
+.nx-more:hover { color: rgb(var(--ink)); background: rgb(var(--line) / 0.6); }
+.nx-msg { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 0 8px; font-size: 13.5px; line-height: 1.4; }
+
+.nx-log { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); align-items: baseline; column-gap: 16px; padding: 5px 20px; border-top: 1px solid rgb(var(--line) / 0.7); font-size: 14px; }
+.nx-link { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 28px; width: 100%; padding: 11px 20px; border-top: 1px solid rgb(var(--line) / 0.7); text-align: left; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+button.nx-link:hover { background: rgb(var(--sunken) / 0.7); }
+.nx-link.nx-cols { padding-top: 0; padding-bottom: 7px; border-top: 0; font-size: 12.5px; color: rgb(var(--soft)); }
+.nx-chip { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid rgb(var(--line)); border-radius: 6px; font-size: 13.5px; }
+button.nx-chip:hover { border-color: rgb(var(--brand)); color: rgb(var(--brand)); }
+.nx-toast { position: fixed; z-index: 30; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 10px 14px 10px 18px; transform: translateX(-50%); border: 1px solid rgb(var(--line)); border-radius: 8px; font-size: 13.5px; background: rgb(var(--panel)); box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.28); }
+@media (min-width: 1024px) { .nx-tools { top: 55px; } .nx-head { position: sticky; top: 113px; z-index: 5; } }
+@media (min-width: 1280px) { .nx { grid-template-columns: 224px minmax(0, 1fr); gap: 24px; align-items: start; } .nx-rail { display: block; position: sticky; top: 71px; } }
+@media (max-width: 1023px) { .nx-toast { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+@media (max-width: 639px) {
+  .nx-tools { padding: 10px 12px; }
+  .nx-tools.has-filters { top: 10px; } /* filtrlar qatori tepa menyu ostiga kiradi, qidiruv ekranda qoladi */
+  .nx-find { order: 1; flex-basis: 100%; max-width: none; }
+  .nx-stuck { order: 2; flex: 1 0 100%; }
+  .nx-select { flex: 0 0 140px; height: 38px; padding: 0 6px; } .nx-select.is-place { flex: 1 1 0; min-width: 0; }
+  .nx-link.nx-cols { display: none; }
+  .nx-head { padding: 7px 14px; }
+  .nx-row { grid-template-columns: minmax(0, 1fr) 116px; column-gap: 12px; min-height: 52px; padding: 6px 12px 6px 14px; }
+  .nx-price { height: 40px; }
+  .nx-note, .nx-msg { grid-column: 1 / -1; }
+  .nx-note:empty, .nx-more { display: none; }
+  .nx-log { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 14px; row-gap: 2px; } .nx-log > .nx-name { grid-column: 1 / -1; padding: 0; }
+  .nx-link { grid-template-columns: minmax(0, 1fr); padding: 11px 14px; }
+}
+
 /* ---------- Telefon pastki menyusi (main.jsx) ---------- */
 .tabbar { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   padding: 4px 6px env(safe-area-inset-bottom); border-top: 1px solid rgb(var(--line)); background: rgb(var(--panel) / 0.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); view-transition-name: tabbar; }

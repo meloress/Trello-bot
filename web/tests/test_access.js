@@ -40,11 +40,11 @@ const {
   for (const t of Object.values(TEMPLATES)) assert(!t.pages.includes('prices') && !t.actions.includes('prices.manage'));
   for (const p of ['/api/prices', '/api/prices/history']) assert.deepStrictEqual(rightFor('GET', p), ['prices']);
   for (const [m, p] of [['POST', 'items'], ['POST', 'materials'], ['POST', 'links'], ['POST', 'items/3/restore'], ['PUT', 'items/3'],
-    ['PUT', 'links/3'], ['PUT', 'materials'], ['DELETE', 'items/3'], ['DELETE', 'links/3'], ['DELETE', 'materials']]) {
+    ['PUT', 'links'], ['PUT', 'materials'], ['DELETE', 'items/3'], ['DELETE', 'links'], ['DELETE', 'materials']]) {
     assert.deepStrictEqual(rightFor(m, `/api/prices/${p}`), ['prices.manage'], `${m} ${p}`);
   }
   assert.strictEqual(rightFor('DELETE', '/api/prices/history'), null);
-  assert.strictEqual(rightFor('POST', '/api/prices/links/3/restore'), null);
+  for (const p of ['links/3', 'links/3/restore']) assert.strictEqual(rightFor('POST', `/api/prices/${p}`), null);
   assert(!can(rightsOf({ pages: ['prices'], actions: [] }), 'prices.manage'));
 
   // Yo'l -> ruxsat

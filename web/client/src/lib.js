@@ -14,7 +14,7 @@ export async function api(path, options = {}) {
     credentials: 'same-origin',
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
     ...opts,
-  });
+  }).catch(() => { throw new Error("Server bilan aloqa yo'q. Internetni tekshirib, qayta urinib ko'ring"); });
   if (res.status === 401 && !path.startsWith('/api/login')) { // login va 2FA'da 401 = noto'g'ri parol/kod, sessiya tugashi emas
     window.dispatchEvent(new Event('unauthorized'));
     throw new Unauthorized('unauthorized');
