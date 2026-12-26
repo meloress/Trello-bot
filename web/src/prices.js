@@ -2,7 +2,6 @@
  * Narx bazasi forma tekshiruvi (2026-12-26). Sof funksiyalar — tests/test_prices.js.
  * Baza alohida Postgres (NARX_DATABASE_URL); jadvallari `bazis bot/narx_baza/baza.sql`da, u yerdagi CHECK'lar oxirgi to'siq.
  */
-const BOLIM = ['Распил', 'Запчасть BLUM', 'Запчасть бозор', 'Фасад цех'];
 const BIRLIK = ['list', 'm2', 'm', 'profil', 'dona'];
 
 const bad = (field, error) => ({ error, field });
@@ -16,16 +15,26 @@ function num(v, digits) {
   return new RegExp(`^\\d{1,6}(\\.\\d{1,${digits}})?$`).test(s) ? Number(s) : undefined;
 }
 
-/** { nom, bolim, narx } -> { value } | { error, field }. Narx bo'sh = noma'lum, 0 bo'lmaydi. */
+/** { nom, bolim, narx } -> { value } | { error, field }. bolim — bo'limning kodi. Narx bo'sh = noma'lum, 0 bo'lmaydi. */
 function item(b) {
   const nom = text(b?.nom);
   if (!nom) return bad('nom', 'Nomini yozing');
   if (nom.length > 200) return bad('nom', 'Nom juda uzun');
-  if (!BOLIM.includes(b.bolim)) return bad('bolim', "Bo'limni tanlang");
+  const bolim = text(b.bolim);
+  if (!bolim) return bad('bolim', "Bo'limni tanlang");
   const narx = num(b.narx, 4);
   if (narx === undefined) return bad('narx', 'Narxni son bilan yozing, masalan 4,5');
   if (narx === 0) return bad('narx', "Narx 0 bo'lmaydi. Hali ma'lum bo'lmasa, bo'sh qoldiring");
-  return { value: { nom, bolim: b.bolim, narx } };
+  return { value: { nom, bolim, narx } };
+}
+
+/** Bo'lim: { nom, izoh }. izoh — ichida nimalar borligi, ro'yxatda nomi ostida turadi. */
+function section(b) {
+  const nom = text(b?.nom);
+  if (!nom) return bad('nom', 'Nomini yozing');
+  if (nom.length > 30) return bad('nom', "Nom uzun, ko'pi bilan 30 ta belgi");
+  const izoh = text(b.izoh) || null;
+  return izoh && izoh.length > 80 ? bad('izoh', "Uzun, ko'pi bilan 80 ta belgi") : { value: { nom, izoh } };
 }
 
 function material(b) {
@@ -88,4 +97,4 @@ function diff(before, after) {
   return Object.fromEntries(Object.keys(after).filter((k) => (before[k] ?? null) !== (after[k] ?? null)).map((k) => [k, [before[k] ?? null, after[k] ?? null]]));
 }
 
-module.exports = { BOLIM, BIRLIK, item, material, link, groups, linkLog, diff };
+module.exports = { BIRLIK, item, section, material, link, groups, linkLog, diff };

@@ -28,7 +28,7 @@ const ACTIONS = [
   { id: 'vazifa.manage', label: 'Vazifa beradi va boshqaradi', hint: "Paneldan yangi vazifa beradi; muddatini o'zgartiradi, boshqaga beradi, qabul qiladi, qaytaradi, bekor qiladi", needs: ['tasks'] },
   { id: 'checklist.manage', label: 'Checklist savollarini yozadi', hint: "Checklist sahifasida har kungi savollarni qo'shadi, o'zgartiradi, o'chiradi", needs: ['checklist'] },
   { id: 'packing.manage', label: 'Upakovkachi biriktiradi va bahoni tuzatadi', hint: "Zakazni odamga topshiradi, kim fasad/korpus upakovkachi ekanini belgilaydi, brigadir bahosini o'zgartiradi", needs: ['packing'] },
-  { id: 'prices.manage', label: "Narxlarni o'zgartira oladi", hint: "Narxlar sahifasida detal, material va bog'lashni qo'shadi, o'zgartiradi, o'chiradi", needs: ['prices'] },
+  { id: 'prices.manage', label: "Narxlarni o'zgartira oladi", hint: "Narxlar sahifasida detal, bo'lim, material va bog'lashni qo'shadi, o'zgartiradi, o'chiradi", needs: ['prices'] },
   { id: 'settings.manage', label: "Bo'lim va bot sozlamalarini o'zgartira oladi", hint: "«Sozlamalar» sahifasi: bo'lim qo'shadi, reja soatini, jarima jadvalini, eslatma vaqtlarini o'zgartiradi", needs: [] },
   { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi", hint: "«Panelga kirish» va «Kim nima qildi» sahifalari ochiladi", needs: [] },
 ];
@@ -90,9 +90,9 @@ const ROUTES = [
   ['POST', /^\/api\/packing\/packers\/(fasad|korpus)$/, ['packing.manage']],
   // Narx bazasi (2026-12-26)
   ['GET', /^\/api\/prices(\/history)?$/, ['prices']],
-  ['POST', /^\/api\/prices\/(items|materials|links|items\/\d+\/restore)$/, ['prices.manage']],
-  ['PUT', /^\/api\/prices\/(materials|links|items\/\d+)$/, ['prices.manage']],
-  ['DELETE', /^\/api\/prices\/(materials|links|items\/\d+)$/, ['prices.manage']],
+  ['POST', /^\/api\/prices\/(items|sections|materials|links|items\/\d+\/restore)$/, ['prices.manage']],
+  ['PUT', /^\/api\/prices\/(sections|materials|links|items\/\d+)$/, ['prices.manage']],
+  ['DELETE', /^\/api\/prices\/(sections|materials|links|items\/\d+)$/, ['prices.manage']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

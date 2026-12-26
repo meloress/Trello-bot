@@ -1,19 +1,18 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, History, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import { api, can, dayKey, dayLabel, downloadCsv, fmtAgo, fmtDt, fmtUsd, useApi, useDetail } from '../lib';
-import { PRICE_HELP, SECTIONS, author, comma, counts, fold, isImport, parsePrice, pct, pick, priceDoubt, search, sectionLabel } from '../prices';
+import { PRICE_HELP, author, comma, counts, fold, isImport, parsePrice, pct, pick, priceDoubt, search } from '../prices';
 import { Button, Card, Empty, ErrorBox, Loading, PageHeader, SearchBox, Segmented, cx } from '../components/ui';
-import { DeleteButton, Dialog, inputCls, useSave } from '../components/Dialog';
+import { DeleteButton, Dialog, enterSaves, inputCls, useSave } from '../components/Dialog';
 import { LinkDialog, LinksTab, MaterialDialog } from './PriceLinks';
 import { Field, Note } from './Employees';
 
 /**
  * Narxlar (2026-12-26): alohida narx bazasini paneldan boshqarish — server: web/src/routes/prices.js.
- * Ko'rish — `prices`, o'zgartirish — `prices.manage`. Narx dollarda; bo'sh = hali noma'lum.
+ * Ko'rish — `prices`, o'zgartirish — `prices.manage`. Narx dollarda; bo'sh = hali noma'lum. Bo'limlar ham bazadan: { id, label, hint }.
  * Asosiy ish — narxni varaqning o'zida yozish (useInline): Enter saqlaydi va keyingi qatorni ochadi.
  */
 const NONE = [];
-const PLACES = [{ id: 'all', label: 'Hammasi' }, ...SECTIONS, { id: 'none', label: "Narxi yo'q" }, { id: 'off', label: 'Ishlatilmaydi' }];
 const SORTS = [['nom', "Nomi bo'yicha"], ['desc', 'Qimmatidan'], ['asc', 'Arzonidan']];
 const cleanPrice = (s) => s.replace(/[^\d.,]/g, '');
 
@@ -201,33 +200,39 @@ const Row = memo(function Row({ row, st, editing, edit, act, fresh }) {
 /* ---------- Varaq ---------- */
 
 const CSV = [
-  { key: 'nom', label: 'Nomi' }, { key: 'bolim', label: "Bo'limi" }, { key: 'narx', label: 'Narxi, $', csv: (r) => comma(r.narx) },
+  { key: 'nom', label: 'Nomi' }, { key: 'bolim_nomi', label: "Bo'limi" }, { key: 'narx', label: 'Narxi, $', csv: (r) => comma(r.narx) },
   { key: 'oldingi', label: 'Oldingi narxi, $', csv: (r) => comma(r.oldingi) }, { key: 'narx_vaqti', label: "Narx qo'yilgan" },
 ];
 
-function Sheet({ items, inline, view, setView, edit, fresh, onAdd }) {
+function Sheet({ items, sections, inline, view, setView, edit, fresh, onAdd, onSection }) {
   const { rows, st, open, act, order, box } = inline;
-  const { section, sort } = view;
+  const places = useMemo(() => [{ id: 'all', label: 'Hammasi' }, ...sections, { id: 'none', label: "Narxi yo'q" }, { id: 'off', label: 'Ishlatilmaydi' }], [sections]);
+  const at = places.find((p) => p.id === view.section) || places[0]; // tanlangan bo'lim o'chirilgan yoki yangisi hali kelmagan — «Hammasi»
+  const section = at.id;
+  const { sort } = view;
   const q = view.q.trim();
   // Tartib faqat ro'yxat yoki filtr almashganda hisoblanadi: narxi yozilgan qator «Narxi yo'q»dan yoki joyidan sakrab ketmasin
-  const ids = useMemo(() => pick(rows, view).map((r) => r.id), [items, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ids = useMemo(() => pick(rows, { section, q, sort }).map((r) => r.id), [items, section, q, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => { const by = new Map(rows.map((r) => [r.id, r])); return ids.map((id) => by.get(id)); }, [rows, ids]);
-  const n = useMemo(() => counts(rows, q), [rows, q]);
-  const groups = SECTIONS.map((s) => ({ ...s, rows: shown.filter((r) => r.bolim === s.id) })).filter((g) => g.rows.length);
+  const n = useMemo(() => counts(rows, q, places), [rows, q, places]);
+  const groups = sections.map((s) => ({ ...s, rows: shown.filter((r) => r.bolim === s.id) })).filter((g) => g.rows.length || g.id === section);
   order.current = groups.flatMap((g) => g.rows.map((r) => r.id));
   const stuck = rows.filter((r) => r.id !== open && (st[r.id]?.ask || st[r.id]?.error));
   const set = (more) => setView({ ...view, ...more });
   const elsewhere = q && section !== 'all' && section !== 'off' ? n.all : 0;
-  const place = PLACES.find((p) => p.id === section).label;
+  const blank = !q && sections.includes(at) && !shown.length; // yangi bo'lim: ichi hali bo'sh
 
   return (
     <div className="nx">
       <nav aria-label="Bo'limlar" className="nx-rail">
-        {PLACES.map((p) => (
-          <button key={p.id} type="button" aria-pressed={section === p.id} onClick={() => set({ section: p.id })} className={cx('nx-place', p.id === 'none' && 'is-split')}>
-            <span className="min-w-0 flex-1">{p.label}{p.hint && <span className="nx-hint">{p.hint}</span>}</span>
-            <span className={cx('num', p.id === 'none' && n.none > 0 ? 'font-semibold text-warn' : 'text-faint')}>{n[p.id]}</span>
-          </button>
+        {places.map((p) => (
+          <Fragment key={p.id}>
+            {p.id === 'none' && edit && <button type="button" onClick={() => onSection(null)} className="nx-place is-add"><Plus size={14} className="self-center" aria-hidden /> Bo'lim qo'shish</button>}
+            <button type="button" aria-pressed={section === p.id} onClick={() => set({ section: p.id })} className={cx('nx-place', p.id === 'none' && 'is-split')}>
+              <span className="min-w-0 flex-1">{p.label}{p.hint && <span className="nx-hint">{p.hint}</span>}</span>
+              <span className={cx('num', p.id === 'none' && n.none > 0 ? 'font-semibold text-warn' : 'text-faint')}>{n[p.id]}</span>
+            </button>
+          </Fragment>
         ))}
       </nav>
       <section aria-label="Detallar narxi" className="min-w-0 rounded-card border border-line bg-panel shadow-card">
@@ -235,7 +240,7 @@ function Sheet({ items, inline, view, setView, edit, fresh, onAdd }) {
           <SearchBox ref={box} value={view.q} onChange={(v) => set({ q: v })} label="Detal nomini qidiring" className="nx-find"
             onKeyDown={(e) => { if (e.key === 'Enter' && q && edit && section !== 'off' && order.current.length) { e.preventDefault(); act.current.open(order.current[0]); } }} />
           <select aria-label="Bo'lim" value={section} onChange={(e) => set({ section: e.target.value })} className="nx-select is-place xl:hidden">
-            {PLACES.map((p) => <option key={p.id} value={p.id}>{p.label}, {n[p.id]}</option>)}
+            {places.map((p) => <option key={p.id} value={p.id}>{p.label}, {n[p.id]}</option>)}
           </select>
           <select aria-label="Tartib" value={sort} onChange={(e) => set({ sort: e.target.value })} className="nx-select">
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -245,19 +250,24 @@ function Sheet({ items, inline, view, setView, edit, fresh, onAdd }) {
         </div>
         {groups.map((g) => (
           <div key={g.id}>
-            {section !== g.id && <h2 className="nx-head"><span>{g.label}</span><span className="num font-normal text-soft">{g.rows.length} ta</span></h2>}
+            <h2 className="nx-head">
+              {edit ? <button type="button" className="nx-section" onClick={() => onSection(g)} title="Bo'limni o'zgartirish">{g.label}<Pencil size={13} aria-hidden /></button> : <span>{g.label}</span>}
+              <span className="num font-normal text-soft">{g.rows.length} ta</span>
+            </h2>
             <ul>{g.rows.map((r) => <Row key={r.id} row={r} st={st[r.id]} editing={open === r.id} edit={edit} act={act} fresh={fresh === r.id} />)}</ul>
           </div>
         ))}
-        {!groups.length && (
+        {!shown.length && (
           <div className="pb-6">
             <Empty tone={section === 'none' && !q ? 'good' : undefined}>
-              {q ? <>«{q}» {section !== 'all' && `«${place}» ichida `}topilmadi.<br />{elsewhere ? `Boshqa bo'limda ${elsewhere} ta bor.` : "Nomining bir qismini yozib ko'ring."}</>
-                : { none: 'Hamma detalning narxi bor.', off: "O'chirilgan detal yo'q. O'chirilgani narxi va tarixi bilan shu yerda turadi." }[section] || "Bu bo'limda detal yo'q."}
+              {q ? <>«{q}» {section !== 'all' && `«${at.label}» ichida `}topilmadi.<br />{elsewhere ? `Boshqa bo'limda ${elsewhere} ta bor.` : "Nomining bir qismini yozib ko'ring."}</>
+                : { none: 'Hamma detalning narxi bor.', off: "O'chirilgan detal yo'q. O'chirilgani narxi va tarixi bilan shu yerda turadi." }[section]
+                  || (edit ? "Bu bo'limda hali detal yo'q. Yangisini qo'shing yoki bor detalni shu yerga o'tkazing: uning nomini bosib, bo'limini almashtiring." : "Bu bo'limda hali detal yo'q.")}
             </Empty>
             <div className="flex flex-wrap justify-center gap-2 px-4">
               {elsewhere > 0 && <Button onClick={() => set({ section: 'all' })}>Hammasidan ko'rsatish</Button>}
               {q && !elsewhere && edit && section !== 'off' && <Button onClick={() => onAdd(q)}><Plus size={14} aria-hidden /> «{q}» detalini qo'shish</Button>}
+              {blank && edit && <Button onClick={() => onAdd()}><Plus size={14} aria-hidden /> Detal qo'shish</Button>}
             </div>
           </div>
         )}
@@ -292,13 +302,13 @@ function PriceHistory({ row }) {
   );
 }
 
-function ItemDialog({ row, draft, items, links, onClose, onSaved, onAdded, onDeleted }) {
+function ItemDialog({ row, draft, items, sections, links, onClose, onSaved, onAdded, onDeleted }) {
   const edit = can('prices.manage') && row?.faol !== false;
   const [f, setF] = useState({ nom: row?.nom ?? draft.nom, bolim: row?.bolim ?? draft.bolim, narx: comma(row?.narx) });
   const [added, setAdded] = useState(''); // «yana yozish»da hozirgina qo'shilgani
   const [asked, setAsked] = useState(false); // shubhali narx ko'rsatildi: ikkinchi «Saqlash» — «ha»
   const name = useRef(null);
-  const { send, busy, at, clear, rest } = useSave(['nom', 'bolim', 'narx']);
+  const { send, busy, at, clear, rest } = useSave(['nom', 'bolim', 'narx'], onSaved);
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setAsked(false); setAdded(''); clear(); };
   const narx = parsePrice(f.narx);
   const doubt = row && narx !== undefined ? priceDoubt(row.narx, narx) : null;
@@ -309,9 +319,8 @@ function ItemDialog({ row, draft, items, links, onClose, onSaved, onAdded, onDel
     if (busy) return;
     if (doubt && !asked) { setAsked(true); return; }
     const r = await send(row ? `/api/prices/items/${row.id}` : '/api/prices/items', row ? 'PUT' : 'POST', { ...f, ozgardi: row?.ozgardi });
-    if (row) onSaved(); // xatoda ham: boshqa odam o'zgartirgan bo'lsa, ro'yxatda yangisi ko'rinsin
     if (!r) return;
-    if (!row) onAdded(r.id, f.bolim);
+    if (row) onSaved(); else onAdded(r.id, f.bolim);
     if (!again) { close(); return; }
     setAdded(f.nom.trim());
     setF({ nom: '', bolim: f.bolim, narx: '' });
@@ -322,16 +331,11 @@ function ItemDialog({ row, draft, items, links, onClose, onSaved, onAdded, onDel
     if (r) { close(); onDeleted(row, r.kept); }
     return Boolean(r);
   };
-  const enter = (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const dialog = e.currentTarget.closest('dialog');
-    save(() => dialog.close());
-  };
+  const enter = enterSaves(save);
 
   if (!edit) {
     return (
-      <Dialog title={row.nom} sub={`${sectionLabel(row.bolim)}${row.faol ? '' : ', ishlatilmaydi'}`} onClose={onClose} footer={(close) => <Button type="button" onClick={close}>Yopish</Button>}>
+      <Dialog title={row.nom} sub={`${row.bolim_nomi}${row.faol ? '' : ', ishlatilmaydi'}`} onClose={onClose} footer={(close) => <Button type="button" onClick={close}>Yopish</Button>}>
         <p className="num text-[22px] font-semibold">{row.narx === null ? <span className="text-warn">Narxi yo'q</span> : fmtUsd(row.narx)}</p>
         <PriceHistory row={row} />
       </Dialog>
@@ -351,7 +355,7 @@ function ItemDialog({ row, draft, items, links, onClose, onSaved, onAdded, onDel
       </Field>
       {twin && <Note tone="warn">Shunday detal bor: «{twin.nom}»{twin.narx !== null && `, ${fmtUsd(twin.narx)}`}. {!twin.faol && "U «Ishlatilmaydi» ro'yxatida, o'shani qaytarsangiz bo'ladi."}</Note>}
       <Field label="Bo'limi" error={at('bolim')}>
-        <div className="mt-1.5"><Segmented label="Bo'limi" options={SECTIONS} value={f.bolim} onChange={(v) => set('bolim', v)} /></div>
+        <div className="mt-1.5 [&_button]:whitespace-normal [&_button]:text-left"><Segmented label="Bo'limi" options={sections} value={f.bolim} onChange={(v) => set('bolim', v)} /></div>
       </Field>
       <Field label="Narxi, dollarda" error={at('narx')} hint="Hali ma'lum bo'lmasa, bo'sh qoldiring">
         <input value={f.narx} inputMode="decimal" maxLength={12} onChange={(e) => set('narx', cleanPrice(e.target.value))} onKeyDown={enter} placeholder="masalan 4,5" className={cx(inputCls(at('narx')), 'max-w-[180px]')} />
@@ -359,6 +363,43 @@ function ItemDialog({ row, draft, items, links, onClose, onSaved, onAdded, onDel
       {asked && doubt && <Note tone="warn">{doubt} Ha bo'lsa, yana bir marta «Saqlash»ni bosing.</Note>}
       {bound.length > 0 && <Note>Bazisdagi {bound.join(', ')} shu detalga bog'langan. Nomini almashtirsangiz, u yerda ham almashadi. O'chirishdan oldin ularni boshqa detalga bog'lang.</Note>}
       {row && <PriceHistory row={row} />}
+    </Dialog>
+  );
+}
+
+/* ---------- Bo'lim: nomi, ichida nimalar borligi ---------- */
+
+function SectionDialog({ row, items, sections, onClose, onSaved, onDeleted }) {
+  const [f, setF] = useState({ nom: row?.label || '', izoh: row?.hint || '' });
+  const { send, busy, at, clear, rest } = useSave(['nom', 'izoh'], onSaved);
+  const field = (k) => ({ value: f[k], onChange: (e) => { setF({ ...f, [k]: e.target.value }); clear(); }, onKeyDown: enterSaves(save), className: inputCls(at(k)) });
+  const inside = items.filter((i) => i.bolim === row?.id);
+  const used = inside.filter((i) => i.faol).length;
+  const off = inside.length - used; // «Ishlatilmaydi»dagilari: bo'lim bilan birga o'chmaydi
+  async function save(close) {
+    if (busy) return;
+    const r = await send('/api/prices/sections', row ? 'PUT' : 'POST', { ...f, id: row?.id });
+    if (r) { close(); onSaved(r.id); }
+  }
+  const remove = async (close) => {
+    const r = await send(`/api/prices/sections?id=${encodeURIComponent(row.id)}`, 'DELETE');
+    if (r) { close(); onDeleted(row); }
+    return Boolean(r);
+  };
+  return (
+    <Dialog title={row ? "Bo'lim" : "Yangi bo'lim"} onClose={onClose} error={rest}
+      footer={(close) => <>
+        {row && <DeleteButton what="Bo'lim" note={off > 0 && `Ishlatilmaydigan ${off} ta detali «${sections.find((s) => s.id !== row.id)?.label}» bo'limiga o'tadi`} disabled={busy || used > 0} onDelete={() => remove(close)} />}
+        <Button type="button" onClick={close} className="max-sm:hidden">Bekor qilish</Button>
+        <Button type="button" variant="primary" disabled={busy} onClick={() => save(close)}>{row ? 'Saqlash' : "Qo'shish"}</Button>
+      </>}>
+      <Field label="Nomi" error={at('nom')} hint={row ? "Faqat shu sahifadagi nomi, 1C da o'zgarmaydi" : "Faqat shu sahifa uchun, 1C ga qo'shilmaydi"}>
+        <input {...field('nom')} maxLength={30} autoFocus />
+      </Field>
+      <Field label="Ichida nimalar bor" error={at('izoh')} hint="Bo'lim nomining ostida turadi. Yozmasangiz ham bo'ladi">
+        <input {...field('izoh')} maxLength={80} placeholder="masalan, oyna, ko'zgu, vitraj" />
+      </Field>
+      {used > 0 && <Note>Bu bo'limda {used} ta detal bor. O'chirishdan oldin ularni boshqa bo'limga o'tkazing.</Note>}
     </Dialog>
   );
 }
@@ -438,11 +479,12 @@ export default function Prices() {
   const { data, error, reload } = useApi('/api/prices');
   const [tab, setTab] = useState('items');
   const [view, setView] = useState({ section: 'all', q: '', sort: 'nom' });
-  const [dialog, setDialog] = useState(null); // { kind: 'item' | 'link' | 'material', row: null — yangi }
+  const [dialog, setDialog] = useState(null); // { kind: 'item' | 'section' | 'link' | 'material', row: null — yangi }
   const [toast, setToast] = useState(null);
   const [fresh, setFresh] = useState(null); // hozirgina qo'shilgan detal
   const jump = useRef(null); // ekranga keltirilishi kerak bo'lgan qator: chizilishi bilan bir marta
   const items = data?.items || NONE;
+  const sections = data?.sections || NONE;
   const inline = useInline(items, reload);
   useEffect(() => {
     const el = jump.current && document.getElementById(`nx-row-${jump.current}`);
@@ -462,7 +504,8 @@ export default function Prices() {
       try { await post(`items/${row.id}/restore`); reload(); say(`«${row.nom}» ro'yxatga qaytdi.`); } catch (x) { say(x.message); }
     },
   });
-  const addItem = (nom = '') => setDialog({ kind: 'item', row: null, draft: { nom, bolim: SECTIONS.some((s) => s.id === view.section) ? view.section : '' } });
+  const addItem = (nom = '') => setDialog({ kind: 'item', row: null, draft: { nom, bolim: sections.some((s) => s.id === view.section) ? view.section : '' } });
+  const openSection = (row) => setDialog({ kind: 'section', row });
   const loose = (data?.links || NONE).filter((l) => l.holat === 'nomalum').length;
   const TABS = [
     { id: 'items', label: 'Narxlar', add: ["Detal qo'shish", () => addItem()],
@@ -478,17 +521,25 @@ export default function Prices() {
 
   return (
     <div>
-      <PageHeader title="Narxlar" sub={sub} actions={edit && data && add && <Button variant="primary" onClick={add[1]}><Plus size={15} aria-hidden /> {add[0]}</Button>} />
+      <PageHeader title="Narxlar" sub={sub} actions={edit && data && add && <>
+        {tab === 'items' && <Button className="xl:hidden" onClick={() => openSection(null)}><Plus size={15} aria-hidden /> Bo'lim qo'shish</Button>}
+        <Button variant="primary" onClick={add[1]}><Plus size={15} aria-hidden /> {add[0]}</Button>
+      </>} />
       <div className="mb-4"><Segmented label="Nimani ko'rsatish" value={tab} onChange={(id) => { setTab(id); setToast(null); }} options={TABS} /></div>
       {!data ? <Card><Loading compact /></Card>
-        : tab === 'items' ? <Sheet items={items} inline={inline} view={view} setView={setView} edit={edit} fresh={fresh} onAdd={addItem} />
+        : tab === 'items' ? <Sheet items={items} sections={sections} inline={inline} view={view} setView={setView} edit={edit} fresh={fresh} onAdd={addItem} onSection={openSection} />
           : tab === 'links' ? <LinksTab links={data.links} materials={data.materials} items={rows} edit={edit} onOpen={(kind, row) => setDialog({ kind, row })} />
             : <HistoryTab onDetails={(id) => act.current.details(rows.find((r) => r.id === id))} />}
 
       {dialog?.kind === 'item' && (
-        <ItemDialog row={dialog.row} draft={dialog.draft} items={rows} links={data.links} onClose={close} onSaved={reload}
+        <ItemDialog row={dialog.row} draft={dialog.draft} items={rows} sections={sections} links={data.links} onClose={close} onSaved={reload}
           onAdded={(id, bolim) => { jump.current = id; setFresh(id); setView((v) => ({ ...v, q: '', section: v.section === bolim ? bolim : 'all' })); reload(); }}
           onDeleted={(row, kept) => { reload(); say(kept ? `«${row.nom}» «Ishlatilmaydi» ro'yxatiga o'tdi.` : `«${row.nom}» o'chirildi.`, kept && (() => post(`items/${row.id}/restore`))); }} />
+      )}
+      {dialog?.kind === 'section' && (
+        <SectionDialog row={dialog.row} items={rows} sections={sections} onClose={close}
+          onSaved={(id) => { if (id && !dialog.row) setView((v) => ({ ...v, section: id, q: '' })); reload(); }}
+          onDeleted={(row) => { reload(); say(`«${row.label}» bo'limi o'chirildi.`, () => post('sections', { nom: row.label, izoh: row.hint })); }} />
       )}
       {dialog?.kind === 'link' && (
         <LinkDialog row={dialog.row} links={data.links} items={rows.filter((i) => i.faol)} materials={data.materials} onClose={close} onSaved={reload}

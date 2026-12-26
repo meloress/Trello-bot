@@ -54,13 +54,15 @@ eq([unitText({ birlik: 'list', list_m2: 5.796 }), unitText({ birlik: 'dona', lis
 eq([author('boshlangich: test baza 1C'), author('Sinov Rahbar (panel)'), author('postgres')], ['1C dan olingan', 'Sinov Rahbar', 'postgres']);
 eq([isImport({ eski: null, kim: 'boshlangich: test baza 1C' }), isImport({ eski: null, kim: 'Ali (panel)' }), isImport({ eski: 4, kim: 'boshlangich: x' })], [true, false, false]);
 // varaq: bo'lim + qidiruv + tartib; o'chirilgani faqat «Ishlatilmaydi»da
-const rows = [['Тандем 1000', 'Запчасть BLUM', 9], ['Тандем 250', 'Запчасть BLUM', null], ['Паз', 'Распил', 0.5], ['Шпон', 'Распил', 9], ['Паз eski', 'Распил', 1, false]]
-  .map(([nom, bolim, narx, faol = true]) => ({ nom, bolim, narx, faol }));
+const names = { 'Распил': 'Raspil', b5: 'Oyna' };
+const rows = [['Тандем 1000', 'b5', 9], ['Тандем 250', 'b5', null], ['Паз', 'Распил', 0.5], ['Шпон', 'Распил', 9], ['Паз eski', 'Распил', 1, false]]
+  .map(([nom, bolim, narx, faol = true]) => ({ nom, bolim, bolim_nomi: names[bolim], narx, faol }));
 const P = (section, q = '', sort = 'nom') => pick(rows, { section, q, sort }).map((r) => r.nom);
 eq(P('all'), ['Паз', 'Тандем 250', 'Тандем 1000', 'Шпон']); // son bo'yicha: 250 < 1000
 eq(P('all', '', 'desc'), ['Тандем 1000', 'Шпон', 'Паз', 'Тандем 250']); // narxi yo'q — ikkala tartibda ham pastda
 eq(P('all', '', 'asc'), ['Паз', 'Тандем 1000', 'Шпон', 'Тандем 250']);
-eq([P('none'), P('off'), P('Распил', 'paz'), P('off', 'paz'), P('Распил', 'tandem'), P('all', 'raspil')], [['Тандем 250'], ['Паз eski'], ['Паз'], ['Паз eski'], [], ['Паз', 'Шпон']]);
-eq(counts(rows, ''), { all: 4, 'Распил': 2, 'Запчасть BLUM': 2, 'Запчасть бозор': 0, 'Фасад цех': 0, none: 1, off: 1 });
-eq(counts(rows, 'paz'), { all: 1, 'Распил': 1, 'Запчасть BLUM': 0, 'Запчасть бозор': 0, 'Фасад цех': 0, none: 0, off: 1 });
+eq([P('none'), P('off'), P('Распил', 'paz'), P('off', 'paz'), P('Распил', 'tandem'), P('all', 'raspil'), P('all', 'oyna 250')], [['Тандем 250'], ['Паз eski'], ['Паз'], ['Паз eski'], [], ['Паз', 'Шпон'], ['Тандем 250']]);
+const places = ['all', 'Распил', 'b5', 'yangi', 'none', 'off'].map((id) => ({ id })); // odam qo'shgan bo'lim ham, hali bo'shi ham
+eq(counts(rows, '', places), { all: 4, 'Распил': 2, b5: 2, yangi: 0, none: 1, off: 1 });
+eq(counts(rows, 'paz', places), { all: 1, 'Распил': 1, b5: 0, yangi: 0, none: 0, off: 1 });
 console.log('OK');

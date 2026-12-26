@@ -40,7 +40,7 @@ const {
   for (const t of Object.values(TEMPLATES)) assert(!t.pages.includes('prices') && !t.actions.includes('prices.manage'));
   for (const p of ['/api/prices', '/api/prices/history']) assert.deepStrictEqual(rightFor('GET', p), ['prices']);
   for (const [m, p] of [['POST', 'items'], ['POST', 'materials'], ['POST', 'links'], ['POST', 'items/3/restore'], ['PUT', 'items/3'],
-    ['PUT', 'links'], ['PUT', 'materials'], ['DELETE', 'items/3'], ['DELETE', 'links'], ['DELETE', 'materials']]) {
+    ['PUT', 'links'], ['PUT', 'materials'], ['DELETE', 'items/3'], ['DELETE', 'links'], ['DELETE', 'materials'], ['POST', 'sections'], ['PUT', 'sections'], ['DELETE', 'sections']]) {
     assert.deepStrictEqual(rightFor(m, `/api/prices/${p}`), ['prices.manage'], `${m} ${p}`);
   }
   assert.strictEqual(rightFor('DELETE', '/api/prices/history'), null);

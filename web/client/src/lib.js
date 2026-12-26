@@ -399,7 +399,7 @@ const PACKING_LABEL = { unit: 'Birlik', base_price: 'Narx', price_sized: 'Razmer
   done_list: 'Tayyor bo\'lgach list', start_list: 'Upakovka listi' };
 const PRICE_FIELD = { nom: 'Nomi', bolim: "Bo'limi", narx: 'Narxi', bazis: 'Bazisdagi nomi', plan: '1C dagi detal', plan_kerakmas: 'Hisobga kirmaydi',
   birlik: "O'lchovi", list_m2: 'Bitta list, m²', kvadrat: 'Kvadrat material', izoh: 'Izoh' };
-const PRICE_SECTION = { material: 'Kvadrat material', link: "Bazis nomini bog'lash" };
+const PRICE_SECTION = { bolim: "Bo'lim", material: 'Kvadrat material', link: "Bazis nomini bog'lash" };
 const priceVal = (k, v) => (k === 'narx' && v !== null && v !== undefined ? fmtUsd(v) : settingVal(v));
 const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...CHECKLIST_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
 const settingVal = (v) => (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) ? "yo'q"
@@ -494,6 +494,7 @@ export function auditLines({ action, details }, ctx) {
       if (d.changes) out.push(...Object.entries(d.changes).map(([k, [a, b]]) => `${PRICE_FIELD[k] || k}: ${priceVal(k, a)} → ${priceVal(k, b)}`));
       else if (action !== 'price.restore') out.push(...['bolim', 'narx', 'plan', 'kvadrat'].filter((k) => d[k]).map((k) => `${PRICE_FIELD[k]}: ${priceVal(k, d[k])}`));
       if (d.kept) out.push("«Ishlatilmaydi» ro'yxatiga o'tdi");
+      if (d.moved) out.push(`Ishlatilmaydigan ${d.moved} ta detali birinchi bo'limga o'tdi`);
       return out;
     }
     case 'ball.add':

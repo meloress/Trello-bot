@@ -2,15 +2,6 @@ import { fmtUsd } from './lib.js';
 
 /** «Narxlar» sahifasining sof hisoblari — tests/test_prices_ui.mjs. */
 
-// Bazadagi bo'lim nomi 1C dagidek kirillcha; ekranda — o'qilishi va ichida nimalar borligi
-export const SECTIONS = [
-  { id: 'Распил', label: 'Raspil', hint: 'Plita, kesish, kromka, teshik' },
-  { id: 'Запчасть BLUM', label: 'Zapchast BLUM', hint: 'Petlya, tandem, lift' },
-  { id: 'Запчасть бозор', label: 'Zapchast bozor', hint: 'Ruchka, sushilka, oyoq, shrup' },
-  { id: 'Фасад цех', label: 'Fasad sex', hint: 'Kraska va shpon fasad, toj, yubka' },
-];
-export const sectionLabel = (id) => SECTIONS.find((s) => s.id === id)?.label || id;
-
 /** Detal nima bilan hisoblanadi (boglash.birlik). Qaysi biri qachon kerakligi — Bazis bot qoidasidan (filtr.py). */
 export const UNITS = [
   { id: 'list', label: 'List', word: 'list', hint: "Plita va uni kesish uchun: m² listga bo'linadi va butun listgacha yaxlitlanadi" },
@@ -97,12 +88,12 @@ export const author = (kim) => (String(kim).startsWith('boshlangich') ? '1C dan 
 
 const byName = new Intl.Collator('ru', { numeric: true }).compare; // «Тандем 250» «Тандем 1000»dan oldin
 const inSection = (section) => (r) => section === 'all' || section === 'off' || (section === 'none' ? r.narx === null : r.bolim === section);
-/** Ko'rinadigan qatorlar. section: 'all' | bo'lim | 'none' — narxi yo'q | 'off' — ishlatilmaydi. sort: 'nom' | 'desc' | 'asc' (narxi yo'qlar doim pastda). */
+/** Ko'rinadigan qatorlar. section: 'all' | bo'lim kodi | 'none' — narxi yo'q | 'off' — ishlatilmaydi. sort: 'nom' | 'desc' | 'asc' (narxi yo'qlar doim pastda). */
 export function pick(rows, { section, q, sort }) {
   const pool = rows.filter((r) => r.faol === (section !== 'off'));
   const price = (a, b) => (a.narx === null || b.narx === null ? (a.narx === null) - (b.narx === null) : (a.narx - b.narx) * (sort === 'asc' ? 1 : -1));
-  return search(pool, q, (r) => r.nom, (r) => sectionLabel(r.bolim)).filter(inSection(section))
+  return search(pool, q, (r) => r.nom, (r) => r.bolim_nomi).filter(inSection(section))
     .sort((a, b) => (sort === 'nom' ? 0 : price(a, b)) || byName(a.nom, b.nom));
 }
-/** Bo'limlar yonidagi sonlar (qidiruv bilan birga o'zgaradi: topilgani qaysi bo'limda ekani ko'rinadi). */
-export const counts = (rows, q) => Object.fromEntries(['all', ...SECTIONS.map((s) => s.id), 'none', 'off'].map((section) => [section, pick(rows, { section, q, sort: 'nom' }).length]));
+/** Bo'limlar yonidagi sonlar (qidiruv bilan birga o'zgaradi: topilgani qaysi bo'limda ekani ko'rinadi). places — [{ id }] */
+export const counts = (rows, q, places) => Object.fromEntries(places.map(({ id }) => [id, pick(rows, { section: id, q, sort: 'nom' }).length]));

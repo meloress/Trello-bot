@@ -33,9 +33,9 @@ export function Dialog({ title, sub, onClose, children, footer, error }) {
 
 /**
  * Oynadan saqlash: xato o'z maydonining ostida (at), maydonsizi oynaning pastida (rest). send javobni qaytaradi, xatoda — null.
- * fields — formadagi maydonlar ('plan' «plan.1»ni ham bildiradi).
+ * fields — formadagi maydonlar ('plan' «plan.1»ni ham bildiradi). onFail — rad etilganda ro'yxatni yangilash: sabab ko'pincha boshqa odamning o'zgartirishi.
  */
-export function useSave(fields) {
+export function useSave(fields, onFail) {
   const [error, setError] = useState(null); // { msg, field }
   const [busy, setBusy] = useState(false);
   const send = async (path, method, body) => {
@@ -45,6 +45,7 @@ export function useSave(fields) {
       return await api(path, { method, ...(body && { body: JSON.stringify(body) }) });
     } catch (x) {
       setError({ msg: x.message, field: x.field });
+      onFail?.();
       return null;
     } finally {
       setBusy(false);
@@ -56,6 +57,14 @@ export function useSave(fields) {
     rest: error && !fields.includes(error.field?.split('.')[0]) ? error.msg : null,
   };
 }
+
+/** Oynadagi maydonda Enter — «Saqlash» bosilgandek. save(close) */
+export const enterSaves = (save) => (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const dialog = e.currentTarget.closest('dialog');
+  save(() => dialog.close());
+};
 
 /** Ikki bosqichli o'chirish tugmasi. note — o'chirilsa nima bo'lishi (so'ralganda ko'rinadi). */
 export function DeleteButton({ what, note, onDelete, disabled }) {

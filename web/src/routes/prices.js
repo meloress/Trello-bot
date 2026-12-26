@@ -1,13 +1,13 @@
 /**
  * «Narxlar» sahifasi (2026-12-26): narx bazasini paneldan boshqarish. Baza alohida (config/narxDb.js), jadvallari —
- * `bazis bot/narx_baza/baza.sql`: detal (narx USD, bo'sh = noma'lum), kvadrat_material, boglash (Bazis nomi -> 1C nomlari),
+ * `bazis bot/narx_baza/baza.sql`: bolim, detal (narx USD, bo'sh = noma'lum), kvadrat_material, boglash (Bazis nomi -> 1C nomlari),
  * narx_tarix (o'zi yoziladi: trigger, kim — `app.kim`).
  * Huquq: ko'rish — prices, o'zgartirish — prices.manage (access.js).
  */
 const express = require('express');
 const db = require('../config/narxDb');
 const audit = require('../audit');
-const { BOLIM, item, material, link, groups, linkLog, diff } = require('../prices');
+const { item, section, material, link, groups, linkLog, diff } = require('../prices');
 
 const router = express.Router();
 
@@ -51,12 +51,12 @@ const ITEM = 'id, nom, bolim, narx::float8 AS narx, faol, ozgardi::text AS ozgar
 const LINK = 'id, bazis, kvadrat, plan, plan_kerakmas, birlik, list_m2::float8 AS list_m2, izoh';
 
 // Ro'yxatdagi detal: oldingi — oxirgi o'zgarishdagi eski narx (birinchi yozuvda yo'q)
-const LIST = `SELECT d.id, d.nom, d.bolim, d.narx::float8 AS narx, d.faol, d.ozgardi::text AS ozgardi,
+const LIST = `SELECT d.id, d.nom, d.bolim, s.nom AS bolim_nomi, d.narx::float8 AS narx, d.faol, d.ozgardi::text AS ozgardi,
     h.eski::float8 AS oldingi, h.vaqt AS narx_vaqti, h.kim, (SELECT count(*)::int FROM boglash b WHERE b.plan = d.nom) AS boglangan
-  FROM detal d LEFT JOIN LATERAL (SELECT eski, vaqt, kim FROM narx_tarix t WHERE t.detal_id = d.id ORDER BY t.id DESC LIMIT 1) h ON true`;
+  FROM detal d JOIN bolim s ON s.kod = d.bolim LEFT JOIN LATERAL (SELECT eski, vaqt, kim FROM narx_tarix t WHERE t.detal_id = d.id ORDER BY t.id DESC LIMIT 1) h ON true`;
 
 router.get('/', run(async (c) => ({
-  bolimlar: BOLIM,
+  sections: (await c.query('SELECT kod AS id, nom AS label, izoh AS hint FROM bolim ORDER BY tartib')).rows,
   items: (await c.query(`${LIST} ORDER BY d.nom`)).rows,
   materials: (await c.query(`SELECT m.nom AS id, m.nom, (SELECT count(DISTINCT b.bazis)::int FROM boglash b WHERE b.kvadrat = m.nom) AS boglangan
     FROM kvadrat_material m ORDER BY m.nom`)).rows,
@@ -75,6 +75,12 @@ async function freeName(c, nom, id = 0) {
   const same = await one(c, 'SELECT nom, faol FROM detal WHERE lower(nom) = lower($1) AND id <> $2', [nom, id]);
   if (same) throw new Refuse(409, same.faol ? `«${same.nom}» bazada bor` : `«${same.nom}» bazada bor, u «Ishlatilmaydi» ro'yxatida. O'shani qaytaring`, 'nom');
 }
+/** Bo'limning ekrandagi nomi — jurnalga kod emas, shu yoziladi. */
+async function sectionName(c, kod) {
+  const s = await one(c, 'SELECT nom FROM bolim WHERE kod = $1', [kod]);
+  if (!s) throw new Refuse(400, "Bu bo'lim o'chirilgan. Boshqasini tanlang", 'bolim');
+  return s.nom;
+}
 async function getItem(c, id) {
   const cur = await one(c, `SELECT ${ITEM} FROM detal WHERE id = $1 FOR UPDATE`, [id]);
   if (!cur) throw new Refuse(404, "Bu detal bazada yo'q. Sahifani yangilang");
@@ -84,8 +90,9 @@ async function getItem(c, id) {
 router.post('/items', run(async (c, req) => {
   const v = checked(item(req.body));
   await freeName(c, v.nom);
+  const bolim = await sectionName(c, v.bolim);
   const { id } = await one(c, 'INSERT INTO detal (nom, bolim, narx) VALUES ($1, $2, $3) RETURNING id', [v.nom, v.bolim, v.narx]);
-  return { id, log: ['price.add', v.nom, { section: 'item', id, ...v }] };
+  return { id, log: ['price.add', v.nom, { section: 'item', id, ...v, bolim }] };
 }));
 
 router.put('/items/:id(\\d+)', run(async (c, req) => {
@@ -96,6 +103,7 @@ router.put('/items/:id(\\d+)', run(async (c, req) => {
   await freeName(c, v.nom, cur.id);
   const changes = diff({ nom: cur.nom, bolim: cur.bolim, narx: cur.narx }, v);
   const changed = Object.keys(changes).length > 0;
+  if (changes.bolim) changes.bolim = [await sectionName(c, cur.bolim), await sectionName(c, v.bolim)];
   if (changed) await c.query('UPDATE detal SET nom = $2, bolim = $3, narx = $4 WHERE id = $1', [cur.id, v.nom, v.bolim, v.narx]);
   // yangilangan qator qaytadi: ro'yxatda joyida yozilganda sahifa hamma narxni qayta so'ramaydi
   return { item: await one(c, `${LIST} WHERE d.id = $1`, [cur.id]), log: changed && ['price.edit', v.nom, { section: 'item', id: cur.id, changes }] };
@@ -116,6 +124,45 @@ router.post('/items/:id(\\d+)/restore', run(async (c, req) => {
   const cur = await getItem(c, req.params.id);
   await c.query('UPDATE detal SET faol = true WHERE id = $1', [cur.id]);
   return { ok: true, log: ['price.restore', cur.nom, { section: 'item', id: cur.id }] };
+}));
+
+/* ---------- Bo'limlar: faqat shu bazada, 1C ga tegmaydi. Nomi almashsa detallarga tegilmaydi — ular kod bilan bog'langan ---------- */
+
+async function getSection(c, id) {
+  const cur = await one(c, 'SELECT kod, nom, izoh FROM bolim WHERE kod = $1 FOR UPDATE', [String(id || '')]);
+  if (!cur) throw new Refuse(404, "Bu bo'lim endi yo'q. Sahifani yangilang");
+  return cur;
+}
+async function freeSection(c, nom, kod = '') {
+  const same = await one(c, 'SELECT nom FROM bolim WHERE lower(nom) = lower($1) AND kod <> $2', [nom, kod]);
+  if (same) throw new Refuse(409, `«${same.nom}» bo'limi bor`, 'nom');
+}
+
+router.post('/sections', run(async (c, req) => {
+  const v = checked(section(req.body));
+  await freeSection(c, v.nom);
+  const { id } = await one(c, 'INSERT INTO bolim (nom, izoh) VALUES ($1, $2) RETURNING kod AS id', [v.nom, v.izoh]);
+  return { id, log: ['price.add', v.nom, { section: 'bolim', izoh: v.izoh }] };
+}));
+
+router.put('/sections', run(async (c, req) => {
+  const v = checked(section(req.body));
+  const cur = await getSection(c, req.body.id);
+  await freeSection(c, v.nom, cur.kod);
+  const changes = diff({ nom: cur.nom, izoh: cur.izoh }, v);
+  if (!Object.keys(changes).length) return { id: cur.kod };
+  await c.query('UPDATE bolim SET nom = $2, izoh = $3 WHERE kod = $1', [cur.kod, v.nom, v.izoh]);
+  return { id: cur.kod, log: ['price.edit', v.nom, { section: 'bolim', changes }] };
+}));
+
+// Ichida ishlatiladigan detal bo'lsa o'chmaydi. «Ishlatilmaydi»dagilari tarixi bilan qoladi, ularga ham bo'lim kerak — birinchisiga o'tadi.
+router.delete('/sections', run(async (c, req) => {
+  const cur = await getSection(c, req.query.id);
+  const { n } = await one(c, 'SELECT count(*)::int AS n FROM detal WHERE bolim = $1 AND faol', [cur.kod]);
+  if (n) throw new Refuse(409, `Bu bo'limda ${n} ta detal bor. Avval ularni boshqa bo'limga o'tkazing`);
+  const moved = await c.query('UPDATE detal SET bolim = (SELECT kod FROM bolim WHERE kod <> $1 ORDER BY tartib LIMIT 1) WHERE bolim = $1', [cur.kod]);
+  await c.query('DELETE FROM bolim WHERE kod = $1', [cur.kod]);
+  return { ok: true, log: ['price.delete', cur.nom, { section: 'bolim', moved: moved.rowCount }] };
 }));
 
 /* ---------- Kvadrat materiallar (kaliti — nomi; nom almashsa bog'lashlarda ham almashadi) ---------- */

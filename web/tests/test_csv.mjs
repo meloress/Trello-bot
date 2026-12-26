@@ -151,6 +151,9 @@ assert.deepStrictEqual(L('price.edit', { section: 'item', changes: { narx: [4.5,
 assert.deepStrictEqual(L('price.edit', { section: 'item', changes: { narx: [null, 3] } }), ["Narxi: yo'q → 3 $"]);
 assert.deepStrictEqual(L('price.delete', { section: 'item', narx: 4.5, kept: true }), ['Narxi: 4,5 $', "«Ishlatilmaydi» ro'yxatiga o'tdi"]);
 assert.deepStrictEqual(L('price.add', { section: 'link', plan: 'Шпон' }), ["Bazis nomini bog'lash", '1C dagi detal: Шпон']);
+assert.deepStrictEqual(L('price.edit', { section: 'bolim', changes: { nom: ['Oyna', "Ko'zgu"] } }), ["Bo'lim", "Nomi: Oyna → Ko'zgu"]);
+assert.deepStrictEqual(L('price.delete', { section: 'bolim', moved: 2 }), ["Bo'lim", "Ishlatilmaydigan 2 ta detali birinchi bo'limga o'tdi"]);
+assert.deepStrictEqual(L('price.delete', { section: 'bolim', moved: 0 }), ["Bo'lim"]);
 assert.ok(L('packing.packers', { before: [], after: ['Ali'] }).join(' ').includes('Ali'));
 assert.deepStrictEqual(L('ball.edit', { before: -3, after: -1.5, reason: 'zavod', was: 'Zakaz 2600' }),
   ['Ball: −3 → −1,5', 'Sabab: «zavod»', 'Avvalgi yozuv: Zakaz 2600']);

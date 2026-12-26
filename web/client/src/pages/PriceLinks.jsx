@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Plus, X } from 'lucide-react';
 import { downloadCsv, fmtUsd } from '../lib';
-import { UNITS, comma, example, search, sectionLabel, sheetSize, similar, unitText } from '../prices';
+import { UNITS, comma, example, search, sheetSize, similar, unitText } from '../prices';
 import { Button, Card, Empty, SearchBox, Segmented, cx } from '../components/ui';
-import { DeleteButton, Dialog, inputCls, useSave } from '../components/Dialog';
+import { DeleteButton, Dialog, enterSaves, inputCls, useSave } from '../components/Dialog';
 import { Field, Note } from './Employees';
 
 /**
@@ -86,7 +86,7 @@ function Picker({ bazis, items, focus, onPick, onCancel }) {
   const input = useRef(null);
   const list = useRef(null);
   const near = q.trim() ? [] : similar(bazis, items);
-  const hits = q.trim() ? search(items, q, (i) => i.nom, (i) => sectionLabel(i.bolim)) : [...near, ...items.filter((i) => !near.includes(i))];
+  const hits = q.trim() ? search(items, q, (i) => i.nom, (i) => i.bolim_nomi) : [...near, ...items.filter((i) => !near.includes(i))];
   const cur = Math.min(at, hits.length - 1);
   useEffect(() => { if (focus) input.current.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = (e) => {
@@ -139,7 +139,7 @@ function Detail({ d, i, bazis, items, others, taken, at, onChange, onRemove }) {
     <div className="space-y-3 rounded-lg border border-line p-3">
       {picking ? <Picker bazis={bazis} items={items.filter((x) => x.nom === d.plan || !taken.includes(x.nom))} focus={Boolean(d.plan) || d.focus} onPick={choose} onCancel={d.plan ? () => setPicking(false) : onRemove} /> : (
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-[14px] font-medium">{d.plan}<span className="num block text-[13px] font-normal text-soft">{item && sectionLabel(item.bolim)}, {priceText(item?.narx)}</span></p>
+          <p className="min-w-0 flex-1 text-[14px] font-medium">{d.plan}<span className="num block text-[13px] font-normal text-soft">{item?.bolim_nomi}, {priceText(item?.narx)}</span></p>
           <Button type="button" onClick={() => setPicking(true)}>Almashtirish</Button>
           {onRemove && <button type="button" onClick={onRemove} aria-label={`${d.plan}: olib tashlash`} title="Olib tashlash" className="rounded-lg p-2 text-soft hover:bg-sunken hover:text-ink"><X size={16} aria-hidden /></button>}
         </div>
@@ -176,7 +176,7 @@ export function LinkDialog({ row, links, items, materials, onClose, onSaved, onD
     bazis: row?.bazis || '', kirmaydi: row?.holat === 'kerakmas', kvadrat: row?.kvadrat || '', izoh: row?.izoh || '',
     detallar: row?.detallar.length ? row.detallar.map((d) => slot(d)) : [slot(null, Boolean(row))],
   }));
-  const { send, busy, at, clear, rest } = useSave(['bazis', 'plan', 'birlik', 'list_m2', 'kvadrat', 'izoh']);
+  const { send, busy, at, clear, rest } = useSave(['bazis', 'plan', 'birlik', 'list_m2', 'kvadrat', 'izoh'], onSaved);
   const set = (more) => { setF((x) => ({ ...x, ...(typeof more === 'function' ? more(x) : more) })); clear(); };
   const others = links.filter((l) => l.bazis !== row?.bazis).flatMap((l) => l.detallar.map((d) => ({ ...d, bazis: l.bazis })));
   const taken = f.detallar.map((d) => d.plan);
@@ -186,8 +186,7 @@ export function LinkDialog({ row, links, items, materials, onClose, onSaved, onD
     if (detallar.length) set({ detallar }); // tanlanmay qolgan joy olinadi: server xatosi shu ro'yxatdagi o'rni bilan keladi
     const body = { was: row?.bazis, ids: row?.ids, bazis: f.bazis, kvadrat: f.kvadrat, izoh: f.izoh, detallar, holat: f.kirmaydi ? 'kerakmas' : detallar.length ? 'bor' : 'nomalum' };
     const r = await send('/api/prices/links', row ? 'PUT' : 'POST', body);
-    onSaved(); // xatoda ham: boshqa odam o'zgartirgan bo'lsa, ro'yxatda yangisi ko'rinsin
-    if (r) close();
+    if (r) { onSaved(); close(); }
   };
   const remove = async (close) => {
     const r = await send(`/api/prices/links?bazis=${encodeURIComponent(row.bazis)}`, 'DELETE');
@@ -230,7 +229,7 @@ export function LinkDialog({ row, links, items, materials, onClose, onSaved, onD
 
 export function MaterialDialog({ row, onClose, onSaved, onDeleted }) {
   const [nom, setNom] = useState(row?.nom || '');
-  const { send, busy, at, clear, rest } = useSave(['nom']);
+  const { send, busy, at, clear, rest } = useSave(['nom'], onSaved);
   const save = async (close) => { if (!busy && await send('/api/prices/materials', row ? 'PUT' : 'POST', { nom, was: row?.nom })) { onSaved(); close(); } };
   const remove = async (close) => {
     const r = await send(`/api/prices/materials?nom=${encodeURIComponent(row.nom)}`, 'DELETE');
@@ -246,8 +245,7 @@ export function MaterialDialog({ row, onClose, onSaved, onDeleted }) {
         <Button type="button" variant="primary" disabled={busy} onClick={() => save(close)}>{row ? 'Saqlash' : "Qo'shish"}</Button>
       </>}>
       <Field label="Nomi" error={at('nom')} hint="1C dagi nomi bilan harfma-harf bir xil bo'lsin">
-        <input value={nom} maxLength={200} autoFocus onChange={(e) => { setNom(e.target.value); clear(); }} className={inputCls(at('nom'))}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const dialog = e.currentTarget.closest('dialog'); save(() => dialog.close()); } }} />
+        <input value={nom} maxLength={200} autoFocus onChange={(e) => { setNom(e.target.value); clear(); }} onKeyDown={enterSaves(save)} className={inputCls(at('nom'))} />
       </Field>
       {used && <Note>{row.boglangan} ta Bazis nomi shu materialga qo'shiladi. Nomini almashtirsangiz, u yerda ham almashadi. O'chirishdan oldin ularda boshqa materialni tanlang.</Note>}
     </Dialog>
