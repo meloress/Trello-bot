@@ -4,6 +4,9 @@ Ushbu hujjat `bot/db/models/` da aniqlangan SQLAlchemy modellariga mos ravishda 
 `web/` shu sxemaga tayanib o'qish/yozish qiladi, lekin uni o'zgartirmaydi — barcha
 migratsiyalar faqat Alembic (`bot/db/migrations/`) orqali amalga oshiriladi.
 
+**Narx bazasi bu yerda emas** (2026-12-26): alohida Postgres (`narx-bazasi`), sxemasi `Desktop/bazis bot/narx_baza/baza.sql`,
+paneldagi «Narxlar» sahifasi boshqaradi (`web/src/routes/prices.js`).
+
 ## Umumiy qoidalar
 
 - Har bir jadvalda `id` (PK, autoincrement), `created_at`, `updated_at` ustunlari bor —

@@ -166,6 +166,12 @@ export function fmtBall(v) {
 export const ballTone = (v) => (v > 0 ? 'text-good' : v < 0 ? 'text-bad' : 'text-soft');
 
 export const fmtPct = (v) => (v === null || v === undefined ? '—' : `${nf1.format(v).replace('.', ',')}%`);
+/** Narx bazasi: 1234.5 -> "1 234,5 $" (4 xonagacha, yaxlitlanmaydi). */
+export const fmtUsd = (v) => {
+  if (v === null || v === undefined) return '—';
+  const [a, b] = String(v).split('.');
+  return `${a.replace(/\B(?=(\d{3})+$)/g, ' ')}${b ? `,${b}` : ''} $`;
+};
 export const fmtNum = (v) => (v === null || v === undefined ? '—' : nf1.format(v).replace('.', ','));
 
 /** Soat -> "2 kun 5 soat" / "45 daqiqa". */
@@ -391,6 +397,10 @@ const PACKING_LABEL = { unit: 'Birlik', base_price: 'Narx', price_sized: 'Razmer
   price_block_check: 'Blokli ptichka narx', fast_hours: 'Bonus muddati (soat)', slow_hours: 'Jarima muddati (soat)', fast_bonus: 'Bonus',
   slow_penalty: 'Jarima', rating_bonus: '«Bonus» bahosi', rating_bad: '«Sifatsiz» bahosi', checklist: 'Sifat nazorati',
   done_list: 'Tayyor bo\'lgach list', start_list: 'Upakovka listi' };
+const PRICE_FIELD = { nom: 'Nomi', bolim: "Bo'limi", narx: 'Narxi', bazis: 'Bazisdagi nomi', plan: '1C dagi detal', plan_kerakmas: 'Hisobga kirmaydi',
+  birlik: "O'lchovi", list_m2: 'Bitta list, m²', kvadrat: 'Kvadrat material', izoh: 'Izoh' };
+const PRICE_SECTION = { material: 'Kvadrat material', link: "Bazis nomini bog'lash" };
+const priceVal = (k, v) => (k === 'narx' && v !== null && v !== undefined ? fmtUsd(v) : settingVal(v));
 const SETTING_LABEL = { ...DEPT_FIELD, ...VAZIFA_SETTING, ...CHECKLIST_SETTING, ...Object.fromEntries(BOT_SETTINGS.map((x) => [x.k, x.label])) };
 const settingVal = (v) => (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) ? "yo'q"
   : v === true ? 'ha' : v === false ? "yo'q" : Array.isArray(v) ? v.join(', ') : String(v));
@@ -401,6 +411,7 @@ export const ACTION_SHORT = {
   'settings.manage': "Sozlamalarni o'zgartiradi",
   'vazifa.manage': 'Vazifa beradi',
   'checklist.manage': 'Checklist savolini yozadi',
+  'prices.manage': "Narxlarni o'zgartiradi",
   'employee.edit': "Xodimni o'zgartiradi",
   'penalty.cancel': 'Jarimani bekor qiladi',
   'users.manage': 'Login ochadi',
@@ -475,6 +486,16 @@ export function auditLines({ action, details }, ctx) {
     case 'packing.settings':
       return Object.entries(d.changes || {}).map(([k, [a, b]]) => `${PACKING_LABEL[k] || k}: ${Array.isArray(a) || Array.isArray(b)
         ? `${(a || []).length} → ${(b || []).length} qator` : `${a ?? '—'} → ${b ?? '—'}`}`);
+    case 'price.add':
+    case 'price.edit':
+    case 'price.delete':
+    case 'price.restore': {
+      const out = PRICE_SECTION[d.section] ? [PRICE_SECTION[d.section]] : [];
+      if (d.changes) out.push(...Object.entries(d.changes).map(([k, [a, b]]) => `${PRICE_FIELD[k] || k}: ${priceVal(k, a)} → ${priceVal(k, b)}`));
+      else if (action !== 'price.restore') out.push(...['bolim', 'narx', 'plan', 'kvadrat'].filter((k) => d[k]).map((k) => `${PRICE_FIELD[k]}: ${priceVal(k, d[k])}`));
+      if (d.kept) out.push("«Ishlatilmaydi» ro'yxatiga o'tdi");
+      return out;
+    }
     case 'ball.add':
       return [`${fmtBall(d.score)} ball`, d.reason && `Sabab: «${d.reason}»`].filter(Boolean);
     case 'ball.edit':

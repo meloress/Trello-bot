@@ -12,7 +12,7 @@ const inputCls = (bad) => cx('mt-1.5 w-full rounded-lg border bg-sunken px-3 py-
 
 // Menyudagi guruhlar (App.jsx GROUPS) — ruxsatlar ham shu tartibda ko'rsatiladi
 export const PAGE_GROUPS = [
-  { label: 'Ishlab chiqarish', ids: ['overview', 'orders', 'departments', 'packing', 'claims'] },
+  { label: 'Ishlab chiqarish', ids: ['overview', 'orders', 'departments', 'packing', 'claims', 'prices'] },
   { label: 'Odamlar', ids: ['employees', 'tasks', 'checklist'] },
 ];
 const DAY = 86400e3;

@@ -21,6 +21,7 @@ import MyPage from './pages/MyPage';
 import UsersPage from './pages/Users';
 import Audit from './pages/Audit';
 import Settings from './pages/Settings';
+import Prices from './pages/Prices';
 import ChangePassword from './pages/ChangePassword';
 import { Avatar } from './pages/Employees';
 
@@ -38,6 +39,7 @@ const GROUPS = [
       { id: 'packing', label: 'Fasad upakovka', icon: 'fasad', page: Packing, props: { kind: 'fasad' }, scoped: true, badge: ['packing_fasad', 'ta fasad zakaz upakovkada kechikmoqda'] },
       { id: 'packing-korpus', right: 'packing', label: 'Korpus upakovka', icon: 'korpus', page: Packing, props: { kind: 'korpus' }, scoped: true, badge: ['packing_korpus', 'ta korpus zakaz upakovkada kechikmoqda'] },
       { id: 'claims', label: "Montaj da'volari", icon: 'claims', page: Claims, scoped: true, badge: ['claims', "ta da'vo qaror kutmoqda"] },
+      { id: 'prices', label: 'Narxlar', icon: 'prices', page: Prices, noPeriod: true },
     ],
   },
   {

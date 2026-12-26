@@ -147,6 +147,10 @@ assert.deepStrictEqual(L('packing.assign', { before: ['Ali'], after: [] }), ["Bo
 assert.deepStrictEqual(L('packing.rate', { before: 'norm', after: 'bad', amount: -500 }), ['Baho: Norma → Sifatsiz', "−500 so'm"]);
 assert.deepStrictEqual(L('packing.settings', { changes: { base_price: [1500, 1800], checklist: [['a'], ['a', 'b']] } }),
   ['Narx: 1500 → 1800', 'Sifat nazorati: 1 → 2 qator']);
+assert.deepStrictEqual(L('price.edit', { section: 'item', changes: { narx: [4.5, 1055.25], nom: ['a', 'b'] } }), ['Narxi: 4,5 $ → 1 055,25 $', 'Nomi: a → b']);
+assert.deepStrictEqual(L('price.edit', { section: 'item', changes: { narx: [null, 3] } }), ["Narxi: yo'q → 3 $"]);
+assert.deepStrictEqual(L('price.delete', { section: 'item', narx: 4.5, kept: true }), ['Narxi: 4,5 $', "«Ishlatilmaydi» ro'yxatiga o'tdi"]);
+assert.deepStrictEqual(L('price.add', { section: 'link', plan: 'Шпон' }), ["Bazis nomini bog'lash", '1C dagi detal: Шпон']);
 assert.ok(L('packing.packers', { before: [], after: ['Ali'] }).join(' ').includes('Ali'));
 assert.deepStrictEqual(L('ball.edit', { before: -3, after: -1.5, reason: 'zavod', was: 'Zakaz 2600' }),
   ['Ball: −3 → −1,5', 'Sabab: «zavod»', 'Avvalgi yozuv: Zakaz 2600']);

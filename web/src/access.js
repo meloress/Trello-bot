@@ -15,6 +15,7 @@ const PAGES = [
   { id: 'departments', label: "Bo'limlar", hint: "Har bir bo'limda kim ishlaydi, qancha ish ochiq" },
   { id: 'packing', label: 'Upakovka', hint: "Fasad va korpus upakovka: zakazlar, upakovkachilar puli, oylik hisobot" },
   { id: 'claims', label: "Montaj da'volari", hint: "Montajchilar yozgan da'volar va kim aybdor" },
+  { id: 'prices', label: 'Narxlar', hint: "Detallar narxi (dollarda), kim qachon o'zgartirgani, Bazis nomlarini bog'lash" },
   { id: 'employees', label: 'Xodimlar', hint: 'Har bir xodimning bali, ishlari va kechikishlari' },
   { id: 'tasks', label: 'Vazifalar', hint: 'Vazifa botidagi topshiriqlar va ularning jarimalari' },
   { id: 'checklist', label: 'Checklist', hint: 'Kunlik savollarga javoblar va jarimalar' },
@@ -27,17 +28,19 @@ const ACTIONS = [
   { id: 'vazifa.manage', label: 'Vazifa beradi va boshqaradi', hint: "Paneldan yangi vazifa beradi; muddatini o'zgartiradi, boshqaga beradi, qabul qiladi, qaytaradi, bekor qiladi", needs: ['tasks'] },
   { id: 'checklist.manage', label: 'Checklist savollarini yozadi', hint: "Checklist sahifasida har kungi savollarni qo'shadi, o'zgartiradi, o'chiradi", needs: ['checklist'] },
   { id: 'packing.manage', label: 'Upakovkachi biriktiradi va bahoni tuzatadi', hint: "Zakazni odamga topshiradi, kim fasad/korpus upakovkachi ekanini belgilaydi, brigadir bahosini o'zgartiradi", needs: ['packing'] },
+  { id: 'prices.manage', label: "Narxlarni o'zgartira oladi", hint: "Narxlar sahifasida detal, material va bog'lashni qo'shadi, o'zgartiradi, o'chiradi", needs: ['prices'] },
   { id: 'settings.manage', label: "Bo'lim va bot sozlamalarini o'zgartira oladi", hint: "«Sozlamalar» sahifasi: bo'lim qo'shadi, reja soatini, jarima jadvalini, eslatma vaqtlarini o'zgartiradi", needs: [] },
   { id: 'users.manage', label: "Panelga login ochib bera oladi va kim nima qilganini ko'radi", hint: "«Panelga kirish» va «Kim nima qildi» sahifalari ochiladi", needs: [] },
 ];
 const ALL_PAGES = PAGES.map((p) => p.id);
+const COMMON_PAGES = ALL_PAGES.filter((p) => p !== 'prices'); // narxlar shablonga kirmaydi — ataylab, qo'lda beriladi
 // Tez tanlash. users.manage hech qaysi shablonda yo'q — uni faqat ataylab, qo'lda beriladi.
 const TEMPLATES = {
-  viewer: { label: 'Kuzatuvchi', hint: "Hamma sahifani ko'radi, hech narsani o'zgartirmaydi", pages: ALL_PAGES, actions: [] },
+  viewer: { label: 'Kuzatuvchi', hint: "Narxlardan boshqa hamma sahifani ko'radi, hech narsani o'zgartirmaydi", pages: COMMON_PAGES, actions: [] },
   accountant: { label: 'Buxgalter', hint: 'Xodimlar bali, vazifa va checklist jarimalari', pages: ['employees', 'tasks', 'checklist'], actions: [] },
   self: { label: 'Ishchi (faqat o\'zi)', hint: "Faqat «Mening sahifam»: o'z bali, ishlari, jarimalari. Loginni xodimga bog'lang", pages: [], actions: [] },
-  head: { label: "Bo'lim boshlig'i", hint: "Hamma sahifa, xodim qo'shadi va o'zgartiradi, jarimani bekor qiladi",
-    pages: ALL_PAGES, actions: ['employee.add', 'employee.edit', 'penalty.cancel'] },
+  head: { label: "Bo'lim boshlig'i", hint: "Narxlardan boshqa hamma sahifa, xodim qo'shadi va o'zgartiradi, jarimani bekor qiladi",
+    pages: COMMON_PAGES, actions: ['employee.add', 'employee.edit', 'penalty.cancel'] },
 };
 const FULL_ROLES = ['admin', 'supervisor']; // admin va rahbar
 
@@ -85,6 +88,11 @@ const ROUTES = [
   ['GET', /^\/api\/packing\/settings$/, ['packing', 'settings.manage']],
   ['POST', /^\/api\/packing\/settings\/(fasad|korpus)$/, ['settings.manage']],
   ['POST', /^\/api\/packing\/packers\/(fasad|korpus)$/, ['packing.manage']],
+  // Narx bazasi (2026-12-26)
+  ['GET', /^\/api\/prices(\/history)?$/, ['prices']],
+  ['POST', /^\/api\/prices\/(items|materials|links|items\/\d+\/restore)$/, ['prices.manage']],
+  ['PUT', /^\/api\/prices\/(materials|(items|links)\/\d+)$/, ['prices.manage']],
+  ['DELETE', /^\/api\/prices\/(materials|(items|links)\/\d+)$/, ['prices.manage']],
   ['GET', /^\/api\/vazifa\/options$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks$/, ['vazifa.manage']],
   ['POST', /^\/api\/vazifa\/tasks\/\d+\/(approve|back|cancel|deadline|reassign)$/, ['vazifa.manage']],

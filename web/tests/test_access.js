@@ -36,6 +36,17 @@ const {
   for (const x of [...PAGES, ...ACTIONS]) assert(x.hint, x.id);
   for (const a of ACTIONS) assert(a.needs.every((p) => PAGES.some((x) => x.id === p)), a.id);
 
+  // Narxlar (2026-12-26): shablonda yo'q, faqat qo'lda; ko'rish o'zgartirishni bermaydi
+  for (const t of Object.values(TEMPLATES)) assert(!t.pages.includes('prices') && !t.actions.includes('prices.manage'));
+  for (const p of ['/api/prices', '/api/prices/history']) assert.deepStrictEqual(rightFor('GET', p), ['prices']);
+  for (const [m, p] of [['POST', 'items'], ['POST', 'materials'], ['POST', 'links'], ['POST', 'items/3/restore'], ['PUT', 'items/3'],
+    ['PUT', 'links/3'], ['PUT', 'materials'], ['DELETE', 'items/3'], ['DELETE', 'links/3'], ['DELETE', 'materials']]) {
+    assert.deepStrictEqual(rightFor(m, `/api/prices/${p}`), ['prices.manage'], `${m} ${p}`);
+  }
+  assert.strictEqual(rightFor('DELETE', '/api/prices/history'), null);
+  assert.strictEqual(rightFor('POST', '/api/prices/links/3/restore'), null);
+  assert(!can(rightsOf({ pages: ['prices'], actions: [] }), 'prices.manage'));
+
   // Yo'l -> ruxsat
   assert.deepStrictEqual(rightFor('GET', '/api/a/overview'), ['overview']);
   assert.deepStrictEqual(rightFor('GET', '/api/a/employees/12'), ['employees']);
